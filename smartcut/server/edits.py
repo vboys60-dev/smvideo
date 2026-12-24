@@ -132,7 +132,7 @@ def cached_silences(project: Project) -> list[Span] | None:
     if not os.path.isfile(video):
         return None
     # audio_scan 沒有「只讀快取」的公開函式（detect_silence 沒快取時會整支解碼）
-    return audio_scan._load_silence(cache_for(video), project.settings.silence)
+    return audio_scan.load_silence(cache_for(video), project.settings.silence)
 
 
 def patch_outline_node(

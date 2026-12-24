@@ -166,8 +166,9 @@ def health():
 
 @router.get("/api/env")
 def env(state: State):
-    # can_reveal 不在 EnvReport 模型裡：只有 macOS 的前端顯示「在 Finder 顯示」
-    return {**to_json(state.facade.env()), "can_reveal": sys.platform == "darwin"}
+    # 只有 macOS 的前端顯示「在 Finder 顯示」
+    report = state.facade.env().model_copy(update={"can_reveal": sys.platform == "darwin"})
+    return to_json(report)
 
 
 @router.post("/api/project/new")

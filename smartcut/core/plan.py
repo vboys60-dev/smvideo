@@ -424,16 +424,28 @@ def _adjust_to_keyframes(drafts: Sequence[_Draft], keyframes: Sequence[int]) -> 
     return clusters
 
 
+def _deletions(planned: _Planned) -> list[tuple[str | None, Span]]:
+    """這支輸出規劃要刪掉的區間 (ID, 區間)。"""
+    if planned.deletions is not None:
+        return planned.deletions
+    spans = [d.span for d in planned.drafts]
+    if not spans:
+        return []
+    hull = Span(start_ms=min(s.start_ms for s in spans), end_ms=max(s.end_ms for s in spans))
+    return [(None, hole) for hole in intervals.subtract([hull], spans)]
+
+
+def _lost_deletions(planned: _Planned, actual: Sequence[Span]) -> list[tuple[str | None, Span]]:
+    """被合併回來、完全沒有刪掉的刪除區間。"""
+    return [(i, span) for i, span in _deletions(planned) if not intervals.subtract([span], actual)]
+
+
 def _ineffective_warnings(planned: _Planned, actual: Sequence[Span], warn_ratio: float) -> list[str]:
     """被合併回來、完全沒有刪掉的刪除區間。"""
-    deletions = planned.deletions
-    if deletions is None:
-        spans = [d.span for d in planned.drafts]
-        hull = Span(start_ms=min(s.start_ms for s in spans), end_ms=max(s.end_ms for s in spans))
-        deletions = [(None, hole) for hole in intervals.subtract([hull], spans)]
+    deletions = _deletions(planned)
     if not deletions:
         return []
-    lost = [(i, span) for i, span in deletions if not intervals.subtract([span], actual)]
+    lost = _lost_deletions(planned, actual)
     if not lost:
         return []
 
@@ -591,6 +603,7 @@ def plan_outputs(project: Project, cues: Sequence[Cue], keyframes: Sequence[int]
     def emit(student: bool) -> None:
         for planned in planner.plan(enabled):
             encode, pieces, warnings = _pieces(planned, outputs.products[planned.product].encode, keyframes, planner)
+            actual = [Span(start_ms=p.src_start_ms, end_ms=p.src_end_ms) for p in pieces]
             key = f"{planned.key}:student" if student else planned.key
             subdir, stem = _filename(project, key)
             specs.append(
@@ -606,6 +619,8 @@ def plan_outputs(project: Project, cues: Sequence[Cue], keyframes: Sequence[int]
                     expected_duration_ms=sum(p.src_end_ms - p.src_start_ms for p in pieces),
                     subtitle=_subtitle_spec(project, planned.product),
                     warnings=warnings,
+                    removal_count=len(_deletions(planned)),
+                    copy_ineffective_count=len(_lost_deletions(planned, actual)) if encode == EncodeMode.COPY else 0,
                 )
             )
 

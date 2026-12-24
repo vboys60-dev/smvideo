@@ -364,6 +364,7 @@ def test_copy_gop8_merges_ineffective_deletions_and_warns():
     assert any("1 處刪除未生效：R0001" in w for w in spec.warnings)
     assert any("超過 10%" in w and "重新編碼" in w for w in spec.warnings)
     assert spec.expected_duration_ms == 144_000
+    assert (spec.copy_ineffective_count, spec.removal_count) == (1, 2)  # 契約 2.2.0
     check_invariants([spec])
 
 
@@ -566,3 +567,11 @@ def test_invariants_on_example(example, keyframes, mode, cut_items, applied):
         if spec.student:
             pieces = [Span(start_ms=p.src_start_ms, end_ms=p.src_end_ms) for p in spec.pieces]
             assert not intervals.intersect(pieces, cut), spec.key
+
+
+def test_reencode_has_no_ineffective_deletions():
+    project = make_project()
+    project.cutlist.removals = [removal(1, 20, 23), removal(2, 40, 58)]
+    project.outputs.products[Product.CONDENSED].encode = EncodeMode.REENCODE
+    spec = plan(project, every(8))["condensed"]
+    assert (spec.copy_ineffective_count, spec.removal_count) == (0, 2)

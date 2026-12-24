@@ -97,15 +97,20 @@ export function mount(el, ctx) {
   }
 
   /**
-   * copy 模式下沒有生效的刪除數。優先採用規劃器寫在 warnings 的數字；
-   * 沒有的話，數一數整段仍落在某個輸出片段裡的刪除區間。
+   * copy 模式下沒有生效的刪除數。採用規劃器的 RenderSpec.copy_ineffective_count／removal_count（契約 2.2.0）；
+   * 舊版後端沒有這兩個欄位時，才從 warnings 或片段推算。
    */
   function ineffectiveCuts(spec) {
     if (!spec || spec.encode !== "copy") return null;
+    if (typeof spec.copy_ineffective_count === "number" && typeof spec.removal_count === "number") {
+      const count = spec.copy_ineffective_count;
+      const total = Math.max(spec.removal_count, count);
+      return { count, total, ratio: total ? count / total : 0 };
+    }
     const cuts = condensedCuts();
     let count = null;
     for (const warning of spec.warnings) {
-      const match = /(\d+)\s*處刪除.*無法生效/.exec(warning);
+      const match = /(\d+)\s*處刪除.*(?:無法|未)生效/.exec(warning);
       if (match) count = (count ?? 0) + Number(match[1]);
     }
     count ??= cuts.filter(
@@ -219,7 +224,7 @@ export function mount(el, ctx) {
       for (const spec of specs) {
         const lost = ineffectiveCuts(spec);
         if (!lost?.count) continue;
-        spec.warnings.filter((w) => /處刪除.*無法生效/.test(w)).forEach((w) => counted.add(w));
+        spec.warnings.filter((w) => /處刪除.*(?:無法|未)生效/.test(w)).forEach((w) => counted.add(w));
         const limit = project().settings.encode.copy_ineffective_warn_ratio;
         const over = lost.ratio > limit;
         const percent = Math.round(lost.ratio * 100);

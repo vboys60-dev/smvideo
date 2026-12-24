@@ -21,7 +21,7 @@ from typing import Annotated, Any, Literal, Union
 
 from pydantic import BaseModel, ConfigDict, Field, NonNegativeInt, model_validator
 
-CONTRACT_VERSION = "2.1.0"
+CONTRACT_VERSION = "2.2.0"
 """資料契約版本（semver）。契約有任何變更就遞增，記錄在 docs/contracts-changelog.md。"""
 
 PROJECT_SCHEMA = "smartcut/project"
@@ -817,6 +817,8 @@ class RenderSpec(Model):
     est_seconds: float | None = None
     subtitle: SubtitleSpec = Field(default_factory=SubtitleSpec)
     warnings: list[str] = Field(default_factory=list)
+    removal_count: NonNegativeInt = 0  # 這支輸出規劃要刪掉的區間數（v2.2.0 新增）
+    copy_ineffective_count: NonNegativeInt = 0  # copy 模式下因關鍵影格而沒有生效的刪除數（v2.2.0 新增）
 
 
 class FileKind(StrEnum):
@@ -991,6 +993,7 @@ class EnvReport(Model):
     llm_sdk_installed: bool = False
     llm_key_present: bool = False
     install_hint: str | None = None  # 缺少 ffmpeg 時的安裝說明（繁體中文）
+    can_reveal: bool = False  # 可以「在 Finder 顯示」（只有 macOS；v2.2.0 新增，由伺服器填入）
 
 
 class ProductEstimate(Model):

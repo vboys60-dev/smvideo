@@ -446,3 +446,16 @@ def test_synthetic_lesson_acceptance(synthetic) -> None:
     assert {c.unit_id for c in result} == {u.id for u in outline.units}
     with_keywords = sum("關鍵詞" in c.reason and "未命中" not in c.reason for c in result)
     assert with_keywords >= 0.8 * len(result)
+
+
+def test_default_selection_covers_more_units_first(synthetic) -> None:
+    """需求 5.5「從各單元挑核心段落」：預設勾選先從各單元各取一段，再依分數補足。"""
+    outline, cues = synthetic
+    cutlist = minimal_cutlist(outline, cues)
+    settings = HighlightSettings()
+    result = build_highlight_candidates(outline, cutlist, cues, settings)
+    chosen = [c for c in result if c.selected]
+    covered = {c.unit_id for c in chosen}
+    total = sum(c.span.duration_ms for c in chosen)
+    assert len(covered) >= 8
+    assert abs(total - settings.target_ms) <= 30_000

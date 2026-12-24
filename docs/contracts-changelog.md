@@ -4,6 +4,26 @@
 > 每次變更新增一節（最新的在最上面），寫明變更內容、原因、影響的任務。由協調者（Opus）審核並遞增 `CONTRACT_VERSION`。
 > 版本規則：新增欄位或端點＝minor；改名、刪除、改語意＝major；只改說明＝patch。
 
+## 2.2.0（2026-12-24，Wave 2 合併，協調者審核）
+
+新增欄位、端點與說明，沒有刪改既有欄位，所以是 minor。
+
+- **`RenderSpec.removal_count`、`copy_ineffective_count`**（T37 請求）：規劃要刪的區間數，以及 copy 模式因關鍵影格沒有生效的數量。
+  輸出畫面改用這兩個欄位，不再解析警告文字（原本前端比對「無法生效」，規劃器寫的是「未生效」，一直對不上）。
+- **`EnvReport.can_reveal`**（T24、T37）：只有 macOS 為 true。
+- **`build_highlight_candidates(..., snap=None)`**（T22 請求）：傳入專案的 `settings.snap`，使用者改過的前後緩衝也套用到精華。
+- **精華預設勾選**（協調者決定，依需求 5.5「從各單元挑核心段落」）：先從各單元各勾一段最高分的（第一輪總長不超過目標），再依分數補足。
+  合成課程 7 分鐘目標時涵蓋的單元從 7 個增加到至少 8 個。
+- **`audio_scan.load_silence(cache, params)`**：公開只讀快取的靜音區間（T24 請求）。
+- **`docs/api.md`**（T24 請求）：`GET /api/project` 的 `X-Project-Path` header、`PUT /api/project/ui`、`can_reveal`、
+  `/api/reveal` 的路徑限制、新的錯誤碼；`PUT /api/highlights/order` 與 `POST /api/highlights/regenerate` 更正為回 `EditResponse`。
+- **`Issue.code` 新增**（T20，code 是自由字串，這裡只是記錄）：`OVERLAP_CONTAINED`、`OVERLAP_UNRESOLVED`（待確認）、
+  `OVERLAP_LOCKED`、`GAP_NO_CUES`、`GAP_DROPPED`、`LOCKED_OUTLINE_CHANGED`；`ORPHAN` 為 warn（不是待確認）。
+- **學生版可能改用重新編碼**（T21）：copy 切點會把剪掉的內容帶回來時，該支 `RenderSpec.encode` 會是 `reencode`，和 `outputs.products` 的設定不同，並附警告。
+- **伺服器每次 `apply_edit` 後呼叫 `cutlist.refresh_with_cues`**（T20），更新 `MID_CUE_MANUAL`、`cue_ids` 與刪除原文。
+- **尚未處理，交給 Wave 3**：前端讀 `X-Project-Path` 與呼叫 `PUT /api/project/ui`（T40）；`PipelineFacade.peaks` 沒有進度與取消（T30）；
+  預覽代理檔的 540p 轉檔（PLAN 3.12）；多個實例共用 cookie 名稱；`refresh_with_cues` 不更新 `NO_CUES` 旗標。
+
 ## 2.1.0（2026-12-24，Wave 1 合併，協調者審核）
 
 新增欄位與說明，沒有刪改既有欄位，所以是 minor。

@@ -138,12 +138,16 @@ def _canon(text: str, glossary: Glossary) -> str:
 
 
 def _sentences(
-    cues: Sequence[Cue], terms: Sequence[str], removals: Sequence[Removal], glossary: Glossary
+    cues: Sequence[Cue],
+    terms: Sequence[str],
+    removals: Sequence[Removal],
+    glossary: Glossary,
+    snap: SnapSettings | None = None,
 ) -> list[_Sentence]:
     """把字幕合併成句子組，並算好每句的特徵與切點。"""
     groups = build_groups(cues)
     by_id = {c.id: c for c in cues}
-    snap = SnapSettings()
+    snap = snap or SnapSettings()
 
     cut = [r.span for r in removals if r.kind != RemovalKind.SILENCE and _is_cut(r)]
     junk = [r.span for r in removals if r.kind != RemovalKind.SILENCE and r.decision == Decision.PENDING and not _is_cut(r)]
@@ -406,10 +410,20 @@ def _reason(w: _Window, pool: _UnitPool, sentences: Sequence[_Sentence]) -> str:
 
 
 def _default_selection(candidates: Sequence[HighlightCandidate], target_ms: int, min_ms: int, max_ms: int) -> None:
-    """分數由高到低勾選；下一段會超過目標時，改挑一段讓總長最接近目標（盡量不低於 ``min_ms``）的就停止。
+    """先從每個單元各勾一段最高分的（需求 5.5「從各單元挑核心段落」，依分數高的單元優先，第一輪總長不超過目標，所以單元很多時不保證每個單元都選到），
+    再把其餘候選依分數由高到低勾選；下一段會超過目標時，改挑一段讓總長最接近目標（盡量不低於 ``min_ms``）的就停止。
     總長不超過 ``max_ms``。"""
     ranked = sorted(candidates, key=lambda c: (-c.score, c.span.start_ms))
     total = 0
+    seen_units: set[str] = set()
+    for c in ranked:
+        if c.unit_id in seen_units:
+            continue
+        seen_units.add(c.unit_id)
+        if total + c.span.duration_ms <= min(target_ms, max_ms):
+            c.selected = True
+            total += c.span.duration_ms
+    ranked = [c for c in ranked if not c.selected]
 
     def miss(n: int) -> tuple[bool, int]:
         return n < min_ms, abs(n - target_ms)
@@ -432,11 +446,13 @@ def build_highlight_candidates(
     cutlist: Cutlist,
     cues: Sequence[Cue],
     settings: HighlightSettings,
+    snap: SnapSettings | None = None,
 ) -> list[HighlightCandidate]:
     """依單元長度比例分配目標，用連續句子組成 20–90 秒的候選窗，以單元核心與細項標題的相似度評分。
 
     候選總長約為 ``target_ms × pool_factor``（1.4–1.6 倍）；每個有字幕的單元至少一個候選；
-    頭尾對齊句子邊界。``selected`` 預設：分數由高到低選到接近 target_ms 為止。ID ``H001`` 起依時間排序。
+    頭尾對齊句子邊界。``selected`` 預設：每個單元先勾一段最高分的，再依分數補到接近 target_ms 為止。ID ``H001`` 起依時間排序。
+    ``snap`` 是專案的前後緩衝設定（契約 2.2.0 新增，未給時用預設值）。
     """
     if not cues or not outline.units:
         return []
@@ -446,7 +462,7 @@ def build_highlight_candidates(
 
     glossary = load_glossary()
     terms = list(dict.fromkeys(glossary.canonicalize_text(t) for t in extract_keyterms(outline)))
-    sentences = _sentences(cues, terms, cutlist.removals, glossary)
+    sentences = _sentences(cues, terms, cutlist.removals, glossary, snap)
     unit_ids = {u.id for u in outline.units}
     segments = [s for s in cutlist.segments if s.unit_id in unit_ids]
     members = _assign(sentences, segments)

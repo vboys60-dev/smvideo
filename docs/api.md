@@ -1,6 +1,6 @@
 # smartcut 本機 REST API
 
-> 契約版本 **2.1.0**。型別名稱都是 `smartcut/core/models.py` 的模型，JSON Schema 在 `contracts/schemas/<型別>.json`。
+> 契約版本 **2.2.0**。型別名稱都是 `smartcut/core/models.py` 的模型，JSON Schema 在 `contracts/schemas/<型別>.json`。
 > 伺服器（T24）照本文件實作；前端（T16 的 `web/js/api.js` 與 `mock_api.js`）照本文件呼叫。修改規則見 `docs/contracts.md` 第 1 節。
 
 ## 1. 共同規則
@@ -12,9 +12,9 @@
   `smartcut_token`（`HttpOnly; SameSite=Strict; Path=/`）並 302 轉址到 `/`。之後每個請求以下列任一方式帶 token：
   cookie `smartcut_token`、header `X-Smartcut-Token`（Electron 等宿主程式用）。`?token=` 只在 `GET /` 有效。
   缺少或錯誤回 `401`。例外：`GET /api/health` 不需要 token。
-- **檔案路徑**：接受路徑的端點（`/api/reveal`、`/api/project/open`、`/api/project/new` 的輸入）只接受專案內登記過的路徑、
-  原生對話框剛回傳的路徑、`/api/upload` 回傳的路徑，或使用者在專案頁手動輸入後由 `/api/project/new`／`open` 首次登記的路徑；
-  其他回 `403 PATH_NOT_ALLOWED`。`/media/video` 只提供目前專案登記的影片。
+- **檔案路徑**：`/api/project/open`、`/api/project/new` 的輸入只接受原生對話框剛回傳的路徑、`/api/upload` 回傳的路徑、
+  最近清單裡的路徑，或使用者在專案頁手動輸入的路徑。`/api/reveal` 只接受 `output_dir`（含其下的檔案）、專案檔與三個輸入檔
+  （v2.2.0 收緊）。其他回 `403 PATH_NOT_ALLOWED`。`/media/video` 只提供目前專案登記的影片。
 
 ### 1.2 格式
 - 請求與回應本文都是 `application/json; charset=utf-8`（另有說明者除外）。時間一律整數毫秒。
@@ -38,6 +38,13 @@
   | 421 | — | Host 不合法 |
   | 422 | `INVALID_PROJECT` | 專案檔格式錯誤或版本過新 |
   | 501 | `PICKER_UNSUPPORTED` | 目前平台沒有原生選檔對話框 |
+  | 403 | `BAD_ORIGIN` | 以 cookie 驗證的寫入請求帶了其他來源的 `Origin`（v2.2.0） |
+  | 409 | `CONFLICT` | 目標已鎖定，或建議無法套用（v2.2.0） |
+  | 413 | `TOO_LARGE` | 本文太大（例如 `project.ui` 超過 256 KB）（v2.2.0） |
+  | 421 | `BAD_HOST` | Host 不合法（v2.2.0 起附上 code） |
+  | 500 | `SAVE_FAILED` | 專案檔寫入失敗（v2.2.0） |
+  | 500 | `FFMPEG_NOT_FOUND`／`FFMPEG_ERROR` | 找不到 ffmpeg，或 ffmpeg 執行失敗（v2.2.0） |
+  | 501 | `NOT_IMPLEMENTED` | 管線尚未接上（開發中）（v2.2.0） |
 
 - **編輯回應**：所有修改專案的 PATCH／PUT／POST 端點都回 `EditResponse`：
   `{"item": <更新後的物件>, "estimates": LengthEstimates, "reanalyze_needed": bool}`。
@@ -56,10 +63,11 @@ index.html 一律用相對路徑引用。
 | 方法 | 路徑 | 請求 | 回應 | 說明 |
 |---|---|---|---|---|
 | GET | `/api/health` | — | `{"ok": true, "version": str, "contract_version": str}` | 不需要 token |
-| GET | `/api/env` | — | `EnvReport` | ffmpeg／ffprobe 版本、可用編碼器、videotoolbox 試跑、LLM SDK 與金鑰是否存在 |
+| GET | `/api/env` | — | `EnvReport` | ffmpeg／ffprobe 版本、可用編碼器、videotoolbox 試跑、LLM SDK 與金鑰是否存在、`can_reveal` |
 | POST | `/api/project/new` | `NewProjectRequest` | `ProjectOpened` | 建立專案（尚未分析：`outline`、`cutlist` 為 null），寫入專案檔並加入最近清單。之後前端呼叫 `POST /api/analyze` |
 | POST | `/api/project/open` | `OpenProjectRequest` | `ProjectOpened` | 開啟專案檔；`warnings` 列出輸入檔搬移、變更、遷移等 |
-| GET | `/api/project` | — | `Project` | 目前專案 |
+| GET | `/api/project` | — | `Project` | 目前專案；header `X-Project-Path` 是專案檔路徑（UTF-8 百分比編碼，用 `decodeURIComponent` 解開）（v2.2.0） |
+| PUT | `/api/project/ui` | JSON 物件（≤ 256 KB） | `EditResponse`（`item` = ui） | 取代 `project.ui`；分析中也可以；不影響確認 hash（v2.2.0） |
 | POST | `/api/project/save` | — | `SavedResponse` | 立即存檔（平常靠自動存檔） |
 | GET | `/api/recent` | — | `RecentEntry[]` | 新到舊 |
 | POST | `/api/pick` | `PickRequest` | `PathResponse` | macOS 原生對話框；使用者取消時 `path=null`；非 macOS 回 501 |
@@ -87,8 +95,8 @@ index.html 一律用相對路徑引用。
 | POST | `/api/removals` | `RemovalCreate` | `Removal`（201） | 手動新增刪除 |
 | PUT | `/api/selections/{product}` | `{節點ID: bool}`（整份取代該成品的勾選表） | `Selections` | `product` ∈ unit_clips、axis_clips、condensed、highlights |
 | PATCH | `/api/highlights/{id}` | `HighlightPatch` | `HighlightCandidate` | 勾選或調整切點 |
-| PUT | `/api/highlights/order` | `OrderRequest` | `HighlightsState` | 拖曳排序 |
-| POST | `/api/highlights/regenerate` | — | `HighlightsState` | 重新產生候選（保留 `source=user` 與使用者調整過的候選） |
+| PUT | `/api/highlights/order` | `OrderRequest` | `EditResponse` | 拖曳排序（v2.2.0 更正：和其他修改端點一樣回 `EditResponse`） |
+| POST | `/api/highlights/regenerate` | — | `EditResponse` | 重新產生候選（保留 `source=user` 與使用者調整過的候選） |
 | PATCH | `/api/typos/{id}` | `TypoPatch` | `TypoCandidate` | `decision=fixed` 且沒有 `fixed_text` 時用 `suggestion`；`add_to_dict=true` 時寫入錯字詞庫 |
 | PUT | `/api/settings` | `Settings` | `Settings` | 改了 `silence` 或 `heuristics` 時 `reanalyze_needed=true` |
 | PUT | `/api/outputs` | `Outputs` | `Outputs` | 成品勾選、編碼模式、字幕格式、檔名覆寫 |

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://smartcut.local/contracts/schemas/RenderSpec.json",
-  "x-contract-version": "2.1.0",
+  "x-contract-version": "2.2.0",
   "$defs": {
     "EncodeMode": {
       "enum": [
@@ -220,6 +220,18 @@
       },
       "title": "Warnings",
       "type": "array"
+    },
+    "removal_count": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Removal Count",
+      "type": "integer"
+    },
+    "copy_ineffective_count": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Copy Ineffective Count",
+      "type": "integer"
     }
   },
   "required": [
