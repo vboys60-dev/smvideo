@@ -111,10 +111,9 @@ def test_cli_subcommand_help(name: str, capsys: pytest.CaptureFixture[str]) -> N
     assert exc.value.code == 0
 
 
-def test_cli_stub_exit_code(capsys: pytest.CaptureFixture[str]) -> None:
-    assert cli.main(["check"]) == cli.EXIT_NOT_IMPLEMENTED
-    assert "尚未實作" in capsys.readouterr().err
+def test_cli_without_command_prints_usage(capsys: pytest.CaptureFixture[str]) -> None:
     assert cli.main([]) == cli.EXIT_USAGE
+    assert "smartcut" in capsys.readouterr().out
 
 
 def test_cli_import_is_light() -> None:
