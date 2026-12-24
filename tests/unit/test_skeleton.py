@@ -93,15 +93,6 @@ def test_stub_functions_have_docstrings() -> None:
                 assert obj.__doc__ and obj.__doc__.strip(), f"{module}.{name} 缺少 docstring"
 
 
-def test_stubs_raise_not_implemented() -> None:
-    from smartcut.core import cnnum, timeparse
-
-    with pytest.raises(NotImplementedError):
-        timeparse.parse_time_ranges("00:00:00--00:00:01")
-    with pytest.raises(NotImplementedError):
-        cnnum.cn_to_int("十")
-
-
 def test_cli_help_lists_subcommands(capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.raises(SystemExit) as exc:
         cli.main(["--help"])
