@@ -166,7 +166,7 @@ def _pending_lines(project: Project) -> list[str]:
 def _cmd_gui(args: argparse.Namespace) -> int:
     from smartcut.server.app import serve
 
-    serve(port=args.port, open_browser=True, project_path=args.project)
+    serve(port=args.port, open_browser=True, project_path=args.project, window=args.window)
     return EXIT_OK
 
 
@@ -521,6 +521,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("gui", help="開啟 GUI（啟動本機伺服器並開啟瀏覽器）")
     p.add_argument("project", nargs="?", help="要開啟的專案檔（選用）")
     p.add_argument("--port", type=int, default=0, help="埠號，0 表示自動選擇（預設 0）")
+    p.add_argument("--window", action="store_true", help="用 pywebview 開原生視窗，不開瀏覽器（需要 smartcut[desktop]）")
     p.set_defaults(func=_cmd_gui)
 
     p = sub.add_parser("serve", help="只啟動本機伺服器（給 Electron 等宿主程式使用）")
