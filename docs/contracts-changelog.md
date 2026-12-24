@@ -1,0 +1,61 @@
+# 資料契約變更紀錄
+
+> 共用契約：`smartcut/core/models.py`、`docs/api.md`、`web/js/store.js`、`web/js/api.js`。
+> 每次變更新增一節（最新的在最上面），寫明變更內容、原因、影響的任務。由協調者（Opus）審核並遞增 `CONTRACT_VERSION`。
+> 版本規則：新增欄位或端點＝minor；改名、刪除、改語意＝major；只改說明＝patch。
+
+## 1.0.0（2026-12-24，T00，Wave 0 凍結）
+
+初版。依 PLAN v0.2 第 2 節建立全部型別；使用者已確認 FastAPI＋本機網頁，以及 Q1–Q14 全部照預設（見 `docs/contracts.md` 第 5 節）。
+
+### PLAN 第 2 節沒寫清楚或互相矛盾之處，T00 的決定
+
+1. **套件位置**：PLAN 1.3 畫的是 `smartcut/pyproject.toml` 加 `smartcut/smartcut/…`。本 repo 根目錄就是專案根目錄，
+   所以是 `pyproject.toml`、`smartcut/core/…`、`contracts/`、`tests/` 都在 repo 根目錄。
+2. **時間戳記用字串**：`*_at`、`Project.id` 用 `str`（ISO 8601／uuid4），不用 `datetime`／`UUID`，確保 round-trip 逐字相同。
+3. **嚴格模型**：所有模型 `extra="forbid"`、`validate_assignment=True`，並以別名序列化（需要 pydantic ≥ 2.11）。
+4. **Span／TimeRange 驗證**：非負、`end_ms >= start_ms`。起點大於終點的大綱原文不建 TimeRange，只記 `RANGE_INVERTED`。
+5. **`OverlapInfo.with`**：`with` 是 Python 保留字，欄位名為 `with_`，JSON 一律是 `with`。`assigned` 定義為「重疊區的句子判給誰」（`self`＝本段）；
+   `original` 是裁切前的重疊區；`Segment.snapped` 是重疊分配**之後**的結果。
+6. **只有緩衝相碰的重疊**（重疊區內沒有字幕）直接取中點，不加 `OVERLAP_TRIMMED`、不記 `overlap`。有字幕的重疊（包括細項邊界切在句子中間造成的）都照 PLAN 3.5 處理並加旗標；
+   大綱本身的重疊另外記 Issue `OVERLAP_ASSIGNED`。
+7. **Gap 以 `snapped` 計算**：使用者事後調整 `user` 不會產生新的 Gap。各 decision 對章節短片與精簡版的影響見 contracts.md 4.3（`standalone` = 精簡版保留、不併入任何章節短片）。
+8. **`axis_mismatch` 的定義**：主軸範圍有一部分超出其對應單元範圍的聯集（主軸只涵蓋單元的一部分是正常的，需求本身的例子就是如此）。
+9. **Selections**：不在表內的節點視為 true（預設全選）。
+10. **`Piece.labels.unit_id` 可為 null**：精簡版的空檔片段不屬於任何單元。
+11. **`assert_no_mid_cue` 不丟例外**：沿用 PLAN 的名稱，但回傳違規切點清單。`neighbor_boundary` 沒有邊界時回傳 None。
+12. **LLM task 名稱**：CLI／bundle 用複數（`typos`、`highlights`，`LlmTask`），Suggestion 用單數（`typo`、`highlight`，`SuggestionTask`），兩者照 PLAN 保留，對應表在 `llm/schema.py: TASK_TO_SUGGESTION`。
+13. **`import_result` 不修改 project**：回傳的 `ImportReport.accepted` 由呼叫端加入 `project.suggestions`。
+14. **`build_chapters` 只收 `MeasuredPiece`**：原始影片版用恆等映射（`out_offset_ms = src_start_ms`），不另外接受 Span。
+15. **`estimate_lengths` 回傳 `LengthEstimates`**（`{product: {count, total_ms}}`），不是單純的毫秒數，因為 GUI 要顯示「10 支 共 1:58:20」。
+16. **`env_report` 回傳 `EnvReport` 模型**（PLAN 寫 dict）。
+17. **`build_cutlist` 增加關鍵字參數 `glossary`**（比對需要詞庫；None 時讀預設）。
+18. **`retime_cues` 的 `overrides` 是 `TypoCandidate` 清單**，另提供 `apply_typo_fixes()`；輸出 cue 另外不超過該段實測長度。
+
+### PLAN 第 2 節以外新增的欄位與型別
+
+| 位置 | 新增 | 原因 |
+|---|---|---|
+| `Flag` | `ORPHAN` | T20「被刪除的節點標為孤兒」需要旗標 |
+| `HeuristicsSettings` | `restart_max_gap_ms=3000` | PLAN 4.2 的「間隔不到 3 秒」改成可設定 |
+| `EncodeSettings` | `x264_preset="veryfast"`、`copy_ineffective_warn_ratio=0.10` | 需求 7.3 的退回參數；Q5 的 10% 門檻 |
+| `Settings` | `llm: LlmSettings{api_enabled=false, model="claude-opus-5-6", effort="medium"}` | Q7、PLAN 4.4 |
+| `StudentSettings` | `variant_subdir="學生版"` | Q6 |
+| `Outputs` | `container="mp4"`、`subtitle_default_track=false`、`srt_bom=false`、`srt_crlf=true`、`use_subdirs=true` | Q8、Q14、PLAN 3.10（BOM 可設定）、Q9 |
+| `MediaInfo` | `audio_channels`、`format_name`；`acodec`、`audio_rate`、`bitrate`、`gop_*` 可為 null | 沒有音軌、mkv／mov 判斷 |
+| `VideoInput` 等 | `rel_path`、`size`、`sha1`、`fingerprint`、`encoding` 可為 null | 建立專案時尚未計算 |
+| `MeasuredPiece` | `labels` | 標題字軌與章節需要知道每段屬於哪個節點 |
+| `RenderSpec` | `student: bool` | 不必解析 key 就能分辨學生版 |
+| `RenderResult` | `encoder`、`finished_at` | 報告與 GUI 顯示 |
+| `FileKind` | enum（video、title_srt、speech_srt、ass、chapters、report、cutlist_json、cutlist_csv） | PLAN 只寫 `kind` |
+| `Job` | `result` | 完成後的摘要（ImportReport、RenderResult 清單） |
+| `Project` | `ui: dict` | 純介面狀態，不計入確認 hash（T17 驗收提到） |
+| 新型別 | `ProjectWarning`、`RecentEntry`、`EnvReport`、`BinaryInfo`、`ProductEstimate`／`LengthEstimates`、`LlmTask`、`ImportReport`、`RejectedItem`、`DiffReport`、`FieldChange` | 模組介面與 API 回應需要固定格式 |
+| 新型別（API） | `OutlineNodePatch`、`SegmentPatch`、`GapPatch`、`RemovalPatch`、`RemovalCreate`、`HighlightPatch`、`TypoPatch`、`EditOp`（`SegmentEditOp`／`GapEditOp`／`RemovalEditOp`／`RemovalAddOp`）、`NewProjectRequest`、`OpenProjectRequest`、`ProjectOpened`、`SavedResponse`、`PickRequest`、`PathResponse`、`AnalyzeRequest`、`RenderRequest`、`ConfirmRequest`、`OrderRequest`、`ReviewStatus`、`PendingCounts`、`EditResponse` | docs/api.md 的請求與回應本文 |
+| `core/progress.py` | `CancelToken`、`Cancelled`、`Progress`、`ProgressCallback`、`scaled()`（已實作；`runner` 再匯出 `CancelToken`） | 所有長時間函式共用，不能等 T12 |
+
+### PLAN 2.8 以外新增的端點
+
+`GET /api/estimates`、`GET /api/review`、`PUT /api/student`、`POST /api/highlights/regenerate`、`GET /api/jobs`、
+`GET /api/llm/estimate`；`/api/cues?fixed=`、`/api/import/cutlist.csv?dry_run=` 參數；`/api/peaks` 未就緒時回 202＋Job。
+原因：確認流程需要先取得目前 hash；學生版設定是 Project 的頂層欄位；精華畫面要「重新產生候選」；路徑 C 送出前要顯示字元數。

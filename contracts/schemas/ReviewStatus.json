@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://smartcut.local/contracts/schemas/ReviewStatus.json",
+  "x-contract-version": "1.0.0",
+  "$defs": {
+    "PendingCounts": {
+      "additionalProperties": false,
+      "properties": {
+        "issues": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Issues",
+          "type": "integer"
+        },
+        "gaps": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Gaps",
+          "type": "integer"
+        },
+        "removals": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Removals",
+          "type": "integer"
+        },
+        "typos": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Typos",
+          "type": "integer"
+        },
+        "suggestions": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Suggestions",
+          "type": "integer"
+        },
+        "mid_cue_manual": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Mid Cue Manual",
+          "type": "integer"
+        }
+      },
+      "title": "PendingCounts",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "``GET /api/review``、``POST /api/confirm`` 的回應。",
+  "properties": {
+    "current_hash": {
+      "title": "Current Hash",
+      "type": "string"
+    },
+    "confirmed_hash": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Confirmed Hash"
+    },
+    "confirmed_at": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Confirmed At"
+    },
+    "up_to_date": {
+      "default": false,
+      "title": "Up To Date",
+      "type": "boolean"
+    },
+    "pending": {
+      "$ref": "#/$defs/PendingCounts"
+    }
+  },
+  "required": [
+    "current_hash"
+  ],
+  "title": "ReviewStatus",
+  "type": "object"
+}

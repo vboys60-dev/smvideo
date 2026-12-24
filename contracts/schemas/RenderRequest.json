@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://smartcut.local/contracts/schemas/RenderRequest.json",
+  "x-contract-version": "1.0.0",
+  "additionalProperties": false,
+  "properties": {
+    "keys": {
+      "anyOf": [
+        {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Keys"
+    }
+  },
+  "title": "RenderRequest",
+  "type": "object"
+}

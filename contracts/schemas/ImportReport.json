@@ -1,0 +1,178 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://smartcut.local/contracts/schemas/ImportReport.json",
+  "x-contract-version": "1.0.0",
+  "$defs": {
+    "LlmTask": {
+      "description": "LLM 匯出／匯入的任務名稱（CLI ``--task``）。對應的 SuggestionTask 見 docs/contracts.md。",
+      "enum": [
+        "match",
+        "typos",
+        "disfluency",
+        "highlights"
+      ],
+      "title": "LlmTask",
+      "type": "string"
+    },
+    "RejectedItem": {
+      "additionalProperties": false,
+      "properties": {
+        "index": {
+          "title": "Index",
+          "type": "integer"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Id"
+        },
+        "field": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Field"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "index",
+        "reason"
+      ],
+      "title": "RejectedItem",
+      "type": "object"
+    },
+    "Suggestion": {
+      "additionalProperties": false,
+      "description": "LLM／啟發式建議，接受前不生效。ID 格式 ``SG001``。``payload`` 依 task 而異，見 docs/contracts.md。",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "task": {
+          "$ref": "#/$defs/SuggestionTask"
+        },
+        "target_id": {
+          "title": "Target Id",
+          "type": "string"
+        },
+        "payload": {
+          "additionalProperties": true,
+          "title": "Payload",
+          "type": "object"
+        },
+        "evidence_cue_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Evidence Cue Ids",
+          "type": "array"
+        },
+        "confidence": {
+          "default": 0.5,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Confidence",
+          "type": "number"
+        },
+        "source": {
+          "$ref": "#/$defs/SuggestionSource"
+        },
+        "status": {
+          "$ref": "#/$defs/SuggestionStatus",
+          "default": "open"
+        }
+      },
+      "required": [
+        "id",
+        "task",
+        "target_id",
+        "source"
+      ],
+      "title": "Suggestion",
+      "type": "object"
+    },
+    "SuggestionSource": {
+      "enum": [
+        "llm",
+        "heuristic"
+      ],
+      "title": "SuggestionSource",
+      "type": "string"
+    },
+    "SuggestionStatus": {
+      "enum": [
+        "open",
+        "accepted",
+        "rejected"
+      ],
+      "title": "SuggestionStatus",
+      "type": "string"
+    },
+    "SuggestionTask": {
+      "enum": [
+        "match",
+        "typo",
+        "disfluency",
+        "highlight"
+      ],
+      "title": "SuggestionTask",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "LLM 結果匯入報告。``accepted`` 是通過驗證、狀態為 open 的 Suggestion；由呼叫端加入 Project。",
+  "properties": {
+    "task": {
+      "$ref": "#/$defs/LlmTask"
+    },
+    "total": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Total",
+      "type": "integer"
+    },
+    "accepted": {
+      "items": {
+        "$ref": "#/$defs/Suggestion"
+      },
+      "title": "Accepted",
+      "type": "array"
+    },
+    "rejected": {
+      "items": {
+        "$ref": "#/$defs/RejectedItem"
+      },
+      "title": "Rejected",
+      "type": "array"
+    },
+    "skipped_locked": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Skipped Locked",
+      "type": "array"
+    }
+  },
+  "required": [
+    "task"
+  ],
+  "title": "ImportReport",
+  "type": "object"
+}

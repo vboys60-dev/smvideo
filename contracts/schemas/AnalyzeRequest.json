@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://smartcut.local/contracts/schemas/AnalyzeRequest.json",
+  "x-contract-version": "1.0.0",
+  "additionalProperties": false,
+  "properties": {
+    "keep_edits": {
+      "default": true,
+      "title": "Keep Edits",
+      "type": "boolean"
+    }
+  },
+  "title": "AnalyzeRequest",
+  "type": "object"
+}

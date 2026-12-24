@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://smartcut.local/contracts/schemas/RemovalPatch.json",
+  "x-contract-version": "1.0.0",
+  "$defs": {
+    "Decision": {
+      "description": "刪除候選的決定。``pending`` 時依 ``Settings.heuristics.unreviewed_policy`` 處理。",
+      "enum": [
+        "pending",
+        "apply",
+        "reject"
+      ],
+      "title": "Decision",
+      "type": "string"
+    },
+    "Span": {
+      "additionalProperties": false,
+      "description": "時間區間（半開區間 ``[start_ms, end_ms)``，``end_ms >= start_ms``）。",
+      "properties": {
+        "start_ms": {
+          "minimum": 0,
+          "title": "Start Ms",
+          "type": "integer"
+        },
+        "end_ms": {
+          "minimum": 0,
+          "title": "End Ms",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "start_ms",
+        "end_ms"
+      ],
+      "title": "Span",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "decision": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Decision"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "span": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Span"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Reason"
+    }
+  },
+  "title": "RemovalPatch",
+  "type": "object"
+}

@@ -1,0 +1,113 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://smartcut.local/contracts/schemas/Outputs.json",
+  "x-contract-version": "1.0.0",
+  "$defs": {
+    "EncodeMode": {
+      "enum": [
+        "copy",
+        "reencode"
+      ],
+      "title": "EncodeMode",
+      "type": "string"
+    },
+    "Product": {
+      "enum": [
+        "unit_clips",
+        "axis_clips",
+        "condensed",
+        "highlights"
+      ],
+      "title": "Product",
+      "type": "string"
+    },
+    "ProductOutput": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "default": true,
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "encode": {
+          "$ref": "#/$defs/EncodeMode",
+          "default": "copy"
+        }
+      },
+      "title": "ProductOutput",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "products": {
+      "additionalProperties": {
+        "$ref": "#/$defs/ProductOutput"
+      },
+      "propertyNames": {
+        "$ref": "#/$defs/Product"
+      },
+      "title": "Products",
+      "type": "object"
+    },
+    "student_variant": {
+      "default": false,
+      "title": "Student Variant",
+      "type": "boolean"
+    },
+    "sidecar_srt": {
+      "const": true,
+      "default": true,
+      "title": "Sidecar Srt",
+      "type": "boolean"
+    },
+    "embed_mov_text": {
+      "default": true,
+      "title": "Embed Mov Text",
+      "type": "boolean"
+    },
+    "ass": {
+      "default": false,
+      "title": "Ass",
+      "type": "boolean"
+    },
+    "container": {
+      "default": "mp4",
+      "enum": [
+        "mp4",
+        "mov"
+      ],
+      "title": "Container",
+      "type": "string"
+    },
+    "subtitle_default_track": {
+      "default": false,
+      "title": "Subtitle Default Track",
+      "type": "boolean"
+    },
+    "srt_bom": {
+      "default": false,
+      "title": "Srt Bom",
+      "type": "boolean"
+    },
+    "srt_crlf": {
+      "default": true,
+      "title": "Srt Crlf",
+      "type": "boolean"
+    },
+    "use_subdirs": {
+      "default": true,
+      "title": "Use Subdirs",
+      "type": "boolean"
+    },
+    "filename_overrides": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "title": "Filename Overrides",
+      "type": "object"
+    }
+  },
+  "title": "Outputs",
+  "type": "object"
+}

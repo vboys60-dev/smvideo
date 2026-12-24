@@ -1,0 +1,310 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://smartcut.local/contracts/schemas/Settings.json",
+  "x-contract-version": "1.0.0",
+  "$defs": {
+    "EncodeSettings": {
+      "additionalProperties": false,
+      "properties": {
+        "video_encoder": {
+          "$ref": "#/$defs/VideoEncoder",
+          "default": "auto"
+        },
+        "vt_bitrate": {
+          "default": "auto",
+          "title": "Vt Bitrate",
+          "type": "string"
+        },
+        "x264_crf": {
+          "default": 20,
+          "maximum": 51,
+          "minimum": 0,
+          "title": "X264 Crf",
+          "type": "integer"
+        },
+        "x264_preset": {
+          "default": "veryfast",
+          "title": "X264 Preset",
+          "type": "string"
+        },
+        "audio_bitrate": {
+          "default": "192k",
+          "title": "Audio Bitrate",
+          "type": "string"
+        },
+        "copy_ineffective_warn_ratio": {
+          "default": 0.1,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Copy Ineffective Warn Ratio",
+          "type": "number"
+        }
+      },
+      "title": "EncodeSettings",
+      "type": "object"
+    },
+    "HeuristicsSettings": {
+      "additionalProperties": false,
+      "properties": {
+        "offtopic_keywords": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Offtopic Keywords",
+          "type": "array"
+        },
+        "repeat_sim": {
+          "default": 0.6,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Repeat Sim",
+          "type": "number"
+        },
+        "repeat_window_ms": {
+          "default": 15000,
+          "minimum": 0,
+          "title": "Repeat Window Ms",
+          "type": "integer"
+        },
+        "restart_max_gap_ms": {
+          "default": 3000,
+          "minimum": 0,
+          "title": "Restart Max Gap Ms",
+          "type": "integer"
+        },
+        "unreviewed_policy": {
+          "$ref": "#/$defs/UnreviewedPolicy"
+        }
+      },
+      "title": "HeuristicsSettings",
+      "type": "object"
+    },
+    "HighlightSettings": {
+      "additionalProperties": false,
+      "properties": {
+        "target_ms": {
+          "default": 420000,
+          "minimum": 0,
+          "title": "Target Ms",
+          "type": "integer"
+        },
+        "min_ms": {
+          "default": 300000,
+          "minimum": 0,
+          "title": "Min Ms",
+          "type": "integer"
+        },
+        "max_ms": {
+          "default": 600000,
+          "minimum": 0,
+          "title": "Max Ms",
+          "type": "integer"
+        },
+        "pool_factor": {
+          "default": 1.5,
+          "exclusiveMinimum": 0,
+          "title": "Pool Factor",
+          "type": "number"
+        }
+      },
+      "title": "HighlightSettings",
+      "type": "object"
+    },
+    "LlmSettings": {
+      "additionalProperties": false,
+      "description": "路徑 C（Claude API）設定。Q7：預設停用，需要手動開啟並設定金鑰。",
+      "properties": {
+        "api_enabled": {
+          "default": false,
+          "title": "Api Enabled",
+          "type": "boolean"
+        },
+        "model": {
+          "default": "claude-opus-5-6",
+          "title": "Model",
+          "type": "string"
+        },
+        "effort": {
+          "default": "medium",
+          "enum": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "title": "Effort",
+          "type": "string"
+        }
+      },
+      "title": "LlmSettings",
+      "type": "object"
+    },
+    "PolicyAction": {
+      "enum": [
+        "apply",
+        "keep"
+      ],
+      "title": "PolicyAction",
+      "type": "string"
+    },
+    "SilenceSettings": {
+      "additionalProperties": false,
+      "description": "silencedetect 參數。也作為 ``detect_silence``／``scan_audio`` 的 silence_params。",
+      "properties": {
+        "noise_db": {
+          "default": -35.0,
+          "title": "Noise Db",
+          "type": "number"
+        },
+        "min_dur_ms": {
+          "default": 2000,
+          "minimum": 0,
+          "title": "Min Dur Ms",
+          "type": "integer"
+        },
+        "keep_ms": {
+          "default": 500,
+          "minimum": 0,
+          "title": "Keep Ms",
+          "type": "integer"
+        }
+      },
+      "title": "SilenceSettings",
+      "type": "object"
+    },
+    "SnapSettings": {
+      "additionalProperties": false,
+      "properties": {
+        "pre_pad_ms": {
+          "default": 300,
+          "minimum": 0,
+          "title": "Pre Pad Ms",
+          "type": "integer"
+        },
+        "post_pad_ms": {
+          "default": 500,
+          "minimum": 0,
+          "title": "Post Pad Ms",
+          "type": "integer"
+        },
+        "min_cue_keep_ms": {
+          "default": 300,
+          "minimum": 0,
+          "title": "Min Cue Keep Ms",
+          "type": "integer"
+        },
+        "snap_drag": {
+          "default": true,
+          "title": "Snap Drag",
+          "type": "boolean"
+        }
+      },
+      "title": "SnapSettings",
+      "type": "object"
+    },
+    "TitleLevel": {
+      "enum": [
+        "course",
+        "axis",
+        "unit",
+        "item"
+      ],
+      "title": "TitleLevel",
+      "type": "string"
+    },
+    "TitleMode": {
+      "enum": [
+        "persist",
+        "first_n"
+      ],
+      "title": "TitleMode",
+      "type": "string"
+    },
+    "TitleTrackSettings": {
+      "additionalProperties": false,
+      "properties": {
+        "levels": {
+          "items": {
+            "$ref": "#/$defs/TitleLevel"
+          },
+          "title": "Levels",
+          "type": "array"
+        },
+        "mode": {
+          "$ref": "#/$defs/TitleMode",
+          "default": "first_n"
+        },
+        "first_n_ms": {
+          "default": 5000,
+          "minimum": 0,
+          "title": "First N Ms",
+          "type": "integer"
+        }
+      },
+      "title": "TitleTrackSettings",
+      "type": "object"
+    },
+    "UnreviewedPolicy": {
+      "additionalProperties": false,
+      "description": "未審核（decision=pending）項目在精簡版中的處理（Q3、Q4）。\n\n``gap`` 只影響精簡版；章節短片一律不納入未決定的空檔（Q3）。",
+      "properties": {
+        "silence": {
+          "$ref": "#/$defs/PolicyAction",
+          "default": "apply"
+        },
+        "restart": {
+          "$ref": "#/$defs/PolicyAction",
+          "default": "keep"
+        },
+        "repeat": {
+          "$ref": "#/$defs/PolicyAction",
+          "default": "keep"
+        },
+        "offtopic": {
+          "$ref": "#/$defs/PolicyAction",
+          "default": "keep"
+        },
+        "gap": {
+          "$ref": "#/$defs/PolicyAction",
+          "default": "keep"
+        }
+      },
+      "title": "UnreviewedPolicy",
+      "type": "object"
+    },
+    "VideoEncoder": {
+      "enum": [
+        "auto",
+        "h264_videotoolbox",
+        "libx264"
+      ],
+      "title": "VideoEncoder",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "snap": {
+      "$ref": "#/$defs/SnapSettings"
+    },
+    "silence": {
+      "$ref": "#/$defs/SilenceSettings"
+    },
+    "title_track": {
+      "$ref": "#/$defs/TitleTrackSettings"
+    },
+    "highlights": {
+      "$ref": "#/$defs/HighlightSettings"
+    },
+    "heuristics": {
+      "$ref": "#/$defs/HeuristicsSettings"
+    },
+    "encode": {
+      "$ref": "#/$defs/EncodeSettings"
+    },
+    "llm": {
+      "$ref": "#/$defs/LlmSettings"
+    }
+  },
+  "title": "Settings",
+  "type": "object"
+}

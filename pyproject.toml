@@ -1,0 +1,44 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "smartcut"
+version = "0.1.0.dev0"
+description = "課程影片智能剪片工具：依大綱與逐字稿產生剪輯清單，確認後輸出章節短片、精簡版與重點精華"
+readme = "README.md"
+requires-python = ">=3.11"
+authors = [{ name = "smartcut contributors" }]
+dependencies = [
+  "fastapi>=0.115",
+  "uvicorn>=0.30",
+  "python-docx>=1.1",
+  "pydantic>=2.11",
+]
+
+[project.optional-dependencies]
+# 選用：路徑 C（Claude API）。只有使用者主動啟用時才會 import。
+llm = ["anthropic>=0.40"]
+dev = [
+  "pytest>=8",
+  "hypothesis>=6.100",
+  "httpx>=0.27",
+]
+
+[project.scripts]
+smartcut = "smartcut.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["smartcut*"]
+
+[tool.setuptools.package-data]
+smartcut = ["web/**/*", "data/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+  "e2e: 端到端驗收測試（需要 ffmpeg 與合成影片，較慢）",
+  "ffmpeg: 需要 ffmpeg／ffprobe 的整合測試",
+  "slow: 執行時間較長的測試",
+]
+filterwarnings = ["error::DeprecationWarning:smartcut.*"]

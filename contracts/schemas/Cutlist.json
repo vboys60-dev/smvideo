@@ -1,0 +1,514 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://smartcut.local/contracts/schemas/Cutlist.json",
+  "x-contract-version": "1.0.0",
+  "$defs": {
+    "Decision": {
+      "description": "刪除候選的決定。``pending`` 時依 ``Settings.heuristics.unreviewed_policy`` 處理。",
+      "enum": [
+        "pending",
+        "apply",
+        "reject"
+      ],
+      "title": "Decision",
+      "type": "string"
+    },
+    "Flag": {
+      "enum": [
+        "PENDING_REVIEW",
+        "OVERLAP_TRIMMED",
+        "STUDENT_NOTE",
+        "MISMATCH_SUSPECT",
+        "NO_CUES",
+        "OUT_OF_UNIT_RANGE",
+        "MID_CUE_MANUAL",
+        "COPY_LEADIN_SPEECH",
+        "ORPHAN"
+      ],
+      "title": "Flag",
+      "type": "string"
+    },
+    "Gap": {
+      "additionalProperties": false,
+      "description": "大綱沒涵蓋、而且含有字幕的區間。ID 格式 ``G001``。",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "span": {
+          "$ref": "#/$defs/Span"
+        },
+        "cue_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Cue Ids",
+          "type": "array"
+        },
+        "text": {
+          "default": "",
+          "title": "Text",
+          "type": "string"
+        },
+        "prev_seg": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Prev Seg"
+        },
+        "next_seg": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Next Seg"
+        },
+        "decision": {
+          "$ref": "#/$defs/GapDecision",
+          "default": "pending"
+        }
+      },
+      "required": [
+        "id",
+        "span"
+      ],
+      "title": "Gap",
+      "type": "object"
+    },
+    "GapDecision": {
+      "enum": [
+        "pending",
+        "merge_prev",
+        "merge_next",
+        "delete",
+        "standalone"
+      ],
+      "title": "GapDecision",
+      "type": "string"
+    },
+    "Issue": {
+      "additionalProperties": false,
+      "description": "剪輯清單層級的問題。ID 格式 ``I001``。``code`` 建議值見 docs/contracts.md。",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "severity": {
+          "$ref": "#/$defs/IssueSeverity"
+        },
+        "code": {
+          "title": "Code",
+          "type": "string"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        },
+        "refs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Refs",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "severity",
+        "code",
+        "message"
+      ],
+      "title": "Issue",
+      "type": "object"
+    },
+    "IssueSeverity": {
+      "enum": [
+        "info",
+        "warn",
+        "pending"
+      ],
+      "title": "IssueSeverity",
+      "type": "string"
+    },
+    "MatchMethod": {
+      "enum": [
+        "heuristic",
+        "llm",
+        "user"
+      ],
+      "title": "MatchMethod",
+      "type": "string"
+    },
+    "MatchResult": {
+      "additionalProperties": false,
+      "properties": {
+        "verdict": {
+          "$ref": "#/$defs/MatchVerdict",
+          "default": "unknown"
+        },
+        "score": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Score"
+        },
+        "method": {
+          "$ref": "#/$defs/MatchMethod",
+          "default": "heuristic"
+        },
+        "evidence": {
+          "default": "",
+          "title": "Evidence",
+          "type": "string"
+        },
+        "evidence_cue_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Evidence Cue Ids",
+          "type": "array"
+        },
+        "suggestion_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Suggestion Id"
+        }
+      },
+      "title": "MatchResult",
+      "type": "object"
+    },
+    "MatchVerdict": {
+      "enum": [
+        "match",
+        "unknown",
+        "mismatch_suspect"
+      ],
+      "title": "MatchVerdict",
+      "type": "string"
+    },
+    "OverlapInfo": {
+      "additionalProperties": false,
+      "description": "重疊處理紀錄。``with`` 是另一段的 Segment ID（Python 端欄位名 ``with_``）。\n\n``original`` 是吸附後、裁切前的重疊區；``boundary_ms`` 是兩段的共用邊界；\n``assigned`` 表示重疊區內的句子判給哪一邊（``self`` = 本段）。",
+      "properties": {
+        "with": {
+          "title": "With",
+          "type": "string"
+        },
+        "original": {
+          "$ref": "#/$defs/Span"
+        },
+        "boundary_ms": {
+          "minimum": 0,
+          "title": "Boundary Ms",
+          "type": "integer"
+        },
+        "assigned": {
+          "$ref": "#/$defs/OverlapSide"
+        }
+      },
+      "required": [
+        "with",
+        "original",
+        "boundary_ms",
+        "assigned"
+      ],
+      "title": "OverlapInfo",
+      "type": "object"
+    },
+    "OverlapSide": {
+      "enum": [
+        "self",
+        "other"
+      ],
+      "title": "OverlapSide",
+      "type": "string"
+    },
+    "Removal": {
+      "additionalProperties": false,
+      "description": "精簡版的刪除候選。ID 格式 ``R0001``。",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/RemovalKind"
+        },
+        "span": {
+          "$ref": "#/$defs/Span"
+        },
+        "cue_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Cue Ids",
+          "type": "array"
+        },
+        "removed_text": {
+          "default": "",
+          "title": "Removed Text",
+          "type": "string"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        },
+        "confidence": {
+          "default": 1.0,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Confidence",
+          "type": "number"
+        },
+        "source": {
+          "$ref": "#/$defs/RemovalSource"
+        },
+        "decision": {
+          "$ref": "#/$defs/Decision",
+          "default": "pending"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "span",
+        "reason",
+        "source"
+      ],
+      "title": "Removal",
+      "type": "object"
+    },
+    "RemovalKind": {
+      "enum": [
+        "silence",
+        "restart",
+        "repeat",
+        "offtopic",
+        "manual"
+      ],
+      "title": "RemovalKind",
+      "type": "string"
+    },
+    "RemovalSource": {
+      "enum": [
+        "silencedetect",
+        "heuristic",
+        "llm",
+        "user"
+      ],
+      "title": "RemovalSource",
+      "type": "string"
+    },
+    "Segment": {
+      "additionalProperties": false,
+      "description": "內容段：大綱細項的每段時間範圍（沒有細項時用單元範圍）。ID 格式 ``S0001``。\n\n實際生效的範圍 = ``user ?? snapped``（見 ``effective``）。\n``cue_ids`` 是範圍內第一句與最後一句的 cue ID；範圍內沒有字幕時為 null。",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "unit_id": {
+          "title": "Unit Id",
+          "type": "string"
+        },
+        "item_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Item Id"
+        },
+        "axis_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Axis Ids",
+          "type": "array"
+        },
+        "range_index": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Range Index",
+          "type": "integer"
+        },
+        "outline": {
+          "$ref": "#/$defs/Span"
+        },
+        "snapped": {
+          "$ref": "#/$defs/Span"
+        },
+        "user": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Span"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "cue_ids": {
+          "anyOf": [
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cue Ids"
+        },
+        "flags": {
+          "items": {
+            "$ref": "#/$defs/Flag"
+          },
+          "title": "Flags",
+          "type": "array"
+        },
+        "match": {
+          "$ref": "#/$defs/MatchResult"
+        },
+        "overlap": {
+          "items": {
+            "$ref": "#/$defs/OverlapInfo"
+          },
+          "title": "Overlap",
+          "type": "array"
+        },
+        "note": {
+          "default": "",
+          "title": "Note",
+          "type": "string"
+        },
+        "locked": {
+          "default": false,
+          "title": "Locked",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "unit_id",
+        "outline",
+        "snapped"
+      ],
+      "title": "Segment",
+      "type": "object"
+    },
+    "Span": {
+      "additionalProperties": false,
+      "description": "時間區間（半開區間 ``[start_ms, end_ms)``，``end_ms >= start_ms``）。",
+      "properties": {
+        "start_ms": {
+          "minimum": 0,
+          "title": "Start Ms",
+          "type": "integer"
+        },
+        "end_ms": {
+          "minimum": 0,
+          "title": "End Ms",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "start_ms",
+        "end_ms"
+      ],
+      "title": "Span",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "generator_version": {
+      "title": "Generator Version",
+      "type": "string"
+    },
+    "generated_at": {
+      "title": "Generated At",
+      "type": "string"
+    },
+    "params_hash": {
+      "title": "Params Hash",
+      "type": "string"
+    },
+    "segments": {
+      "items": {
+        "$ref": "#/$defs/Segment"
+      },
+      "title": "Segments",
+      "type": "array"
+    },
+    "gaps": {
+      "items": {
+        "$ref": "#/$defs/Gap"
+      },
+      "title": "Gaps",
+      "type": "array"
+    },
+    "removals": {
+      "items": {
+        "$ref": "#/$defs/Removal"
+      },
+      "title": "Removals",
+      "type": "array"
+    },
+    "issues": {
+      "items": {
+        "$ref": "#/$defs/Issue"
+      },
+      "title": "Issues",
+      "type": "array"
+    }
+  },
+  "required": [
+    "generator_version",
+    "generated_at",
+    "params_hash"
+  ],
+  "title": "Cutlist",
+  "type": "object"
+}

@@ -1,0 +1,3289 @@
+{
+  "schema": "smartcut/project",
+  "version": 1,
+  "app_version": "0.1.0",
+  "id": "3f6c2a9e-8b1d-4c7a-9e2f-5d4b6a1c0e93",
+  "name": "2026-12-21 小法課程",
+  "created_at": "2026-12-24T10:02:41+08:00",
+  "updated_at": "2026-12-24T10:31:07+08:00",
+  "inputs": {
+    "video": {
+      "path": "/Users/teacher/課程/2026-12-21小法課程.mp4",
+      "rel_path": "../2026-12-21小法課程.mp4",
+      "size": 1523456789,
+      "mtime_ns": 1766300400000000000,
+      "fingerprint": "ffbaf58f1231628f9ac2a583f038b51719006ec6"
+    },
+    "srt": {
+      "path": "/Users/teacher/課程/2026-12-21小法課程.srt",
+      "rel_path": "../2026-12-21小法課程.srt",
+      "sha1": "eb062d5723845ff07c76288f79aa90f34982d85c",
+      "encoding": "utf-8-sig"
+    },
+    "outline": {
+      "path": "/Users/teacher/課程/2026-12-21小法課程內容_心智圖修訂版-未審核.docx",
+      "rel_path": "../2026-12-21小法課程內容_心智圖修訂版-未審核.docx",
+      "sha1": "f4a81d6e8c15b1ea24d6739a6a357cbb2de92179"
+    }
+  },
+  "output_dir": "/Users/teacher/課程/2026-12-21小法課程_剪輯輸出",
+  "media": {
+    "duration_ms": 2202000,
+    "fps_num": 30,
+    "fps_den": 1,
+    "vfr": false,
+    "width": 1920,
+    "height": 1080,
+    "vcodec": "h264",
+    "acodec": "aac",
+    "audio_rate": 48000,
+    "audio_channels": 2,
+    "bitrate": 5534000,
+    "format_name": "mov,mp4,m4a,3gp,3g2,mj2",
+    "gop_max_ms": 2000,
+    "gop_median_ms": 2000
+  },
+  "settings": {
+    "snap": {
+      "pre_pad_ms": 300,
+      "post_pad_ms": 500,
+      "min_cue_keep_ms": 300,
+      "snap_drag": true
+    },
+    "silence": {
+      "noise_db": -35.0,
+      "min_dur_ms": 2000,
+      "keep_ms": 500
+    },
+    "title_track": {
+      "levels": [
+        "unit",
+        "item"
+      ],
+      "mode": "first_n",
+      "first_n_ms": 5000
+    },
+    "highlights": {
+      "target_ms": 420000,
+      "min_ms": 300000,
+      "max_ms": 600000,
+      "pool_factor": 1.5
+    },
+    "heuristics": {
+      "offtopic_keywords": [
+        "開燈",
+        "關燈",
+        "麥克風",
+        "聽得到",
+        "聽得見",
+        "有沒有聲音",
+        "等一下",
+        "稍等",
+        "投影",
+        "電腦",
+        "測試",
+        "喂"
+      ],
+      "repeat_sim": 0.6,
+      "repeat_window_ms": 15000,
+      "restart_max_gap_ms": 3000,
+      "unreviewed_policy": {
+        "silence": "apply",
+        "restart": "keep",
+        "repeat": "keep",
+        "offtopic": "keep",
+        "gap": "keep"
+      }
+    },
+    "encode": {
+      "video_encoder": "auto",
+      "vt_bitrate": "auto",
+      "x264_crf": 20,
+      "x264_preset": "veryfast",
+      "audio_bitrate": "192k",
+      "copy_ineffective_warn_ratio": 0.1
+    },
+    "llm": {
+      "api_enabled": false,
+      "model": "claude-opus-5-6",
+      "effort": "medium"
+    }
+  },
+  "outline": {
+    "parser_version": "0.1.0",
+    "source": {
+      "path": "/Users/teacher/課程/2026-12-21小法課程內容_心智圖修訂版-未審核.docx",
+      "sha1": "f4a81d6e8c15b1ea24d6739a6a357cbb2de92179",
+      "parsed_at": "2026-12-24T10:03:05+08:00"
+    },
+    "course": {
+      "title": "小法課程｜學習心智圖大綱",
+      "date_text": "2026 年 12 月 21 日｜拜師座談",
+      "date_iso": "2026-12-21"
+    },
+    "axes": [
+      {
+        "id": "A01",
+        "no": 1,
+        "title": "法服與派別規範",
+        "unit_nos": [
+          1,
+          4,
+          9
+        ],
+        "ranges": [
+          {
+            "start_ms": 38000,
+            "end_ms": 112000,
+            "raw": "00:00:38--00:01:52"
+          },
+          {
+            "start_ms": 790000,
+            "end_ms": 906000,
+            "raw": "00:13:10--00:15:06"
+          },
+          {
+            "start_ms": 1526000,
+            "end_ms": 1885000,
+            "raw": "00:25:26--00:31:25"
+          }
+        ],
+        "raw": "01 法服與派別規範\n對應原課程：單元一、四、九｜00:00:38--00:01:52；00:13:10--00:15:06；00:25:26--00:31:25",
+        "loc": {
+          "kind": "table_cell",
+          "block_index": 2,
+          "table": 0,
+          "row": 1,
+          "col": 0
+        },
+        "edited": false
+      },
+      {
+        "id": "A02",
+        "no": 2,
+        "title": "拜師與師承倫理",
+        "unit_nos": [
+          2
+        ],
+        "ranges": [
+          {
+            "start_ms": 372000,
+            "end_ms": 570000,
+            "raw": "00:06:12--00:09:30"
+          }
+        ],
+        "raw": "02 拜師與師承倫理\n對應原課程：單元二｜00:06:12--00:09:30",
+        "loc": {
+          "kind": "table_cell",
+          "block_index": 3,
+          "table": 0,
+          "row": 1,
+          "col": 1
+        },
+        "edited": false
+      },
+      {
+        "id": "A03",
+        "no": 3,
+        "title": "壇場與法器",
+        "unit_nos": [
+          3,
+          8
+        ],
+        "ranges": [
+          {
+            "start_ms": 570000,
+            "end_ms": 790000,
+            "raw": "00:09:30--00:13:10"
+          },
+          {
+            "start_ms": 1360000,
+            "end_ms": 1526000,
+            "raw": "00:22:40--00:25:26"
+          }
+        ],
+        "raw": "03 壇場與法器\n對應原課程：單元三、八｜00:09:30--00:13:10；00:22:40--00:25:26",
+        "loc": {
+          "kind": "table_cell",
+          "block_index": 4,
+          "table": 0,
+          "row": 2,
+          "col": 0
+        },
+        "edited": false
+      },
+      {
+        "id": "A04",
+        "no": 4,
+        "title": "科儀開場與請神",
+        "unit_nos": [
+          5
+        ],
+        "ranges": [
+          {
+            "start_ms": 940000,
+            "end_ms": 1040000,
+            "raw": "00:15:40--00:17:20"
+          }
+        ],
+        "raw": "04 科儀開場與請神\n對應原課程：單元五｜00:15:40--00:17:20",
+        "loc": {
+          "kind": "table_cell",
+          "block_index": 5,
+          "table": 0,
+          "row": 2,
+          "col": 1
+        },
+        "edited": false
+      },
+      {
+        "id": "A05",
+        "no": 5,
+        "title": "擲杯與問事",
+        "unit_nos": [
+          6
+        ],
+        "ranges": [
+          {
+            "start_ms": 1040000,
+            "end_ms": 1193000,
+            "raw": "00:17:20--00:19:53"
+          }
+        ],
+        "raw": "05 擲杯與問事\n對應原課程：單元六｜00:17:20--00:19:53",
+        "loc": {
+          "kind": "table_cell",
+          "block_index": 6,
+          "table": 0,
+          "row": 3,
+          "col": 0
+        },
+        "edited": false
+      },
+      {
+        "id": "A06",
+        "no": 6,
+        "title": "收驚與祭解實務",
+        "unit_nos": [
+          7
+        ],
+        "ranges": [
+          {
+            "start_ms": 1191000,
+            "end_ms": 1370000,
+            "raw": "00:19:51--00:22:50"
+          }
+        ],
+        "raw": "06 收驚與祭解實務\n對應原課程：單元七｜00:19:51--00:22:50",
+        "loc": {
+          "kind": "table_cell",
+          "block_index": 7,
+          "table": 0,
+          "row": 3,
+          "col": 1
+        },
+        "edited": false
+      },
+      {
+        "id": "A07",
+        "no": 7,
+        "title": "修行心法與課程總結",
+        "unit_nos": [
+          10
+        ],
+        "ranges": [
+          {
+            "start_ms": 1885000,
+            "end_ms": 2170000,
+            "raw": "00:31:25--00:36:10"
+          }
+        ],
+        "raw": "07 修行心法與課程總結\n對應原課程：單元十｜00:31:25--00:36:10",
+        "loc": {
+          "kind": "table_cell",
+          "block_index": 8,
+          "table": 0,
+          "row": 4,
+          "col": 0
+        },
+        "edited": false
+      }
+    ],
+    "units": [
+      {
+        "id": "U01",
+        "no": 1,
+        "title": "法師正統法服與東南亞小法發展現況",
+        "range": {
+          "start_ms": 0,
+          "end_ms": 340000,
+          "raw": "00:00:00 – 00:05:40"
+        },
+        "core": "認識正統法服的組成，並了解小法在東南亞華人社群的傳承現況。",
+        "items": [
+          {
+            "id": "U01-01",
+            "no": 1,
+            "title": "正規法服組成",
+            "desc": "法服、法帽、令旗與腰帶的基本配置與意義。",
+            "ranges": [
+              {
+                "start_ms": 0,
+                "end_ms": 37000,
+                "raw": "00:00:00--00:00:37"
+              },
+              {
+                "start_ms": 140000,
+                "end_ms": 182000,
+                "raw": "00:02:20--00:03:02"
+              }
+            ],
+            "student_note": null,
+            "raw": "1. 正規法服組成（00:00:00--00:00:37、00:02:20--00:03:02）：法服、法帽、令旗與腰帶的基本配置與意義。",
+            "loc": {
+              "kind": "paragraph",
+              "block_index": 21,
+              "table": null,
+              "row": null,
+              "col": null
+            },
+            "edited": false
+          },
+          {
+            "id": "U01-02",
+            "no": 2,
+            "title": "東南亞小法發展現況",
+            "desc": "馬來西亞、新加坡等地壇口的傳承與演變。",
+            "ranges": [
+              {
+                "start_ms": 38000,
+                "end_ms": 112000,
+                "raw": "00:00:38--00:01:52"
+              }
+            ],
+            "student_note": null,
+            "raw": "2. 東南亞小法發展現況（00:00:38--00:01:52）：馬來西亞、新加坡等地壇口的傳承與演變。",
+            "loc": {
+              "kind": "paragraph",
+              "block_index": 22,
+              "table": null,
+              "row": null,
+              "col": null
+            },
+            "edited": false
+          },
+          {
+            "id": "U01-03",
+            "no": 3,
+            "title": "學員提問：法服能否自製",
+            "desc": "自製法服的條件與需要注意的地方。",
+            "ranges": [
+              {
+                "start_ms": 113000,
+                "end_ms": 139000,
+                "raw": "00:01:53--00:02:19"
+              }
+            ],
+            "student_note": null,
+            "raw": "3. 學員提問：法服能否自製（00:01:53--00:02:19）：自製法服的條件與需要注意的地方。",
+            "loc": {
+              "kind": "paragraph",
+              "block_index": 23,
+              "table": null,
+              "row": null,
+              "col": null
+            },
+            "edited": false
+          },
+          {
+            "id": "U01-04",
+            "no": 4,
+            "title": "法服的保存與清潔",
+            "desc": "收納、清洗與破損時的處理方式。",
+            "ranges": [
+              {
+                "start_ms": 183000,
+                "end_ms": 340000,
+                "raw": "00:03:03 – 00:05:40"
+              }
+            ],
+            "student_note": null,
+            "raw": "4. 法服的保存與清潔（00:03:03 – 00:05:40）：收納、清洗與破損時的處理方式。",
+            "loc": {
+              "kind": "paragraph",
+              "block_index": 24,
+              "table": null,
+              "row": null,
+              "col": null
+            },
+            "edited": false
+          }
+        ],
+        "raw": "第一單元：法師正統法服與東南亞小法發展現況（00:00:00 – 00:05:40）",
+        "loc": {
+          "kind": "paragraph",
+          "block_index": 25,
+          "table": null,
+          "row": null,
+          "col": null
+        },
+        "edited": false
+      },
+      {
+        "id": "U02",
+        "no": 2,
+        "title": "拜師禮儀與師承規矩",
+        "range": {
+          "start_ms": 372000,
+          "end_ms": 570000,
+          "raw": "00:06:12 – 00:09:30"
+        },
+        "core": "說明拜師的程序、禮數，以及師徒之間的責任。",
+        "items": [
+          {
+            "id": "U02-01",
+            "no": 1,
+            "title": "拜師前的準備",
+            "desc": "供品、紅包與拜師帖的準備。",
+            "ranges": [
+              {
+                "start_ms": 372000,
+                "end_ms": 430000,
+                "raw": "00:06:12--00:07:10"
+              }
+            ],
+            "student_note": null,
+            "raw": "1. 拜師前的準備（00:06:12--00:07:10）：供品、紅包與拜師帖的準備。",
+            "loc": {
+              "kind": "paragraph",
+              "block_index": 27,
+              "table": null,
+              "row": null,
+              "col": null
+            },
+            "edited": false
+          },
+          {
+            "id": "U02-02",
+            "no": 2,
+            "title": "拜師當天的儀程",
+            "desc": "上香、行禮、奉茶與立誓的順序。",
+            "ranges": [
+              {
+                "start_ms": 430000,
+                "end_ms": 505000,
+                "raw": "00:07:10--00:08:25"
+              }
+            ],
+            "student_note": null,
+            "raw": "2. 拜師當天的儀程（00:07:10--00:08:25）：上香、行禮、奉茶與立誓的順序。",
+            "loc": {
+              "kind": "paragraph",
+              "block_index": 28,
+              "table": null,
+              "row": null,
+              "col": null
+            },
+            "edited": false
+          },
+          {
+            "id": "U02-03",
+            "no": 3,
+            "title": "師承規矩與禁忌",
+            "desc": "入門後應守的規矩與不可做的事。",
+            "ranges": [
+              {
+                "start_ms": 505000,
+                "end_ms": 570000,
+                "raw": "00:08:25--00:09:30"
+              }
+            ],
+            "student_note": null,
+            "raw": "3. 師承規矩與禁忌（00:08:25--00:09:30）：入門後應守的規矩與不可做的事。",
+            "loc": {
+              "kind": "paragraph",
+              "block_index": 29,
+              "table": null,
+              "row": null,
+              "col": null
+            },
+            "edited": false
+          }
+        ],
+        "raw": "第二單元：拜師禮儀與師承規矩（00:06:12 – 00:09:30）",
+        "loc": {
+          "kind": "paragraph",
+          "block_index": 30,
+          "table": null,
+          "row": null,
+          "col": null
+        },
+        "edited": false
+      },
+      {
+        "id": "U03",
+        "no": 3,
+        "title": "壇場佈置與法器介紹",
+        "range": {
+          "start_ms": 570000,
+          "end_ms": 790000,
+          "raw": "00:09:30 – 00:13:10"
+        },
+        "core": "認識壇場的基本配置與常用法器的用途。",
+        "items": [
+          {
+            "id": "U03-01",
+            "no": 1,
+            "title": "壇場方位與供品",
+            "desc": "神桌方位、五方與供品的擺設。",
+            "ranges": [
+              {
+                "start_ms": 570000,
+                "end_ms": 648000,
+                "raw": "00:09:30--00:10:48"
+              }
+            ],
+            "student_note": null,
+            "raw": "1. 壇場方位與供品（00:09:30--00:10:48）：神桌方位、五方與供品的擺設。",
+            "loc": {
+              "kind": "paragraph",
+              "block_index": 32,
+              "table": null,
+              "row": null,
+              "col": null
+            },
+            "edited": false
+          },
+          {
+            "id": "U03-02",
+            "no": 2,
+            "title": "常用法器：法鈴、令牌、龍角",
+            "desc": "各法器的用途與使用時機。",
+            "ranges": [
+              {
+                "start_ms": 648000,
+                "end_ms": 725000,
+                "raw": "00:10:48--00:12:05"
+              }
+            ],
+            "student_note": null,
+            "raw": "2. 常用法器：法鈴、令牌、龍角（00:10:48--00:12:05）：各法器的用途與使用時機。",
+            "loc": {
+              "kind": "paragraph",
+              "block_index": 33,
+              "table": null,
+              "row": null,
+              "col": null
+            },
+            "edited": true
+          },
+          {
+            "id": "U03-03",
+            "no": 3,
+            "title": "法器的開光與保管",
+            "desc": "開光的程序與平日保管的方式。",
+            "ranges": [
+              {
+                "start_ms": 725000,
+                "end_ms": 790000,
+                "raw": "00:12:05--00:13:10"
+              }
+            ],
+            "student_note": null,
+            "raw": "3. 法器的開光與保管（00:12:05--00:13:10）：開光的程序與平日保管的方式。",
+            "loc": {
+              "kind": "paragraph",
+              "block_index": 34,
+              "table": null,
+              "row": null,
+              "col": null
+            },
+            "edited": false
+          }
+        ],
+        "raw": "第三單元：壇場佈置與法器介紹（00:09:30 – 00:13:10）",
+        "loc": {
+          "kind": "paragraph",
+          "block_index": 35,
+          "table": null,
+          "row": null,
+          "col": null
+        },
+        "edited": false
+      },
+      {
+        "id": "U04",
+        "no": 4,
+        "title": "法服穿戴順序與禁忌",
+        "range": {
+          "start_ms": 790000,
+          "end_ms": 940000,
+          "raw": "00:13:10 – 00:15:40"
+        },
+        "core": "依正確順序穿戴法服，並了解穿戴時的禁忌。",
+        "items": [
+          {
+            "id": "U04-01",
+            "no": 1,
+            "title": "穿戴順序",
+            "desc": "由內而外、由下而上的穿戴步驟。",
+            "ranges": [
+              {
+                "start_ms": 790000,
+                "end_ms": 852000,
+                "raw": "00:13:10--00:14:12"
+              }
+            ],
+            "student_note": null,
+            "raw": "1. 穿戴順序（00:13:10--00:14:12）：由內而外、由下而上的穿戴步驟。",
+            "loc": {
+              "kind": "paragraph",
+              "block_index": 37,
+              "table": null,
+              "row": null,
+              "col": null
+            },
+            "edited": false
+          },
+          {
+            "id": "U04-02",
+            "no": 2,
+            "title": "穿戴禁忌",
+            "desc": "穿戴前後的潔淨與不可觸犯的禁忌。",
+            "ranges": [
+              {
+                "start_ms": 852000,
+                "end_ms": 906000,
+                "raw": "00:14:12--00:15:06"
+              }
+            ],
+            "student_note": null,
+            "raw": "2. 穿戴禁忌（00:14:12--00:15:06）：穿戴前後的潔淨與不可觸犯的禁忌。",
+            "loc": {
+              "kind": "paragraph",
+              "block_index": 38,
+              "table": null,
+              "row": null,
+              "col": null
+            },
+            "edited": false
+          },
+          {
+            "id": "U04-03",
+            "no": 3,
+            "title": "派別差異比較",
+            "desc": "各派穿戴順序的差異。",
+            "ranges": [
+              {
+                "start_ms": 906000,
+                "end_ms": 940000,
+                "raw": "00:15:06--00:15:40"
+              }
+            ],
+            "student_note": null,
+            "raw": "3. 派別差異比較（00:15:06--00:15:40）：各派穿戴順序的差異。",
+            "loc": {
+              "kind": "paragraph",
+              "block_index": 39,
+              "table": null,
+              "row": null,
+              "col": null
+            },
+            "edited": false
+          }
+        ],
+        "raw": "第四單元：法服穿戴順序與禁忌（00:13:10 – 00:15:40）",
+        "loc": {
+          "kind": "paragraph",
+          "block_index": 40,
+          "table": null,
+          "row": null,
+          "col": null
+        },
+        "edited": false
+      },
+      {
+        "id": "U05",
+        "no": 5,
+        "title": "請神咒與科儀開場",
+        "range": {
+          "start_ms": 940000,
+          "end_ms": 1040000,
+          "raw": "00:15:40 – 00:17:20"
+        },
+        "core": "學習請神咒的結構與科儀開場的步驟。",
+        "items": [
+          {
+            "id": "U05-01",
+            "no": 1,
+            "title": "淨壇與請神",
+            "desc": "淨壇的動作與請神的順序。",
+            "ranges": [
+              {
+                "start_ms": 940000,
+                "end_ms": 990000,
+                "raw": "00:15:40--00:16:30"
+              }
+            ],
+            "student_note": null,
+            "raw": "1. 淨壇與請神（00:15:40--00:16:30）：淨壇的動作與請神的順序。",
+            "loc": {
+              "kind": "paragraph",
+              "block_index": 42,
+              "table": null,
+              "row": null,
+              "col": null
+            },
+            "edited": false
+          },
+          {
+            "id": "U05-02",
+            "no": 2,
+            "title": "請神咒的結構",
+            "desc": "請神咒的段落與每段的意義。",
+            "ranges": [
+              {
+                "start_ms": 990000,
+                "end_ms": 1040000,
+                "raw": "00:16:30--00:17:20"
+              }
+            ],
+            "student_note": null,
+            "raw": "2. 請神咒的結構（00:16:30--00:17:20）：請神咒的段落與每段的意義。",
+            "loc": {
+              "kind": "paragraph",
+              "block_index": 43,
+              "table": null,
+              "row": null,
+              "col": null
+            },
+            "edited": false
+          },
+          {
+            "id": "U05-03",
+            "no": 3,
+            "title": "開場常見錯誤",
+            "desc": "初學者在開場時最常犯的錯誤。",
+            "ranges": [],
+            "student_note": null,
+            "raw": "3. 開場常見錯誤：初學者在開場時最常犯的錯誤。",
+            "loc": {
+              "kind": "paragraph",
+              "block_index": 44,
+              "table": null,
+              "row": null,
+              "col": null
+            },
+            "edited": false
+          }
+        ],
+        "raw": "第五單元：請神咒與科儀開場（00:15:40 – 00:17:20）",
+        "loc": {
+          "kind": "paragraph",
+          "block_index": 45,
+          "table": null,
+          "row": null,
+          "col": null
+        },
+        "edited": false
+      },
+      {
+        "id": "U06",
+        "no": 6,
+        "title": "擲杯的方法與判讀",
+        "range": {
+          "start_ms": 1040000,
+          "end_ms": 1193000,
+          "raw": "00:17:20 – 00:19:53"
+        },
+        "core": "正確擲杯，並判讀聖杯、笑杯與陰杯的意義。",
+        "items": [
+          {
+            "id": "U06-01",
+            "no": 1,
+            "title": "擲杯的姿勢與心念",
+            "desc": "持杯、默禱與擲出的要領。",
+            "ranges": [
+              {
+                "start_ms": 1040000,
+                "end_ms": 1111000,
+                "raw": "00:17:20--00:18:31"
+              }
+            ],
+            "student_note": null,
+            "raw": "1. 擲杯的姿勢與心念（00:17:20--00:18:31）：持杯、默禱與擲出的要領。",
+            "loc": {
+              "kind": "paragraph",
+              "block_index": 47,
+              "table": null,
+              "row": null,
+              "col": null
+            },
+            "edited": false
+          },
+          {
+            "id": "U06-02",
+            "no": 2,
+            "title": "聖杯、笑杯、陰杯的判讀",
+            "desc": "三種杯象的意義與連續擲杯的判斷。",
+            "ranges": [
+              {
+                "start_ms": 1111000,
+                "end_ms": 1193000,
+                "raw": "00:18:31--00:19:53"
+              }
+            ],
+            "student_note": null,
+            "raw": "2. 聖杯、笑杯、陰杯的判讀（00:18:31--00:19:53）：三種杯象的意義與連續擲杯的判斷。",
+            "loc": {
+              "kind": "paragraph",
+              "block_index": 48,
+              "table": null,
+              "row": null,
+              "col": null
+            },
+            "edited": false
+          }
+        ],
+        "raw": "第六單元：擲杯的方法與判讀（00:17:20 – 00:19:53）",
+        "loc": {
+          "kind": "paragraph",
+          "block_index": 49,
+          "table": null,
+          "row": null,
+          "col": null
+        },
+        "edited": false
+      },
+      {
+        "id": "U07",
+        "no": 7,
+        "title": "收驚與祭解實務",
+        "range": {
+          "start_ms": 1191000,
+          "end_ms": 1360000,
+          "raw": "00:19:51 – 00:22:40"
+        },
+        "core": "了解收驚與祭解的流程與注意事項。",
+        "items": [
+          {
+            "id": "U07-01",
+            "no": 1,
+            "title": "收驚的流程",
+            "desc": "準備米、衣物與收驚的步驟。",
+            "ranges": [
+              {
+                "start_ms": 1191000,
+                "end_ms": 1265000,
+                "raw": "00:19:51--00:21:05"
+              }
+            ],
+            "student_note": null,
+            "raw": "1. 收驚的流程（00:19:51--00:21:05）：準備米、衣物與收驚的步驟。",
+            "loc": {
+              "kind": "paragraph",
+              "block_index": 51,
+              "table": null,
+              "row": null,
+              "col": null
+            },
+            "edited": false
+          },
+          {
+            "id": "U07-02",
+            "no": 2,
+            "title": "祭解的時機與供品",
+            "desc": "什麼情況需要祭解，以及供品的準備。",
+            "ranges": [
+              {
+                "start_ms": 1265000,
+                "end_ms": 1360000,
+                "raw": "00:21:05--00:22:40"
+              }
+            ],
+            "student_note": null,
+            "raw": "2. 祭解的時機與供品（00:21:05--00:22:40）：什麼情況需要祭解，以及供品的準備。",
+            "loc": {
+              "kind": "paragraph",
+              "block_index": 52,
+              "table": null,
+              "row": null,
+              "col": null
+            },
+            "edited": false
+          }
+        ],
+        "raw": "第七單元：收驚與祭解實務（00:19:51 – 00:22:40）",
+        "loc": {
+          "kind": "paragraph",
+          "block_index": 53,
+          "table": null,
+          "row": null,
+          "col": null
+        },
+        "edited": false
+      },
+      {
+        "id": "U08",
+        "no": 8,
+        "title": "法器實際操作",
+        "range": {
+          "start_ms": 1360000,
+          "end_ms": 1526000,
+          "raw": "00:22:40 – 00:25:26"
+        },
+        "core": "示範法器的操作要領與安全注意事項。",
+        "items": [
+          {
+            "id": "U08-01",
+            "no": 1,
+            "title": "法鈴與龍角的操作",
+            "desc": "搖鈴的節奏與吹龍角的方法。",
+            "ranges": [
+              {
+                "start_ms": 1360000,
+                "end_ms": 1430000,
+                "raw": "00:22:40--00:23:50"
+              }
+            ],
+            "student_note": null,
+            "raw": "1. 法鈴與龍角的操作（00:22:40--00:23:50）：搖鈴的節奏與吹龍角的方法。",
+            "loc": {
+              "kind": "paragraph",
+              "block_index": 55,
+              "table": null,
+              "row": null,
+              "col": null
+            },
+            "edited": false
+          },
+          {
+            "id": "U08-02",
+            "no": 2,
+            "title": "刺球與七星劍的操作",
+            "desc": "刺球與七星劍的持法與安全事項。",
+            "ranges": [
+              {
+                "start_ms": 1430000,
+                "end_ms": 1526000,
+                "raw": "00:23:50--00:25:26"
+              }
+            ],
+            "student_note": "本段涉及刺球的穿刺方式，文字版刻意省略操作細節，請以師父現場指導為準。",
+            "raw": "2. 刺球與七星劍的操作（00:23:50--00:25:26）：刺球與七星劍的持法與安全事項。［學生版編註：本段涉及刺球的穿刺方式，文字版刻意省略操作細節，請以師父現場指導為準。］",
+            "loc": {
+              "kind": "paragraph",
+              "block_index": 56,
+              "table": null,
+              "row": null,
+              "col": null
+            },
+            "edited": false
+          }
+        ],
+        "raw": "第八單元：法器實際操作（00:22:40 – 00:25:26）",
+        "loc": {
+          "kind": "paragraph",
+          "block_index": 57,
+          "table": null,
+          "row": null,
+          "col": null
+        },
+        "edited": false
+      },
+      {
+        "id": "U09",
+        "no": 9,
+        "title": "派別源流與法服規範",
+        "range": {
+          "start_ms": 1526000,
+          "end_ms": 1885000,
+          "raw": "00:25:26 – 00:31:25"
+        },
+        "core": "從派別源流理解各派法服規範的差異。",
+        "items": [
+          {
+            "id": "U09-01",
+            "no": 1,
+            "title": "閭山派與茅山派的源流",
+            "desc": "兩派的起源與在台灣、東南亞的流傳。",
+            "ranges": [
+              {
+                "start_ms": 1526000,
+                "end_ms": 1660000,
+                "raw": "00:25:26--00:27:40"
+              }
+            ],
+            "student_note": null,
+            "raw": "1. 閭山派與茅山派的源流（00:25:26--00:27:40）：兩派的起源與在台灣、東南亞的流傳。",
+            "loc": {
+              "kind": "paragraph",
+              "block_index": 59,
+              "table": null,
+              "row": null,
+              "col": null
+            },
+            "edited": false
+          },
+          {
+            "id": "U09-02",
+            "no": 2,
+            "title": "各派法服規範",
+            "desc": "顏色、紋樣與配件的規定。",
+            "ranges": [
+              {
+                "start_ms": 1660000,
+                "end_ms": 1798000,
+                "raw": "00:27:40--00:29:58"
+              }
+            ],
+            "student_note": null,
+            "raw": "2. 各派法服規範（00:27:40--00:29:58）：顏色、紋樣與配件的規定。",
+            "loc": {
+              "kind": "paragraph",
+              "block_index": 60,
+              "table": null,
+              "row": null,
+              "col": null
+            },
+            "edited": false
+          },
+          {
+            "id": "U09-03",
+            "no": 3,
+            "title": "規範的現代調整",
+            "desc": "現代壇口在材質與樣式上的調整。",
+            "ranges": [
+              {
+                "start_ms": 1798000,
+                "end_ms": 1885000,
+                "raw": "00:29:58--00:31:25"
+              }
+            ],
+            "student_note": null,
+            "raw": "3. 規範的現代調整（00:29:58--00:31:25）：現代壇口在材質與樣式上的調整。",
+            "loc": {
+              "kind": "paragraph",
+              "block_index": 61,
+              "table": null,
+              "row": null,
+              "col": null
+            },
+            "edited": false
+          }
+        ],
+        "raw": "第九單元：派別源流與法服規範（00:25:26 – 00:31:25）",
+        "loc": {
+          "kind": "paragraph",
+          "block_index": 62,
+          "table": null,
+          "row": null,
+          "col": null
+        },
+        "edited": false
+      },
+      {
+        "id": "U10",
+        "no": 10,
+        "title": "修行心法與課程總結",
+        "range": {
+          "start_ms": 1885000,
+          "end_ms": 2170000,
+          "raw": "00:31:25 – 00:36:10"
+        },
+        "core": "總結課程重點，說明日常修行與持戒的心法。",
+        "items": [
+          {
+            "id": "U10-01",
+            "no": 1,
+            "title": "日常修行與持戒",
+            "desc": "早晚課、持戒與心性的修養。",
+            "ranges": [
+              {
+                "start_ms": 1885000,
+                "end_ms": 2020000,
+                "raw": "00:31:25--00:33:40"
+              }
+            ],
+            "student_note": null,
+            "raw": "1. 日常修行與持戒（00:31:25--00:33:40）：早晚課、持戒與心性的修養。",
+            "loc": {
+              "kind": "paragraph",
+              "block_index": 64,
+              "table": null,
+              "row": null,
+              "col": null
+            },
+            "edited": false
+          },
+          {
+            "id": "U10-02",
+            "no": 2,
+            "title": "學員提問與回應",
+            "desc": "學員對拜師與修行的提問。",
+            "ranges": [
+              {
+                "start_ms": 2020000,
+                "end_ms": 2120000,
+                "raw": "00:33:40--00:35:20"
+              }
+            ],
+            "student_note": null,
+            "raw": "2. 學員提問與回應（00:33:40--00:35:20）：學員對拜師與修行的提問。",
+            "loc": {
+              "kind": "paragraph",
+              "block_index": 65,
+              "table": null,
+              "row": null,
+              "col": null
+            },
+            "edited": false
+          },
+          {
+            "id": "U10-03",
+            "no": 3,
+            "title": "課程總結",
+            "desc": "回顧本次座談的重點。",
+            "ranges": [
+              {
+                "start_ms": 2120000,
+                "end_ms": 2170000,
+                "raw": "00:35:20--00:36:10"
+              }
+            ],
+            "student_note": null,
+            "raw": "3. 課程總結（00:35:20--00:36:10）：回顧本次座談的重點。",
+            "loc": {
+              "kind": "paragraph",
+              "block_index": 66,
+              "table": null,
+              "row": null,
+              "col": null
+            },
+            "edited": false
+          }
+        ],
+        "raw": "第十單元：修行心法與課程總結（00:31:25 – 00:36:10）",
+        "loc": {
+          "kind": "paragraph",
+          "block_index": 67,
+          "table": null,
+          "row": null,
+          "col": null
+        },
+        "edited": false
+      }
+    ],
+    "review_notes": [
+      {
+        "text": "第五單元細項 3「開場常見錯誤」原稿未標時間，聽打稿疑在 00:16:55--00:17:20 之間。",
+        "ranges": [
+          {
+            "start_ms": 1015000,
+            "end_ms": 1040000,
+            "raw": "00:16:55--00:17:20"
+          }
+        ],
+        "unit_no": 5,
+        "item_no": 3
+      },
+      {
+        "text": "第六、七單元交界 00:19:51--00:19:53 兩邊都有寫到，待師父確認歸屬。",
+        "ranges": [
+          {
+            "start_ms": 1191000,
+            "end_ms": 1193000,
+            "raw": "00:19:51--00:19:53"
+          }
+        ],
+        "unit_no": 6,
+        "item_no": null
+      }
+    ],
+    "outline_issues": [
+      {
+        "id": "O001",
+        "kind": "gap",
+        "span": {
+          "start_ms": 340000,
+          "end_ms": 372000
+        },
+        "refs": [
+          "U01",
+          "U02"
+        ],
+        "message": "00:05:40–00:06:12 沒有被任何單元或細項涵蓋"
+      },
+      {
+        "id": "O002",
+        "kind": "overlap",
+        "span": {
+          "start_ms": 1191000,
+          "end_ms": 1193000
+        },
+        "refs": [
+          "U06-02",
+          "U07-01"
+        ],
+        "message": "第六單元細項 2 與第七單元細項 1 重疊 2 秒"
+      },
+      {
+        "id": "O003",
+        "kind": "axis_mismatch",
+        "span": {
+          "start_ms": 1360000,
+          "end_ms": 1370000
+        },
+        "refs": [
+          "A06",
+          "U07"
+        ],
+        "message": "主軸 06 的時間超出對應單元（第七單元）的範圍"
+      },
+      {
+        "id": "O004",
+        "kind": "gap",
+        "span": {
+          "start_ms": 2170000,
+          "end_ms": 2202000
+        },
+        "refs": [
+          "U10"
+        ],
+        "message": "00:36:10 之後到影片結尾沒有被涵蓋"
+      }
+    ],
+    "warnings": [
+      {
+        "code": "ITEM_NO_TIME",
+        "message": "第五單元細項 3「開場常見錯誤」找不到時間",
+        "raw": "3. 開場常見錯誤：初學者在開場時最常犯的錯誤。",
+        "loc": {
+          "kind": "paragraph",
+          "block_index": 44,
+          "table": null,
+          "row": null,
+          "col": null
+        }
+      },
+      {
+        "code": "AXIS_UNIT_TIME_MISMATCH",
+        "message": "主軸 06 時間與單元範圍不一致",
+        "raw": "06 收驚與祭解實務\n對應原課程：單元七｜00:19:51--00:22:50",
+        "loc": {
+          "kind": "table_cell",
+          "block_index": 7,
+          "table": 0,
+          "row": 3,
+          "col": 1
+        }
+      },
+      {
+        "code": "RANGE_OUT_OF_VIDEO",
+        "message": "時間超出影片長度（已裁到影片結尾）",
+        "raw": "00:36:10--00:37:00",
+        "loc": {
+          "kind": "paragraph",
+          "block_index": 88,
+          "table": null,
+          "row": null,
+          "col": null
+        }
+      }
+    ]
+  },
+  "cutlist": {
+    "generator_version": "0.1.0",
+    "generated_at": "2026-12-24T10:05:12+08:00",
+    "params_hash": "fd7b034e09b7",
+    "segments": [
+      {
+        "id": "S0001",
+        "unit_id": "U01",
+        "item_id": "U01-01",
+        "axis_ids": [],
+        "range_index": 0,
+        "outline": {
+          "start_ms": 0,
+          "end_ms": 37000
+        },
+        "snapped": {
+          "start_ms": 0,
+          "end_ms": 38250
+        },
+        "user": {
+          "start_ms": 0,
+          "end_ms": 35000
+        },
+        "cue_ids": [
+          "C0001",
+          "C0010"
+        ],
+        "flags": [],
+        "match": {
+          "verdict": "match",
+          "score": 0.61,
+          "method": "heuristic",
+          "evidence": "細項標題關鍵詞命中 4/5",
+          "evidence_cue_ids": [],
+          "suggestion_id": null
+        },
+        "overlap": [],
+        "note": "結尾少一句，最後一句已經在講東南亞",
+        "locked": true
+      },
+      {
+        "id": "S0002",
+        "unit_id": "U01",
+        "item_id": "U01-02",
+        "axis_ids": [
+          "A01"
+        ],
+        "range_index": 0,
+        "outline": {
+          "start_ms": 38000,
+          "end_ms": 112000
+        },
+        "snapped": {
+          "start_ms": 38250,
+          "end_ms": 111850
+        },
+        "user": null,
+        "cue_ids": [
+          "C0012",
+          "C0032"
+        ],
+        "flags": [],
+        "match": {
+          "verdict": "match",
+          "score": 0.63,
+          "method": "heuristic",
+          "evidence": "細項標題關鍵詞命中 4/5",
+          "evidence_cue_ids": [],
+          "suggestion_id": null
+        },
+        "overlap": [],
+        "note": "",
+        "locked": false
+      },
+      {
+        "id": "S0003",
+        "unit_id": "U01",
+        "item_id": "U01-03",
+        "axis_ids": [],
+        "range_index": 0,
+        "outline": {
+          "start_ms": 113000,
+          "end_ms": 139000
+        },
+        "snapped": {
+          "start_ms": 111850,
+          "end_ms": 139850
+        },
+        "user": null,
+        "cue_ids": [
+          "C0033",
+          "C0040"
+        ],
+        "flags": [],
+        "match": {
+          "verdict": "unknown",
+          "score": 0.27,
+          "method": "heuristic",
+          "evidence": "證據不足，未判斷",
+          "evidence_cue_ids": [],
+          "suggestion_id": null
+        },
+        "overlap": [],
+        "note": "",
+        "locked": false
+      },
+      {
+        "id": "S0004",
+        "unit_id": "U01",
+        "item_id": "U01-01",
+        "axis_ids": [],
+        "range_index": 1,
+        "outline": {
+          "start_ms": 140000,
+          "end_ms": 182000
+        },
+        "snapped": {
+          "start_ms": 139850,
+          "end_ms": 181850
+        },
+        "user": null,
+        "cue_ids": [
+          "C0041",
+          "C0052"
+        ],
+        "flags": [],
+        "match": {
+          "verdict": "match",
+          "score": 0.61,
+          "method": "heuristic",
+          "evidence": "細項標題關鍵詞命中 4/5",
+          "evidence_cue_ids": [],
+          "suggestion_id": null
+        },
+        "overlap": [],
+        "note": "",
+        "locked": false
+      },
+      {
+        "id": "S0005",
+        "unit_id": "U01",
+        "item_id": "U01-04",
+        "axis_ids": [],
+        "range_index": 0,
+        "outline": {
+          "start_ms": 183000,
+          "end_ms": 340000
+        },
+        "snapped": {
+          "start_ms": 181850,
+          "end_ms": 343000
+        },
+        "user": null,
+        "cue_ids": [
+          "C0053",
+          "C0096"
+        ],
+        "flags": [],
+        "match": {
+          "verdict": "match",
+          "score": 0.83,
+          "method": "heuristic",
+          "evidence": "細項標題關鍵詞命中 5/6",
+          "evidence_cue_ids": [],
+          "suggestion_id": null
+        },
+        "overlap": [],
+        "note": "",
+        "locked": false
+      },
+      {
+        "id": "S0006",
+        "unit_id": "U02",
+        "item_id": "U02-01",
+        "axis_ids": [
+          "A02"
+        ],
+        "range_index": 0,
+        "outline": {
+          "start_ms": 372000,
+          "end_ms": 430000
+        },
+        "snapped": {
+          "start_ms": 370700,
+          "end_ms": 430250
+        },
+        "user": null,
+        "cue_ids": [
+          "C0105",
+          "C0121"
+        ],
+        "flags": [],
+        "match": {
+          "verdict": "match",
+          "score": 0.75,
+          "method": "heuristic",
+          "evidence": "細項標題關鍵詞命中 5/6",
+          "evidence_cue_ids": [],
+          "suggestion_id": null
+        },
+        "overlap": [],
+        "note": "",
+        "locked": false
+      },
+      {
+        "id": "S0007",
+        "unit_id": "U02",
+        "item_id": "U02-02",
+        "axis_ids": [
+          "A02"
+        ],
+        "range_index": 0,
+        "outline": {
+          "start_ms": 430000,
+          "end_ms": 505000
+        },
+        "snapped": {
+          "start_ms": 430250,
+          "end_ms": 503750
+        },
+        "user": null,
+        "cue_ids": [
+          "C0122",
+          "C0142"
+        ],
+        "flags": [
+          "OVERLAP_TRIMMED"
+        ],
+        "match": {
+          "verdict": "match",
+          "score": null,
+          "method": "user",
+          "evidence": "使用者標記已確認",
+          "evidence_cue_ids": [],
+          "suggestion_id": null
+        },
+        "overlap": [
+          {
+            "with": "S0008",
+            "original": {
+              "start_ms": 503700,
+              "end_ms": 507500
+            },
+            "boundary_ms": 503750,
+            "assigned": "other"
+          }
+        ],
+        "note": "",
+        "locked": false
+      },
+      {
+        "id": "S0008",
+        "unit_id": "U02",
+        "item_id": "U02-03",
+        "axis_ids": [
+          "A02"
+        ],
+        "range_index": 0,
+        "outline": {
+          "start_ms": 505000,
+          "end_ms": 570000
+        },
+        "snapped": {
+          "start_ms": 503750,
+          "end_ms": 570250
+        },
+        "user": null,
+        "cue_ids": [
+          "C0143",
+          "C0161"
+        ],
+        "flags": [
+          "OVERLAP_TRIMMED"
+        ],
+        "match": {
+          "verdict": "match",
+          "score": 0.58,
+          "method": "heuristic",
+          "evidence": "細項標題關鍵詞命中 4/5",
+          "evidence_cue_ids": [],
+          "suggestion_id": null
+        },
+        "overlap": [
+          {
+            "with": "S0007",
+            "original": {
+              "start_ms": 503700,
+              "end_ms": 507500
+            },
+            "boundary_ms": 503750,
+            "assigned": "self"
+          }
+        ],
+        "note": "",
+        "locked": false
+      },
+      {
+        "id": "S0009",
+        "unit_id": "U03",
+        "item_id": "U03-01",
+        "axis_ids": [
+          "A03"
+        ],
+        "range_index": 0,
+        "outline": {
+          "start_ms": 570000,
+          "end_ms": 648000
+        },
+        "snapped": {
+          "start_ms": 570250,
+          "end_ms": 647250
+        },
+        "user": null,
+        "cue_ids": [
+          "C0162",
+          "C0183"
+        ],
+        "flags": [
+          "OVERLAP_TRIMMED"
+        ],
+        "match": {
+          "verdict": "match",
+          "score": 0.57,
+          "method": "heuristic",
+          "evidence": "細項標題關鍵詞命中 4/5",
+          "evidence_cue_ids": [],
+          "suggestion_id": null
+        },
+        "overlap": [
+          {
+            "with": "S0010",
+            "original": {
+              "start_ms": 647200,
+              "end_ms": 651000
+            },
+            "boundary_ms": 647250,
+            "assigned": "other"
+          }
+        ],
+        "note": "",
+        "locked": false
+      },
+      {
+        "id": "S0010",
+        "unit_id": "U03",
+        "item_id": "U03-02",
+        "axis_ids": [
+          "A03"
+        ],
+        "range_index": 0,
+        "outline": {
+          "start_ms": 648000,
+          "end_ms": 725000
+        },
+        "snapped": {
+          "start_ms": 647250,
+          "end_ms": 724250
+        },
+        "user": {
+          "start_ms": 647250,
+          "end_ms": 718700
+        },
+        "cue_ids": [
+          "C0184",
+          "C0202"
+        ],
+        "flags": [
+          "OVERLAP_TRIMMED",
+          "MID_CUE_MANUAL"
+        ],
+        "match": {
+          "verdict": "match",
+          "score": 0.62,
+          "method": "heuristic",
+          "evidence": "細項標題關鍵詞命中 4/5",
+          "evidence_cue_ids": [],
+          "suggestion_id": null
+        },
+        "overlap": [
+          {
+            "with": "S0009",
+            "original": {
+              "start_ms": 647200,
+              "end_ms": 651000
+            },
+            "boundary_ms": 647250,
+            "assigned": "self"
+          },
+          {
+            "with": "S0011",
+            "original": {
+              "start_ms": 724200,
+              "end_ms": 728000
+            },
+            "boundary_ms": 724250,
+            "assigned": "other"
+          }
+        ],
+        "note": "結尾提早，避開下一句的咳嗽聲",
+        "locked": true
+      },
+      {
+        "id": "S0011",
+        "unit_id": "U03",
+        "item_id": "U03-03",
+        "axis_ids": [
+          "A03"
+        ],
+        "range_index": 0,
+        "outline": {
+          "start_ms": 725000,
+          "end_ms": 790000
+        },
+        "snapped": {
+          "start_ms": 724250,
+          "end_ms": 790750
+        },
+        "user": null,
+        "cue_ids": [
+          "C0204",
+          "C0222"
+        ],
+        "flags": [
+          "OVERLAP_TRIMMED"
+        ],
+        "match": {
+          "verdict": "match",
+          "score": 0.58,
+          "method": "heuristic",
+          "evidence": "細項標題關鍵詞命中 4/5",
+          "evidence_cue_ids": [],
+          "suggestion_id": null
+        },
+        "overlap": [
+          {
+            "with": "S0010",
+            "original": {
+              "start_ms": 724200,
+              "end_ms": 728000
+            },
+            "boundary_ms": 724250,
+            "assigned": "self"
+          },
+          {
+            "with": "S0012",
+            "original": {
+              "start_ms": 787200,
+              "end_ms": 791000
+            },
+            "boundary_ms": 790750,
+            "assigned": "self"
+          }
+        ],
+        "note": "",
+        "locked": false
+      },
+      {
+        "id": "S0012",
+        "unit_id": "U04",
+        "item_id": "U04-01",
+        "axis_ids": [
+          "A01"
+        ],
+        "range_index": 0,
+        "outline": {
+          "start_ms": 790000,
+          "end_ms": 852000
+        },
+        "snapped": {
+          "start_ms": 790750,
+          "end_ms": 853750
+        },
+        "user": null,
+        "cue_ids": [
+          "C0223",
+          "C0240"
+        ],
+        "flags": [
+          "OVERLAP_TRIMMED"
+        ],
+        "match": {
+          "verdict": "match",
+          "score": 0.74,
+          "method": "heuristic",
+          "evidence": "細項標題關鍵詞命中 4/5",
+          "evidence_cue_ids": [],
+          "suggestion_id": null
+        },
+        "overlap": [
+          {
+            "with": "S0011",
+            "original": {
+              "start_ms": 787200,
+              "end_ms": 791000
+            },
+            "boundary_ms": 790750,
+            "assigned": "other"
+          },
+          {
+            "with": "S0013",
+            "original": {
+              "start_ms": 850200,
+              "end_ms": 854000
+            },
+            "boundary_ms": 853750,
+            "assigned": "self"
+          }
+        ],
+        "note": "",
+        "locked": false
+      },
+      {
+        "id": "S0013",
+        "unit_id": "U04",
+        "item_id": "U04-02",
+        "axis_ids": [
+          "A01"
+        ],
+        "range_index": 0,
+        "outline": {
+          "start_ms": 852000,
+          "end_ms": 906000
+        },
+        "snapped": {
+          "start_ms": 853750,
+          "end_ms": 906250
+        },
+        "user": null,
+        "cue_ids": [
+          "C0241",
+          "C0255"
+        ],
+        "flags": [
+          "OVERLAP_TRIMMED"
+        ],
+        "match": {
+          "verdict": "match",
+          "score": 0.69,
+          "method": "heuristic",
+          "evidence": "細項標題關鍵詞命中 4/5",
+          "evidence_cue_ids": [],
+          "suggestion_id": null
+        },
+        "overlap": [
+          {
+            "with": "S0012",
+            "original": {
+              "start_ms": 850200,
+              "end_ms": 854000
+            },
+            "boundary_ms": 853750,
+            "assigned": "other"
+          }
+        ],
+        "note": "",
+        "locked": false
+      },
+      {
+        "id": "S0014",
+        "unit_id": "U04",
+        "item_id": "U04-03",
+        "axis_ids": [],
+        "range_index": 0,
+        "outline": {
+          "start_ms": 906000,
+          "end_ms": 940000
+        },
+        "snapped": {
+          "start_ms": 906250,
+          "end_ms": 941250
+        },
+        "user": null,
+        "cue_ids": [
+          "C0256",
+          "C0265"
+        ],
+        "flags": [
+          "OVERLAP_TRIMMED"
+        ],
+        "match": {
+          "verdict": "unknown",
+          "score": 0.27,
+          "method": "heuristic",
+          "evidence": "證據不足，未判斷",
+          "evidence_cue_ids": [],
+          "suggestion_id": null
+        },
+        "overlap": [
+          {
+            "with": "S0015",
+            "original": {
+              "start_ms": 937700,
+              "end_ms": 941500
+            },
+            "boundary_ms": 941250,
+            "assigned": "self"
+          }
+        ],
+        "note": "",
+        "locked": false
+      },
+      {
+        "id": "S0015",
+        "unit_id": "U05",
+        "item_id": "U05-01",
+        "axis_ids": [
+          "A04"
+        ],
+        "range_index": 0,
+        "outline": {
+          "start_ms": 940000,
+          "end_ms": 990000
+        },
+        "snapped": {
+          "start_ms": 941250,
+          "end_ms": 990250
+        },
+        "user": null,
+        "cue_ids": [
+          "C0266",
+          "C0279"
+        ],
+        "flags": [
+          "OVERLAP_TRIMMED"
+        ],
+        "match": {
+          "verdict": "match",
+          "score": 0.64,
+          "method": "heuristic",
+          "evidence": "細項標題關鍵詞命中 4/5",
+          "evidence_cue_ids": [],
+          "suggestion_id": null
+        },
+        "overlap": [
+          {
+            "with": "S0014",
+            "original": {
+              "start_ms": 937700,
+              "end_ms": 941500
+            },
+            "boundary_ms": 941250,
+            "assigned": "other"
+          }
+        ],
+        "note": "",
+        "locked": false
+      },
+      {
+        "id": "S0016",
+        "unit_id": "U05",
+        "item_id": "U05-02",
+        "axis_ids": [
+          "A04"
+        ],
+        "range_index": 0,
+        "outline": {
+          "start_ms": 990000,
+          "end_ms": 1040000
+        },
+        "snapped": {
+          "start_ms": 990250,
+          "end_ms": 1039250
+        },
+        "user": null,
+        "cue_ids": [
+          "C0280",
+          "C0293"
+        ],
+        "flags": [
+          "OVERLAP_TRIMMED"
+        ],
+        "match": {
+          "verdict": "match",
+          "score": 0.65,
+          "method": "heuristic",
+          "evidence": "細項標題關鍵詞命中 4/5",
+          "evidence_cue_ids": [],
+          "suggestion_id": null
+        },
+        "overlap": [
+          {
+            "with": "S0017",
+            "original": {
+              "start_ms": 1039200,
+              "end_ms": 1043000
+            },
+            "boundary_ms": 1039250,
+            "assigned": "other"
+          }
+        ],
+        "note": "",
+        "locked": false
+      },
+      {
+        "id": "S0017",
+        "unit_id": "U06",
+        "item_id": "U06-01",
+        "axis_ids": [
+          "A05"
+        ],
+        "range_index": 0,
+        "outline": {
+          "start_ms": 1040000,
+          "end_ms": 1111000
+        },
+        "snapped": {
+          "start_ms": 1039250,
+          "end_ms": 1112750
+        },
+        "user": null,
+        "cue_ids": [
+          "C0294",
+          "C0314"
+        ],
+        "flags": [
+          "OVERLAP_TRIMMED",
+          "PENDING_REVIEW",
+          "MISMATCH_SUSPECT"
+        ],
+        "match": {
+          "verdict": "mismatch_suspect",
+          "score": 0.18,
+          "method": "heuristic",
+          "evidence": "本段字幕少見「擲杯」「心念」等關鍵詞；關鍵詞集中出現在 00:18:51–00:19:11",
+          "evidence_cue_ids": [
+            "C0320",
+            "C0321",
+            "C0322",
+            "C0323",
+            "C0324",
+            "C0325"
+          ],
+          "suggestion_id": "SG001"
+        },
+        "overlap": [
+          {
+            "with": "S0016",
+            "original": {
+              "start_ms": 1039200,
+              "end_ms": 1043000
+            },
+            "boundary_ms": 1039250,
+            "assigned": "self"
+          },
+          {
+            "with": "S0018",
+            "original": {
+              "start_ms": 1109200,
+              "end_ms": 1113000
+            },
+            "boundary_ms": 1112750,
+            "assigned": "self"
+          }
+        ],
+        "note": "",
+        "locked": false
+      },
+      {
+        "id": "S0018",
+        "unit_id": "U06",
+        "item_id": "U06-02",
+        "axis_ids": [
+          "A05"
+        ],
+        "range_index": 0,
+        "outline": {
+          "start_ms": 1111000,
+          "end_ms": 1193000
+        },
+        "snapped": {
+          "start_ms": 1112750,
+          "end_ms": 1193250
+        },
+        "user": null,
+        "cue_ids": [
+          "C0315",
+          "C0337"
+        ],
+        "flags": [
+          "OVERLAP_TRIMMED"
+        ],
+        "match": {
+          "verdict": "match",
+          "score": 0.77,
+          "method": "heuristic",
+          "evidence": "細項標題關鍵詞命中 5/6",
+          "evidence_cue_ids": [],
+          "suggestion_id": null
+        },
+        "overlap": [
+          {
+            "with": "S0017",
+            "original": {
+              "start_ms": 1109200,
+              "end_ms": 1113000
+            },
+            "boundary_ms": 1112750,
+            "assigned": "other"
+          },
+          {
+            "with": "S0019",
+            "original": {
+              "start_ms": 1189700,
+              "end_ms": 1193500
+            },
+            "boundary_ms": 1193250,
+            "assigned": "self"
+          }
+        ],
+        "note": "",
+        "locked": false
+      },
+      {
+        "id": "S0019",
+        "unit_id": "U07",
+        "item_id": "U07-01",
+        "axis_ids": [
+          "A06"
+        ],
+        "range_index": 0,
+        "outline": {
+          "start_ms": 1191000,
+          "end_ms": 1265000
+        },
+        "snapped": {
+          "start_ms": 1193250,
+          "end_ms": 1266750
+        },
+        "user": null,
+        "cue_ids": [
+          "C0338",
+          "C0358"
+        ],
+        "flags": [
+          "OVERLAP_TRIMMED"
+        ],
+        "match": {
+          "verdict": "match",
+          "score": 0.75,
+          "method": "heuristic",
+          "evidence": "細項標題關鍵詞命中 5/6",
+          "evidence_cue_ids": [],
+          "suggestion_id": null
+        },
+        "overlap": [
+          {
+            "with": "S0018",
+            "original": {
+              "start_ms": 1189700,
+              "end_ms": 1193500
+            },
+            "boundary_ms": 1193250,
+            "assigned": "other"
+          },
+          {
+            "with": "S0020",
+            "original": {
+              "start_ms": 1263200,
+              "end_ms": 1267000
+            },
+            "boundary_ms": 1266750,
+            "assigned": "self"
+          }
+        ],
+        "note": "",
+        "locked": false
+      },
+      {
+        "id": "S0020",
+        "unit_id": "U07",
+        "item_id": "U07-02",
+        "axis_ids": [
+          "A06"
+        ],
+        "range_index": 0,
+        "outline": {
+          "start_ms": 1265000,
+          "end_ms": 1360000
+        },
+        "snapped": {
+          "start_ms": 1266750,
+          "end_ms": 1361250
+        },
+        "user": null,
+        "cue_ids": [
+          "C0359",
+          "C0385"
+        ],
+        "flags": [
+          "OVERLAP_TRIMMED"
+        ],
+        "match": {
+          "verdict": "match",
+          "score": 0.71,
+          "method": "heuristic",
+          "evidence": "細項標題關鍵詞命中 4/5",
+          "evidence_cue_ids": [],
+          "suggestion_id": null
+        },
+        "overlap": [
+          {
+            "with": "S0019",
+            "original": {
+              "start_ms": 1263200,
+              "end_ms": 1267000
+            },
+            "boundary_ms": 1266750,
+            "assigned": "other"
+          },
+          {
+            "with": "S0021",
+            "original": {
+              "start_ms": 1357700,
+              "end_ms": 1361500
+            },
+            "boundary_ms": 1361250,
+            "assigned": "self"
+          }
+        ],
+        "note": "",
+        "locked": false
+      },
+      {
+        "id": "S0021",
+        "unit_id": "U08",
+        "item_id": "U08-01",
+        "axis_ids": [
+          "A03"
+        ],
+        "range_index": 0,
+        "outline": {
+          "start_ms": 1360000,
+          "end_ms": 1430000
+        },
+        "snapped": {
+          "start_ms": 1361250,
+          "end_ms": 1431250
+        },
+        "user": null,
+        "cue_ids": [
+          "C0386",
+          "C0403"
+        ],
+        "flags": [
+          "OVERLAP_TRIMMED"
+        ],
+        "match": {
+          "verdict": "match",
+          "score": 0.55,
+          "method": "heuristic",
+          "evidence": "細項標題關鍵詞命中 4/5",
+          "evidence_cue_ids": [],
+          "suggestion_id": null
+        },
+        "overlap": [
+          {
+            "with": "S0020",
+            "original": {
+              "start_ms": 1357700,
+              "end_ms": 1361500
+            },
+            "boundary_ms": 1361250,
+            "assigned": "other"
+          },
+          {
+            "with": "S0022",
+            "original": {
+              "start_ms": 1427700,
+              "end_ms": 1431500
+            },
+            "boundary_ms": 1431250,
+            "assigned": "self"
+          }
+        ],
+        "note": "",
+        "locked": false
+      },
+      {
+        "id": "S0022",
+        "unit_id": "U08",
+        "item_id": "U08-02",
+        "axis_ids": [
+          "A03"
+        ],
+        "range_index": 0,
+        "outline": {
+          "start_ms": 1430000,
+          "end_ms": 1526000
+        },
+        "snapped": {
+          "start_ms": 1431250,
+          "end_ms": 1525850
+        },
+        "user": null,
+        "cue_ids": [
+          "C0404",
+          "C0430"
+        ],
+        "flags": [
+          "OVERLAP_TRIMMED",
+          "STUDENT_NOTE"
+        ],
+        "match": {
+          "verdict": "match",
+          "score": 0.73,
+          "method": "heuristic",
+          "evidence": "細項標題關鍵詞命中 4/5",
+          "evidence_cue_ids": [],
+          "suggestion_id": null
+        },
+        "overlap": [
+          {
+            "with": "S0021",
+            "original": {
+              "start_ms": 1427700,
+              "end_ms": 1431500
+            },
+            "boundary_ms": 1431250,
+            "assigned": "other"
+          }
+        ],
+        "note": "",
+        "locked": false
+      },
+      {
+        "id": "S0023",
+        "unit_id": "U09",
+        "item_id": "U09-01",
+        "axis_ids": [
+          "A01"
+        ],
+        "range_index": 0,
+        "outline": {
+          "start_ms": 1526000,
+          "end_ms": 1660000
+        },
+        "snapped": {
+          "start_ms": 1525850,
+          "end_ms": 1658750
+        },
+        "user": null,
+        "cue_ids": [
+          "C0431",
+          "C0468"
+        ],
+        "flags": [
+          "OVERLAP_TRIMMED"
+        ],
+        "match": {
+          "verdict": "match",
+          "score": 0.56,
+          "method": "heuristic",
+          "evidence": "細項標題關鍵詞命中 4/5",
+          "evidence_cue_ids": [],
+          "suggestion_id": null
+        },
+        "overlap": [
+          {
+            "with": "S0024",
+            "original": {
+              "start_ms": 1658700,
+              "end_ms": 1662500
+            },
+            "boundary_ms": 1658750,
+            "assigned": "other"
+          }
+        ],
+        "note": "",
+        "locked": false
+      },
+      {
+        "id": "S0024",
+        "unit_id": "U09",
+        "item_id": "U09-02",
+        "axis_ids": [
+          "A01"
+        ],
+        "range_index": 0,
+        "outline": {
+          "start_ms": 1660000,
+          "end_ms": 1798000
+        },
+        "snapped": {
+          "start_ms": 1658750,
+          "end_ms": 1798750
+        },
+        "user": null,
+        "cue_ids": [
+          "C0469",
+          "C0508"
+        ],
+        "flags": [
+          "OVERLAP_TRIMMED"
+        ],
+        "match": {
+          "verdict": "match",
+          "score": 0.68,
+          "method": "heuristic",
+          "evidence": "細項標題關鍵詞命中 4/5",
+          "evidence_cue_ids": [],
+          "suggestion_id": null
+        },
+        "overlap": [
+          {
+            "with": "S0023",
+            "original": {
+              "start_ms": 1658700,
+              "end_ms": 1662500
+            },
+            "boundary_ms": 1658750,
+            "assigned": "self"
+          },
+          {
+            "with": "S0025",
+            "original": {
+              "start_ms": 1795200,
+              "end_ms": 1799000
+            },
+            "boundary_ms": 1798750,
+            "assigned": "self"
+          }
+        ],
+        "note": "",
+        "locked": false
+      },
+      {
+        "id": "S0025",
+        "unit_id": "U09",
+        "item_id": "U09-03",
+        "axis_ids": [
+          "A01"
+        ],
+        "range_index": 0,
+        "outline": {
+          "start_ms": 1798000,
+          "end_ms": 1885000
+        },
+        "snapped": {
+          "start_ms": 1798750,
+          "end_ms": 1886250
+        },
+        "user": null,
+        "cue_ids": [
+          "C0509",
+          "C0533"
+        ],
+        "flags": [
+          "OVERLAP_TRIMMED"
+        ],
+        "match": {
+          "verdict": "match",
+          "score": 0.71,
+          "method": "heuristic",
+          "evidence": "細項標題關鍵詞命中 4/5",
+          "evidence_cue_ids": [],
+          "suggestion_id": null
+        },
+        "overlap": [
+          {
+            "with": "S0024",
+            "original": {
+              "start_ms": 1795200,
+              "end_ms": 1799000
+            },
+            "boundary_ms": 1798750,
+            "assigned": "other"
+          },
+          {
+            "with": "S0026",
+            "original": {
+              "start_ms": 1882700,
+              "end_ms": 1886500
+            },
+            "boundary_ms": 1886250,
+            "assigned": "self"
+          }
+        ],
+        "note": "",
+        "locked": false
+      },
+      {
+        "id": "S0026",
+        "unit_id": "U10",
+        "item_id": "U10-01",
+        "axis_ids": [
+          "A07"
+        ],
+        "range_index": 0,
+        "outline": {
+          "start_ms": 1885000,
+          "end_ms": 2020000
+        },
+        "snapped": {
+          "start_ms": 1886250,
+          "end_ms": 2019250
+        },
+        "user": null,
+        "cue_ids": [
+          "C0534",
+          "C0570"
+        ],
+        "flags": [
+          "OVERLAP_TRIMMED"
+        ],
+        "match": {
+          "verdict": "match",
+          "score": 0.66,
+          "method": "heuristic",
+          "evidence": "細項標題關鍵詞命中 4/5",
+          "evidence_cue_ids": [],
+          "suggestion_id": null
+        },
+        "overlap": [
+          {
+            "with": "S0025",
+            "original": {
+              "start_ms": 1882700,
+              "end_ms": 1886500
+            },
+            "boundary_ms": 1886250,
+            "assigned": "other"
+          },
+          {
+            "with": "S0027",
+            "original": {
+              "start_ms": 2019200,
+              "end_ms": 2023000
+            },
+            "boundary_ms": 2019250,
+            "assigned": "other"
+          }
+        ],
+        "note": "",
+        "locked": false
+      },
+      {
+        "id": "S0027",
+        "unit_id": "U10",
+        "item_id": "U10-02",
+        "axis_ids": [
+          "A07"
+        ],
+        "range_index": 0,
+        "outline": {
+          "start_ms": 2020000,
+          "end_ms": 2120000
+        },
+        "snapped": {
+          "start_ms": 2019250,
+          "end_ms": 2120750
+        },
+        "user": null,
+        "cue_ids": [
+          "C0571",
+          "C0599"
+        ],
+        "flags": [
+          "OVERLAP_TRIMMED"
+        ],
+        "match": {
+          "verdict": "unknown",
+          "score": 0.27,
+          "method": "heuristic",
+          "evidence": "證據不足，未判斷",
+          "evidence_cue_ids": [],
+          "suggestion_id": null
+        },
+        "overlap": [
+          {
+            "with": "S0026",
+            "original": {
+              "start_ms": 2019200,
+              "end_ms": 2023000
+            },
+            "boundary_ms": 2019250,
+            "assigned": "self"
+          },
+          {
+            "with": "S0028",
+            "original": {
+              "start_ms": 2117200,
+              "end_ms": 2121000
+            },
+            "boundary_ms": 2120750,
+            "assigned": "self"
+          }
+        ],
+        "note": "",
+        "locked": false
+      },
+      {
+        "id": "S0028",
+        "unit_id": "U10",
+        "item_id": "U10-03",
+        "axis_ids": [
+          "A07"
+        ],
+        "range_index": 0,
+        "outline": {
+          "start_ms": 2120000,
+          "end_ms": 2170000
+        },
+        "snapped": {
+          "start_ms": 2120750,
+          "end_ms": 2170000
+        },
+        "user": null,
+        "cue_ids": [
+          "C0600",
+          "C0613"
+        ],
+        "flags": [
+          "OVERLAP_TRIMMED"
+        ],
+        "match": {
+          "verdict": "match",
+          "score": 0.73,
+          "method": "heuristic",
+          "evidence": "細項標題關鍵詞命中 4/5",
+          "evidence_cue_ids": [],
+          "suggestion_id": null
+        },
+        "overlap": [
+          {
+            "with": "S0027",
+            "original": {
+              "start_ms": 2117200,
+              "end_ms": 2121000
+            },
+            "boundary_ms": 2120750,
+            "assigned": "other"
+          }
+        ],
+        "note": "",
+        "locked": false
+      }
+    ],
+    "gaps": [
+      {
+        "id": "G001",
+        "span": {
+          "start_ms": 343000,
+          "end_ms": 370700
+        },
+        "cue_ids": [
+          "C0097",
+          "C0098",
+          "C0099",
+          "C0100",
+          "C0101",
+          "C0102",
+          "C0103",
+          "C0104"
+        ],
+        "text": "好，我們先休息一下。\n那個燈開一下，後面比較暗。\n麥克風有聲音嗎？後面聽得到嗎？\n好，聽得到喔。\n水喝一下，等一下繼續。\n大家坐好喔。\n那我們接著講拜師。\n拜師這個部分，很多人都有問。",
+        "prev_seg": "S0005",
+        "next_seg": "S0006",
+        "decision": "pending"
+      },
+      {
+        "id": "G002",
+        "span": {
+          "start_ms": 2170000,
+          "end_ms": 2202000
+        },
+        "cue_ids": [
+          "C0614",
+          "C0615",
+          "C0616",
+          "C0617",
+          "C0618",
+          "C0619",
+          "C0620",
+          "C0621",
+          "C0622"
+        ],
+        "text": "好，今天就到這邊。\n大家辛苦了。\n記得把法服收好。\n有問題可以私下再來問。\n下次座談是一月份。\n好，謝謝大家。\n（掌聲）\n好，關一下燈。\n麥克風先關掉。",
+        "prev_seg": "S0028",
+        "next_seg": null,
+        "decision": "delete"
+      }
+    ],
+    "removals": [
+      {
+        "id": "R0001",
+        "kind": "silence",
+        "span": {
+          "start_ms": 221250,
+          "end_ms": 225150
+        },
+        "cue_ids": [],
+        "removed_text": "",
+        "reason": "靜音 4.4 秒（-35dB 以下），保留前後各 0.25 秒",
+        "confidence": 0.95,
+        "source": "silencedetect",
+        "decision": "pending"
+      },
+      {
+        "id": "R0002",
+        "kind": "silence",
+        "span": {
+          "start_ms": 655250,
+          "end_ms": 659550
+        },
+        "cue_ids": [],
+        "removed_text": "",
+        "reason": "靜音 4.8 秒（-35dB 以下），保留前後各 0.25 秒",
+        "confidence": 0.95,
+        "source": "silencedetect",
+        "decision": "pending"
+      },
+      {
+        "id": "R0003",
+        "kind": "silence",
+        "span": {
+          "start_ms": 1402250,
+          "end_ms": 1406250
+        },
+        "cue_ids": [],
+        "removed_text": "",
+        "reason": "靜音 4.5 秒（-35dB 以下），保留前後各 0.25 秒",
+        "confidence": 0.95,
+        "source": "silencedetect",
+        "decision": "reject"
+      },
+      {
+        "id": "R0004",
+        "kind": "silence",
+        "span": {
+          "start_ms": 1960250,
+          "end_ms": 1962950
+        },
+        "cue_ids": [],
+        "removed_text": "",
+        "reason": "靜音 3.2 秒（-35dB 以下），保留前後各 0.25 秒",
+        "confidence": 0.95,
+        "source": "silencedetect",
+        "decision": "pending"
+      },
+      {
+        "id": "R0005",
+        "kind": "restart",
+        "span": {
+          "start_ms": 661500,
+          "end_ms": 665000
+        },
+        "cue_ids": [
+          "C0186"
+        ],
+        "removed_text": "這個…這個法鈴喔，",
+        "reason": "口誤重來：前一句是下一句的開頭",
+        "confidence": 0.8,
+        "source": "heuristic",
+        "decision": "pending"
+      },
+      {
+        "id": "R0006",
+        "kind": "repeat",
+        "span": {
+          "start_ms": 1228500,
+          "end_ms": 1232000
+        },
+        "cue_ids": [
+          "C0348"
+        ],
+        "removed_text": "收驚的時候米要先準備好。",
+        "reason": "重複：7 秒後（C0350）重講同一句",
+        "confidence": 0.7,
+        "source": "heuristic",
+        "decision": "pending"
+      },
+      {
+        "id": "R0007",
+        "kind": "offtopic",
+        "span": {
+          "start_ms": 1690500,
+          "end_ms": 1694000
+        },
+        "cue_ids": [
+          "C0478"
+        ],
+        "removed_text": "等一下，我手機先關靜音。",
+        "reason": "離題：命中關鍵字「等一下」（設備／手機）",
+        "confidence": 0.4,
+        "source": "heuristic",
+        "decision": "apply"
+      },
+      {
+        "id": "R0008",
+        "kind": "manual",
+        "span": {
+          "start_ms": 2051000,
+          "end_ms": 2058000
+        },
+        "cue_ids": [
+          "C0580",
+          "C0581"
+        ],
+        "removed_text": "上次座談是十二月十四號，\n喔不對，是十二月七號。",
+        "reason": "手動刪除：日期講錯",
+        "confidence": 1.0,
+        "source": "user",
+        "decision": "apply"
+      }
+    ],
+    "issues": [
+      {
+        "id": "I001",
+        "severity": "info",
+        "code": "OVERLAP_ASSIGNED",
+        "message": "第六／七單元重疊 00:19:51–00:19:53，重疊的句子判給第六單元（大綱範圍覆蓋較多）",
+        "refs": [
+          "S0018",
+          "S0019",
+          "O002"
+        ]
+      },
+      {
+        "id": "I002",
+        "severity": "pending",
+        "code": "MISMATCH_SUSPECT",
+        "message": "第六單元細項 1「擲杯的姿勢與心念」的字幕內容和大綱疑似不符，請確認時間",
+        "refs": [
+          "S0017"
+        ]
+      },
+      {
+        "id": "I003",
+        "severity": "warn",
+        "code": "ITEM_NO_TIME",
+        "message": "第五單元細項 3「開場常見錯誤」沒有時間，未產生段落（原稿複查疑為 00:16:55–00:17:20）",
+        "refs": [
+          "U05-03"
+        ]
+      },
+      {
+        "id": "I004",
+        "severity": "pending",
+        "code": "GAP_PENDING",
+        "message": "空檔 05:43 起含 8 句字幕，尚未決定併入或刪除",
+        "refs": [
+          "G001"
+        ]
+      },
+      {
+        "id": "I005",
+        "severity": "warn",
+        "code": "AXIS_UNIT_TIME_MISMATCH",
+        "message": "主軸 06 的時間 00:19:51–00:22:50 超出第七單元範圍（00:22:40 結束）",
+        "refs": [
+          "A06",
+          "U07"
+        ]
+      },
+      {
+        "id": "I006",
+        "severity": "warn",
+        "code": "MID_CUE_MANUAL",
+        "message": "第三單元細項 2 的終點被手動調整到句子中間",
+        "refs": [
+          "S0010"
+        ]
+      }
+    ]
+  },
+  "selections": {
+    "unit_clips": {
+      "U05-03": false
+    },
+    "axis_clips": {},
+    "condensed": {},
+    "highlights": {
+      "U10-02": false,
+      "U10-03": false
+    }
+  },
+  "highlights": {
+    "candidates": [
+      {
+        "id": "H001",
+        "unit_id": "U01",
+        "item_id": "U01-01",
+        "span": {
+          "start_ms": 3500,
+          "end_ms": 38000
+        },
+        "user": null,
+        "cue_ids": [
+          "C0002",
+          "C0011"
+        ],
+        "score": 0.82,
+        "reason": "涵蓋單元核心「法服」「組成」",
+        "source": "heuristic",
+        "selected": true
+      },
+      {
+        "id": "H002",
+        "unit_id": "U01",
+        "item_id": "U01-02",
+        "span": {
+          "start_ms": 56000,
+          "end_ms": 118500
+        },
+        "user": null,
+        "cue_ids": [
+          "C0017",
+          "C0034"
+        ],
+        "score": 0.71,
+        "reason": "細項標題關鍵詞 3/4（東南亞、壇口、傳承）",
+        "source": "heuristic",
+        "selected": false
+      },
+      {
+        "id": "H003",
+        "unit_id": "U02",
+        "item_id": "U02-02",
+        "span": {
+          "start_ms": 434000,
+          "end_ms": 489500
+        },
+        "user": null,
+        "cue_ids": [
+          "C0123",
+          "C0138"
+        ],
+        "score": 0.77,
+        "reason": "細項標題關鍵詞 4/5（上香、行禮、奉茶）",
+        "source": "heuristic",
+        "selected": true
+      },
+      {
+        "id": "H004",
+        "unit_id": "U03",
+        "item_id": "U03-02",
+        "span": {
+          "start_ms": 640500,
+          "end_ms": 689000
+        },
+        "user": {
+          "start_ms": 640500,
+          "end_ms": 685500
+        },
+        "cue_ids": [
+          "C0182",
+          "C0193"
+        ],
+        "score": 0.69,
+        "reason": "涵蓋法鈴、令牌、龍角三種法器",
+        "source": "heuristic",
+        "selected": true
+      },
+      {
+        "id": "H005",
+        "unit_id": "U04",
+        "item_id": "U04-01",
+        "span": {
+          "start_ms": 798000,
+          "end_ms": 850000
+        },
+        "user": null,
+        "cue_ids": [
+          "C0225",
+          "C0239"
+        ],
+        "score": 0.74,
+        "reason": "完整說明穿戴順序",
+        "source": "heuristic",
+        "selected": true
+      },
+      {
+        "id": "H006",
+        "unit_id": "U05",
+        "item_id": "U05-02",
+        "span": {
+          "start_ms": 997500,
+          "end_ms": 1053000
+        },
+        "user": null,
+        "cue_ids": [
+          "C0282",
+          "C0297"
+        ],
+        "score": 0.58,
+        "reason": "請神咒結構說明",
+        "source": "heuristic",
+        "selected": false
+      },
+      {
+        "id": "H007",
+        "unit_id": "U06",
+        "item_id": "U06-02",
+        "span": {
+          "start_ms": 1130500,
+          "end_ms": 1193000
+        },
+        "user": null,
+        "cue_ids": [
+          "C0320",
+          "C0337"
+        ],
+        "score": 0.85,
+        "reason": "三種杯象完整判讀，最能代表本單元",
+        "source": "heuristic",
+        "selected": true
+      },
+      {
+        "id": "H008",
+        "unit_id": "U07",
+        "item_id": "U07-01",
+        "span": {
+          "start_ms": 1193500,
+          "end_ms": 1238500
+        },
+        "user": null,
+        "cue_ids": [
+          "C0338",
+          "C0350"
+        ],
+        "score": 0.66,
+        "reason": "收驚流程",
+        "source": "heuristic",
+        "selected": true
+      },
+      {
+        "id": "H009",
+        "unit_id": "U08",
+        "item_id": "U08-01",
+        "span": {
+          "start_ms": 1361500,
+          "end_ms": 1424000
+        },
+        "user": null,
+        "cue_ids": [
+          "C0386",
+          "C0401"
+        ],
+        "score": 0.61,
+        "reason": "法鈴與龍角操作要領",
+        "source": "heuristic",
+        "selected": false
+      },
+      {
+        "id": "H010",
+        "unit_id": "U09",
+        "item_id": "U09-01",
+        "span": {
+          "start_ms": 1533000,
+          "end_ms": 1564000
+        },
+        "user": null,
+        "cue_ids": [
+          "C0433",
+          "C0441"
+        ],
+        "score": 0.52,
+        "reason": "派別源流",
+        "source": "heuristic",
+        "selected": false
+      },
+      {
+        "id": "H011",
+        "unit_id": "U09",
+        "item_id": "U09-02",
+        "span": {
+          "start_ms": 1659000,
+          "end_ms": 1728500
+        },
+        "user": null,
+        "cue_ids": [
+          "C0469",
+          "C0488"
+        ],
+        "score": 0.73,
+        "reason": "各派法服規範的對照",
+        "source": "heuristic",
+        "selected": true
+      },
+      {
+        "id": "H012",
+        "unit_id": "U10",
+        "item_id": "U10-01",
+        "span": {
+          "start_ms": 1890000,
+          "end_ms": 1938500
+        },
+        "user": null,
+        "cue_ids": [
+          "C0535",
+          "C0548"
+        ],
+        "score": 0.68,
+        "reason": "修行心法總結",
+        "source": "heuristic",
+        "selected": true
+      }
+    ],
+    "order": [
+      "H001",
+      "H004",
+      "H003",
+      "H005",
+      "H007",
+      "H008",
+      "H011",
+      "H012"
+    ]
+  },
+  "typos": [
+    {
+      "id": "T001",
+      "cue_id": "C0002",
+      "char_start": 2,
+      "char_end": 4,
+      "original": "法符",
+      "suggestion": "法服",
+      "reason": "和大綱詞彙「法服」只差一字",
+      "source": "outline_near",
+      "confidence": 0.6,
+      "decision": "fixed",
+      "fixed_text": "法服"
+    },
+    {
+      "id": "T002",
+      "cue_id": "C0319",
+      "char_start": 0,
+      "char_end": 2,
+      "original": "跋貝",
+      "suggestion": "跋杯",
+      "reason": "錯字詞庫：跋貝 → 跋杯",
+      "source": "dict",
+      "confidence": 0.9,
+      "decision": "pending",
+      "fixed_text": null
+    },
+    {
+      "id": "T003",
+      "cue_id": "C0433",
+      "char_start": 0,
+      "char_end": 3,
+      "original": "閭山派",
+      "suggestion": "閭山派",
+      "reason": "LLM：疑似同音字，但與大綱用字相同",
+      "source": "llm",
+      "confidence": 0.3,
+      "decision": "ignored",
+      "fixed_text": null
+    }
+  ],
+  "student": {
+    "mode": "mark",
+    "per_item": {
+      "U08-02": "keep"
+    },
+    "variant_subdir": "學生版"
+  },
+  "outputs": {
+    "products": {
+      "unit_clips": {
+        "enabled": true,
+        "encode": "copy"
+      },
+      "axis_clips": {
+        "enabled": true,
+        "encode": "copy"
+      },
+      "condensed": {
+        "enabled": true,
+        "encode": "copy"
+      },
+      "highlights": {
+        "enabled": true,
+        "encode": "reencode"
+      }
+    },
+    "student_variant": false,
+    "sidecar_srt": true,
+    "embed_mov_text": true,
+    "ass": false,
+    "container": "mp4",
+    "subtitle_default_track": false,
+    "srt_bom": false,
+    "srt_crlf": true,
+    "use_subdirs": true,
+    "filename_overrides": {
+      "axis:A07": "主軸07_修行心法與總結"
+    }
+  },
+  "suggestions": [
+    {
+      "id": "SG001",
+      "task": "match",
+      "target_id": "S0017",
+      "payload": {
+        "verdict": "mismatch_suspect",
+        "best_span": {
+          "start_ms": 1131000,
+          "end_ms": 1151000
+        },
+        "reason": "本段主要在講杯象判讀以前的閒談；擲杯姿勢的說明出現在 00:18:51 之後"
+      },
+      "evidence_cue_ids": [
+        "C0320",
+        "C0321",
+        "C0322",
+        "C0323",
+        "C0324",
+        "C0325"
+      ],
+      "confidence": 0.55,
+      "source": "llm",
+      "status": "open"
+    },
+    {
+      "id": "SG002",
+      "task": "typo",
+      "target_id": "T002",
+      "payload": {
+        "suggestion": "跋杯"
+      },
+      "evidence_cue_ids": [
+        "C0319"
+      ],
+      "confidence": 0.8,
+      "source": "llm",
+      "status": "open"
+    }
+  ],
+  "review": {
+    "confirmed_at": null,
+    "confirmed_hash": null
+  },
+  "last_render": [
+    {
+      "key": "unit:U01",
+      "status": "done",
+      "files": [
+        {
+          "path": "/Users/teacher/課程/2026-12-21小法課程_剪輯輸出/單元/01_第一單元_法師正統法服與東南亞小法發展現況.mp4",
+          "kind": "video",
+          "size": 262144000
+        },
+        {
+          "path": "/Users/teacher/課程/2026-12-21小法課程_剪輯輸出/單元/01_第一單元_法師正統法服與東南亞小法發展現況.標題.srt",
+          "kind": "title_srt",
+          "size": 1204
+        },
+        {
+          "path": "/Users/teacher/課程/2026-12-21小法課程_剪輯輸出/單元/01_第一單元_法師正統法服與東南亞小法發展現況.逐字.srt",
+          "kind": "speech_srt",
+          "size": 9871
+        }
+      ],
+      "measured": [
+        {
+          "src_start_ms": 0,
+          "src_end_ms": 35000,
+          "out_offset_ms": 0,
+          "out_dur_ms": 35033,
+          "labels": {
+            "axis_id": null,
+            "unit_id": "U01",
+            "item_id": "U01-01"
+          }
+        },
+        {
+          "src_start_ms": 38000,
+          "src_end_ms": 343000,
+          "out_offset_ms": 35033,
+          "out_dur_ms": 305033,
+          "labels": {
+            "axis_id": "A01",
+            "unit_id": "U01",
+            "item_id": "U01-02"
+          }
+        }
+      ],
+      "duration_ms": 340066,
+      "duration_error_ms": 66,
+      "encoder": "copy",
+      "warnings": [],
+      "error": null,
+      "finished_at": "2026-12-24T09:40:31+08:00"
+    }
+  ],
+  "ui": {
+    "last_tab": "timeline",
+    "timeline": {
+      "zoom_pps": 20,
+      "scroll_ms": 1150000
+    },
+    "outline_view": "unit"
+  }
+}

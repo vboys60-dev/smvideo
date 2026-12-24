@@ -1,0 +1,309 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://smartcut.local/contracts/schemas/EditOp.json",
+  "x-contract-version": "1.0.0",
+  "title": "EditOp",
+  "$defs": {
+    "Decision": {
+      "description": "刪除候選的決定。``pending`` 時依 ``Settings.heuristics.unreviewed_policy`` 處理。",
+      "enum": [
+        "pending",
+        "apply",
+        "reject"
+      ],
+      "title": "Decision",
+      "type": "string"
+    },
+    "GapDecision": {
+      "enum": [
+        "pending",
+        "merge_prev",
+        "merge_next",
+        "delete",
+        "standalone"
+      ],
+      "title": "GapDecision",
+      "type": "string"
+    },
+    "GapEditOp": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "gap",
+          "default": "gap",
+          "title": "Kind",
+          "type": "string"
+        },
+        "target_id": {
+          "title": "Target Id",
+          "type": "string"
+        },
+        "patch": {
+          "$ref": "#/$defs/GapPatch"
+        }
+      },
+      "required": [
+        "target_id",
+        "patch"
+      ],
+      "title": "GapEditOp",
+      "type": "object"
+    },
+    "GapPatch": {
+      "additionalProperties": false,
+      "properties": {
+        "decision": {
+          "$ref": "#/$defs/GapDecision"
+        }
+      },
+      "required": [
+        "decision"
+      ],
+      "title": "GapPatch",
+      "type": "object"
+    },
+    "MatchVerdict": {
+      "enum": [
+        "match",
+        "unknown",
+        "mismatch_suspect"
+      ],
+      "title": "MatchVerdict",
+      "type": "string"
+    },
+    "RemovalAddOp": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "removal_add",
+          "default": "removal_add",
+          "title": "Kind",
+          "type": "string"
+        },
+        "create": {
+          "$ref": "#/$defs/RemovalCreate"
+        }
+      },
+      "required": [
+        "create"
+      ],
+      "title": "RemovalAddOp",
+      "type": "object"
+    },
+    "RemovalCreate": {
+      "additionalProperties": false,
+      "properties": {
+        "span": {
+          "$ref": "#/$defs/Span"
+        },
+        "reason": {
+          "default": "手動刪除",
+          "title": "Reason",
+          "type": "string"
+        },
+        "kind": {
+          "const": "manual",
+          "default": "manual",
+          "title": "Kind",
+          "type": "string"
+        },
+        "decision": {
+          "$ref": "#/$defs/Decision",
+          "default": "apply"
+        }
+      },
+      "required": [
+        "span"
+      ],
+      "title": "RemovalCreate",
+      "type": "object"
+    },
+    "RemovalEditOp": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "removal",
+          "default": "removal",
+          "title": "Kind",
+          "type": "string"
+        },
+        "target_id": {
+          "title": "Target Id",
+          "type": "string"
+        },
+        "patch": {
+          "$ref": "#/$defs/RemovalPatch"
+        }
+      },
+      "required": [
+        "target_id",
+        "patch"
+      ],
+      "title": "RemovalEditOp",
+      "type": "object"
+    },
+    "RemovalPatch": {
+      "additionalProperties": false,
+      "properties": {
+        "decision": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Decision"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "span": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Span"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        }
+      },
+      "title": "RemovalPatch",
+      "type": "object"
+    },
+    "SegmentEditOp": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "segment",
+          "default": "segment",
+          "title": "Kind",
+          "type": "string"
+        },
+        "target_id": {
+          "title": "Target Id",
+          "type": "string"
+        },
+        "patch": {
+          "$ref": "#/$defs/SegmentPatch"
+        }
+      },
+      "required": [
+        "target_id",
+        "patch"
+      ],
+      "title": "SegmentEditOp",
+      "type": "object"
+    },
+    "SegmentPatch": {
+      "additionalProperties": false,
+      "properties": {
+        "user": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Span"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "locked": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Locked"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        },
+        "verdict": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MatchVerdict"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "SegmentPatch",
+      "type": "object"
+    },
+    "Span": {
+      "additionalProperties": false,
+      "description": "時間區間（半開區間 ``[start_ms, end_ms)``，``end_ms >= start_ms``）。",
+      "properties": {
+        "start_ms": {
+          "minimum": 0,
+          "title": "Start Ms",
+          "type": "integer"
+        },
+        "end_ms": {
+          "minimum": 0,
+          "title": "End Ms",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "start_ms",
+        "end_ms"
+      ],
+      "title": "Span",
+      "type": "object"
+    }
+  },
+  "discriminator": {
+    "mapping": {
+      "gap": "#/$defs/GapEditOp",
+      "removal": "#/$defs/RemovalEditOp",
+      "removal_add": "#/$defs/RemovalAddOp",
+      "segment": "#/$defs/SegmentEditOp"
+    },
+    "propertyName": "kind"
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/SegmentEditOp"
+    },
+    {
+      "$ref": "#/$defs/GapEditOp"
+    },
+    {
+      "$ref": "#/$defs/RemovalEditOp"
+    },
+    {
+      "$ref": "#/$defs/RemovalAddOp"
+    }
+  ]
+}

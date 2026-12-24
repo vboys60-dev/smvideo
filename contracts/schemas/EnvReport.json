@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://smartcut.local/contracts/schemas/EnvReport.json",
+  "x-contract-version": "1.0.0",
+  "$defs": {
+    "BinaryInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Path"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Version"
+        },
+        "ok": {
+          "default": false,
+          "title": "Ok",
+          "type": "boolean"
+        }
+      },
+      "title": "BinaryInfo",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "``env_report()`` 與 ``GET /api/env`` 的回傳值。",
+  "properties": {
+    "ffmpeg": {
+      "$ref": "#/$defs/BinaryInfo"
+    },
+    "ffprobe": {
+      "$ref": "#/$defs/BinaryInfo"
+    },
+    "encoders": {
+      "additionalProperties": {
+        "type": "boolean"
+      },
+      "title": "Encoders",
+      "type": "object"
+    },
+    "videotoolbox_ok": {
+      "default": false,
+      "title": "Videotoolbox Ok",
+      "type": "boolean"
+    },
+    "platform": {
+      "default": "",
+      "title": "Platform",
+      "type": "string"
+    },
+    "python": {
+      "default": "",
+      "title": "Python",
+      "type": "string"
+    },
+    "llm_sdk_installed": {
+      "default": false,
+      "title": "Llm Sdk Installed",
+      "type": "boolean"
+    },
+    "llm_key_present": {
+      "default": false,
+      "title": "Llm Key Present",
+      "type": "boolean"
+    },
+    "install_hint": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Install Hint"
+    }
+  },
+  "title": "EnvReport",
+  "type": "object"
+}

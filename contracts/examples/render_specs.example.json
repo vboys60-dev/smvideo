@@ -1,0 +1,468 @@
+[
+  {
+    "key": "unit:U01",
+    "product": "unit_clips",
+    "student": false,
+    "display_title": "第一單元：法師正統法服與東南亞小法發展現況",
+    "filename_stem": "01_第一單元_法師正統法服與東南亞小法發展現況",
+    "subdir": "單元",
+    "encode": "copy",
+    "pieces": [
+      {
+        "src_start_ms": 0,
+        "src_end_ms": 35000,
+        "planned_start_ms": 0,
+        "labels": {
+          "axis_id": null,
+          "unit_id": "U01",
+          "item_id": "U01-01"
+        },
+        "origin_ids": [
+          "S0001"
+        ]
+      },
+      {
+        "src_start_ms": 38000,
+        "src_end_ms": 343000,
+        "planned_start_ms": 38250,
+        "labels": {
+          "axis_id": "A01",
+          "unit_id": "U01",
+          "item_id": "U01-02"
+        },
+        "origin_ids": [
+          "S0002",
+          "S0003",
+          "S0004",
+          "S0005"
+        ]
+      }
+    ],
+    "expected_duration_ms": 340000,
+    "est_seconds": 5.0,
+    "subtitle": {
+      "sidecar_srt": true,
+      "embed": true,
+      "ass": false,
+      "title_levels": [
+        "unit",
+        "item"
+      ],
+      "title_mode": "first_n",
+      "first_n_ms": 5000
+    },
+    "warnings": []
+  },
+  {
+    "key": "unit:U06",
+    "product": "unit_clips",
+    "student": false,
+    "display_title": "第六單元：擲杯的方法與判讀",
+    "filename_stem": "06_第六單元_擲杯的方法與判讀",
+    "subdir": "單元",
+    "encode": "copy",
+    "pieces": [
+      {
+        "src_start_ms": 1038000,
+        "src_end_ms": 1193250,
+        "planned_start_ms": 1039250,
+        "labels": {
+          "axis_id": "A05",
+          "unit_id": "U06",
+          "item_id": "U06-01"
+        },
+        "origin_ids": [
+          "S0017",
+          "S0018"
+        ]
+      }
+    ],
+    "expected_duration_ms": 155250,
+    "est_seconds": 3.5,
+    "subtitle": {
+      "sidecar_srt": true,
+      "embed": true,
+      "ass": false,
+      "title_levels": [
+        "unit",
+        "item"
+      ],
+      "title_mode": "first_n",
+      "first_n_ms": 5000
+    },
+    "warnings": []
+  },
+  {
+    "key": "unit:U07",
+    "product": "unit_clips",
+    "student": false,
+    "display_title": "第七單元：收驚與祭解實務",
+    "filename_stem": "07_第七單元_收驚與祭解實務",
+    "subdir": "單元",
+    "encode": "copy",
+    "pieces": [
+      {
+        "src_start_ms": 1192000,
+        "src_end_ms": 1361250,
+        "planned_start_ms": 1193250,
+        "labels": {
+          "axis_id": "A06",
+          "unit_id": "U07",
+          "item_id": "U07-01"
+        },
+        "origin_ids": [
+          "S0019",
+          "S0020"
+        ]
+      }
+    ],
+    "expected_duration_ms": 169250,
+    "est_seconds": 3.5,
+    "subtitle": {
+      "sidecar_srt": true,
+      "embed": true,
+      "ass": false,
+      "title_levels": [
+        "unit",
+        "item"
+      ],
+      "title_mode": "first_n",
+      "first_n_ms": 5000
+    },
+    "warnings": []
+  },
+  {
+    "key": "axis:A01",
+    "product": "axis_clips",
+    "student": false,
+    "display_title": "01 法服與派別規範",
+    "filename_stem": "主軸01_法服與派別規範",
+    "subdir": "主軸",
+    "encode": "copy",
+    "pieces": [
+      {
+        "src_start_ms": 38000,
+        "src_end_ms": 112000,
+        "planned_start_ms": 38000,
+        "labels": {
+          "axis_id": "A01",
+          "unit_id": "U01",
+          "item_id": null
+        },
+        "origin_ids": [
+          "A01"
+        ]
+      },
+      {
+        "src_start_ms": 786000,
+        "src_end_ms": 906500,
+        "planned_start_ms": 787200,
+        "labels": {
+          "axis_id": "A01",
+          "unit_id": "U04",
+          "item_id": null
+        },
+        "origin_ids": [
+          "A01"
+        ]
+      },
+      {
+        "src_start_ms": 1524000,
+        "src_end_ms": 1886500,
+        "planned_start_ms": 1525700,
+        "labels": {
+          "axis_id": "A01",
+          "unit_id": "U09",
+          "item_id": null
+        },
+        "origin_ids": [
+          "A01"
+        ]
+      }
+    ],
+    "expected_duration_ms": 557000,
+    "est_seconds": 6.0,
+    "subtitle": {
+      "sidecar_srt": true,
+      "embed": true,
+      "ass": false,
+      "title_levels": [
+        "axis",
+        "unit"
+      ],
+      "title_mode": "first_n",
+      "first_n_ms": 5000
+    },
+    "warnings": []
+  },
+  {
+    "key": "axis:A06",
+    "product": "axis_clips",
+    "student": false,
+    "display_title": "06 收驚與祭解實務",
+    "filename_stem": "主軸06_收驚與祭解實務",
+    "subdir": "主軸",
+    "encode": "copy",
+    "pieces": [
+      {
+        "src_start_ms": 1188000,
+        "src_end_ms": 1372000,
+        "planned_start_ms": 1189700,
+        "labels": {
+          "axis_id": "A06",
+          "unit_id": "U06",
+          "item_id": null
+        },
+        "origin_ids": [
+          "A06"
+        ]
+      }
+    ],
+    "expected_duration_ms": 184000,
+    "est_seconds": 6.0,
+    "subtitle": {
+      "sidecar_srt": true,
+      "embed": true,
+      "ass": false,
+      "title_levels": [
+        "axis",
+        "unit"
+      ],
+      "title_mode": "first_n",
+      "first_n_ms": 5000
+    },
+    "warnings": []
+  },
+  {
+    "key": "condensed",
+    "product": "condensed",
+    "student": false,
+    "display_title": "2026-12-21小法課程 精簡版",
+    "filename_stem": "2026-12-21小法課程_精簡版",
+    "subdir": "",
+    "encode": "copy",
+    "pieces": [
+      {
+        "src_start_ms": 0,
+        "src_end_ms": 221250,
+        "planned_start_ms": 0,
+        "labels": {
+          "axis_id": null,
+          "unit_id": "U01",
+          "item_id": "U01-01"
+        },
+        "origin_ids": [
+          "S0001"
+        ]
+      },
+      {
+        "src_start_ms": 224000,
+        "src_end_ms": 655250,
+        "planned_start_ms": 225150,
+        "labels": {
+          "axis_id": null,
+          "unit_id": "U01",
+          "item_id": "U01-04"
+        },
+        "origin_ids": [
+          "S0005"
+        ]
+      },
+      {
+        "src_start_ms": 658000,
+        "src_end_ms": 1690500,
+        "planned_start_ms": 659550,
+        "labels": {
+          "axis_id": "A03",
+          "unit_id": "U03",
+          "item_id": "U03-02"
+        },
+        "origin_ids": [
+          "S0010"
+        ]
+      },
+      {
+        "src_start_ms": 1694000,
+        "src_end_ms": 1960250,
+        "planned_start_ms": 1694000,
+        "labels": {
+          "axis_id": "A01",
+          "unit_id": "U09",
+          "item_id": "U09-02"
+        },
+        "origin_ids": [
+          "S0024"
+        ]
+      },
+      {
+        "src_start_ms": 1962000,
+        "src_end_ms": 2051000,
+        "planned_start_ms": 1962950,
+        "labels": {
+          "axis_id": "A07",
+          "unit_id": "U10",
+          "item_id": "U10-01"
+        },
+        "origin_ids": [
+          "S0026"
+        ]
+      },
+      {
+        "src_start_ms": 2058000,
+        "src_end_ms": 2170000,
+        "planned_start_ms": 2058000,
+        "labels": {
+          "axis_id": "A07",
+          "unit_id": "U10",
+          "item_id": "U10-02"
+        },
+        "origin_ids": [
+          "S0027"
+        ]
+      }
+    ],
+    "expected_duration_ms": 2152250,
+    "est_seconds": 25.0,
+    "subtitle": {
+      "sidecar_srt": true,
+      "embed": true,
+      "ass": false,
+      "title_levels": [
+        "unit",
+        "item"
+      ],
+      "title_mode": "first_n",
+      "first_n_ms": 5000
+    },
+    "warnings": []
+  },
+  {
+    "key": "highlights",
+    "product": "highlights",
+    "student": false,
+    "display_title": "2026-12-21小法課程 重點精華",
+    "filename_stem": "2026-12-21小法課程_重點精華",
+    "subdir": "",
+    "encode": "reencode",
+    "pieces": [
+      {
+        "src_start_ms": 3500,
+        "src_end_ms": 38000,
+        "planned_start_ms": 3500,
+        "labels": {
+          "axis_id": "A01",
+          "unit_id": "U01",
+          "item_id": "U01-01"
+        },
+        "origin_ids": [
+          "H001"
+        ]
+      },
+      {
+        "src_start_ms": 640500,
+        "src_end_ms": 685500,
+        "planned_start_ms": 640500,
+        "labels": {
+          "axis_id": "A03",
+          "unit_id": "U03",
+          "item_id": "U03-02"
+        },
+        "origin_ids": [
+          "H004"
+        ]
+      },
+      {
+        "src_start_ms": 434000,
+        "src_end_ms": 489500,
+        "planned_start_ms": 434000,
+        "labels": {
+          "axis_id": "A02",
+          "unit_id": "U02",
+          "item_id": "U02-02"
+        },
+        "origin_ids": [
+          "H003"
+        ]
+      },
+      {
+        "src_start_ms": 798000,
+        "src_end_ms": 850000,
+        "planned_start_ms": 798000,
+        "labels": {
+          "axis_id": "A01",
+          "unit_id": "U04",
+          "item_id": "U04-01"
+        },
+        "origin_ids": [
+          "H005"
+        ]
+      },
+      {
+        "src_start_ms": 1130500,
+        "src_end_ms": 1193000,
+        "planned_start_ms": 1130500,
+        "labels": {
+          "axis_id": "A05",
+          "unit_id": "U06",
+          "item_id": "U06-02"
+        },
+        "origin_ids": [
+          "H007"
+        ]
+      },
+      {
+        "src_start_ms": 1193500,
+        "src_end_ms": 1238500,
+        "planned_start_ms": 1193500,
+        "labels": {
+          "axis_id": "A06",
+          "unit_id": "U07",
+          "item_id": "U07-01"
+        },
+        "origin_ids": [
+          "H008"
+        ]
+      },
+      {
+        "src_start_ms": 1659000,
+        "src_end_ms": 1728500,
+        "planned_start_ms": 1659000,
+        "labels": {
+          "axis_id": "A01",
+          "unit_id": "U09",
+          "item_id": "U09-02"
+        },
+        "origin_ids": [
+          "H011"
+        ]
+      },
+      {
+        "src_start_ms": 1890000,
+        "src_end_ms": 1938500,
+        "planned_start_ms": 1890000,
+        "labels": {
+          "axis_id": "A07",
+          "unit_id": "U10",
+          "item_id": "U10-01"
+        },
+        "origin_ids": [
+          "H012"
+        ]
+      }
+    ],
+    "expected_duration_ms": 412500,
+    "est_seconds": 92.5,
+    "subtitle": {
+      "sidecar_srt": true,
+      "embed": true,
+      "ass": false,
+      "title_levels": [
+        "unit",
+        "item"
+      ],
+      "title_mode": "first_n",
+      "first_n_ms": 5000
+    },
+    "warnings": []
+  }
+]

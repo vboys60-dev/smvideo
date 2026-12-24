@@ -1,0 +1,219 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://smartcut.local/contracts/schemas/RenderResult.json",
+  "x-contract-version": "1.0.0",
+  "$defs": {
+    "FileKind": {
+      "enum": [
+        "video",
+        "title_srt",
+        "speech_srt",
+        "ass",
+        "chapters",
+        "report",
+        "cutlist_json",
+        "cutlist_csv"
+      ],
+      "title": "FileKind",
+      "type": "string"
+    },
+    "MeasuredPiece": {
+      "additionalProperties": false,
+      "description": "渲染後實測的片段對應：來源 ``[src_start_ms, src_end_ms)`` → 輸出 ``out_offset_ms`` 起、長 ``out_dur_ms``。\n\n``labels`` 由渲染器從 Piece 帶過來，供標題字軌與章節使用（v1.0.0 新增）。",
+      "properties": {
+        "src_start_ms": {
+          "minimum": 0,
+          "title": "Src Start Ms",
+          "type": "integer"
+        },
+        "src_end_ms": {
+          "minimum": 0,
+          "title": "Src End Ms",
+          "type": "integer"
+        },
+        "out_offset_ms": {
+          "minimum": 0,
+          "title": "Out Offset Ms",
+          "type": "integer"
+        },
+        "out_dur_ms": {
+          "minimum": 0,
+          "title": "Out Dur Ms",
+          "type": "integer"
+        },
+        "labels": {
+          "$ref": "#/$defs/PieceLabels"
+        }
+      },
+      "required": [
+        "src_start_ms",
+        "src_end_ms",
+        "out_offset_ms",
+        "out_dur_ms"
+      ],
+      "title": "MeasuredPiece",
+      "type": "object"
+    },
+    "OutputFile": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/FileKind"
+        },
+        "size": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Size",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "path",
+        "kind"
+      ],
+      "title": "OutputFile",
+      "type": "object"
+    },
+    "PieceLabels": {
+      "additionalProperties": false,
+      "description": "片段所屬的大綱節點。精簡版中的空檔片段 ``unit_id`` 為 null。",
+      "properties": {
+        "axis_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Axis Id"
+        },
+        "unit_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unit Id"
+        },
+        "item_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Item Id"
+        }
+      },
+      "title": "PieceLabels",
+      "type": "object"
+    },
+    "RenderStatus": {
+      "enum": [
+        "done",
+        "failed",
+        "cancelled"
+      ],
+      "title": "RenderStatus",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "key": {
+      "title": "Key",
+      "type": "string"
+    },
+    "status": {
+      "$ref": "#/$defs/RenderStatus"
+    },
+    "files": {
+      "items": {
+        "$ref": "#/$defs/OutputFile"
+      },
+      "title": "Files",
+      "type": "array"
+    },
+    "measured": {
+      "items": {
+        "$ref": "#/$defs/MeasuredPiece"
+      },
+      "title": "Measured",
+      "type": "array"
+    },
+    "duration_ms": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Duration Ms",
+      "type": "integer"
+    },
+    "duration_error_ms": {
+      "default": 0,
+      "title": "Duration Error Ms",
+      "type": "integer"
+    },
+    "encoder": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Encoder"
+    },
+    "warnings": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Warnings",
+      "type": "array"
+    },
+    "error": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Error"
+    },
+    "finished_at": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Finished At"
+    }
+  },
+  "required": [
+    "key",
+    "status"
+  ],
+  "title": "RenderResult",
+  "type": "object"
+}

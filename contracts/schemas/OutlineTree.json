@@ -1,0 +1,604 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://smartcut.local/contracts/schemas/OutlineTree.json",
+  "x-contract-version": "1.0.0",
+  "$defs": {
+    "Axis": {
+      "additionalProperties": false,
+      "description": "學習主軸。ID 格式 ``A01``。``ranges`` 依原文順序；串接時由規劃器依時間排序。",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "no": {
+          "minimum": 0,
+          "title": "No",
+          "type": "integer"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "unit_nos": {
+          "items": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "title": "Unit Nos",
+          "type": "array"
+        },
+        "ranges": {
+          "items": {
+            "$ref": "#/$defs/TimeRange"
+          },
+          "title": "Ranges",
+          "type": "array"
+        },
+        "raw": {
+          "default": "",
+          "title": "Raw",
+          "type": "string"
+        },
+        "loc": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SourceLoc"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "edited": {
+          "default": false,
+          "title": "Edited",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "no",
+        "title"
+      ],
+      "title": "Axis",
+      "type": "object"
+    },
+    "CourseInfo": {
+      "additionalProperties": false,
+      "description": "課程名稱與日期，例如「小法課程｜學習心智圖大綱」「2026 年 12 月 21 日｜拜師座談」。",
+      "properties": {
+        "title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Title"
+        },
+        "date_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Date Text"
+        },
+        "date_iso": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Date Iso"
+        }
+      },
+      "title": "CourseInfo",
+      "type": "object"
+    },
+    "Item": {
+      "additionalProperties": false,
+      "description": "細項。ID 格式 ``U01-01``（單元編號-細項編號，各兩位數）。",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "no": {
+          "minimum": 0,
+          "title": "No",
+          "type": "integer"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "desc": {
+          "default": "",
+          "title": "Desc",
+          "type": "string"
+        },
+        "ranges": {
+          "items": {
+            "$ref": "#/$defs/TimeRange"
+          },
+          "title": "Ranges",
+          "type": "array"
+        },
+        "student_note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Student Note"
+        },
+        "raw": {
+          "default": "",
+          "title": "Raw",
+          "type": "string"
+        },
+        "loc": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SourceLoc"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "edited": {
+          "default": false,
+          "title": "Edited",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "no",
+        "title"
+      ],
+      "title": "Item",
+      "type": "object"
+    },
+    "OutlineIssue": {
+      "additionalProperties": false,
+      "description": "大綱本身的重疊／空檔／主軸不一致（驗收 2）。ID 格式 ``O001``。",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/OutlineIssueKind"
+        },
+        "span": {
+          "$ref": "#/$defs/Span"
+        },
+        "refs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Refs",
+          "type": "array"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "span",
+        "message"
+      ],
+      "title": "OutlineIssue",
+      "type": "object"
+    },
+    "OutlineIssueKind": {
+      "enum": [
+        "overlap",
+        "gap",
+        "axis_mismatch"
+      ],
+      "title": "OutlineIssueKind",
+      "type": "string"
+    },
+    "OutlineSource": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "sha1": {
+          "title": "Sha1",
+          "type": "string"
+        },
+        "parsed_at": {
+          "title": "Parsed At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "sha1",
+        "parsed_at"
+      ],
+      "title": "OutlineSource",
+      "type": "object"
+    },
+    "ParseWarning": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/ParseWarningCode"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        },
+        "raw": {
+          "default": "",
+          "title": "Raw",
+          "type": "string"
+        },
+        "loc": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SourceLoc"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "title": "ParseWarning",
+      "type": "object"
+    },
+    "ParseWarningCode": {
+      "enum": [
+        "TIME_UNPARSED",
+        "RANGE_INVERTED",
+        "RANGE_OUT_OF_VIDEO",
+        "UNIT_DUPLICATE",
+        "UNIT_MISSING",
+        "ITEM_NO_TIME",
+        "AXIS_UNIT_UNKNOWN",
+        "AXIS_UNIT_TIME_MISMATCH",
+        "LONE_TIME_TOKEN"
+      ],
+      "title": "ParseWarningCode",
+      "type": "string"
+    },
+    "ReviewNote": {
+      "additionalProperties": false,
+      "description": "「原稿複查」中記錄的時間疑點。",
+      "properties": {
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "ranges": {
+          "items": {
+            "$ref": "#/$defs/TimeRange"
+          },
+          "title": "Ranges",
+          "type": "array"
+        },
+        "unit_no": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unit No"
+        },
+        "item_no": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Item No"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "title": "ReviewNote",
+      "type": "object"
+    },
+    "SourceLoc": {
+      "additionalProperties": false,
+      "description": "docx 中的來源位置。``block_index`` 是 ``iter_blocks()`` 產出的 Block 流水號（從 0 起）。",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/SourceLocKind"
+        },
+        "block_index": {
+          "minimum": 0,
+          "title": "Block Index",
+          "type": "integer"
+        },
+        "table": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Table"
+        },
+        "row": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Row"
+        },
+        "col": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Col"
+        }
+      },
+      "required": [
+        "kind",
+        "block_index"
+      ],
+      "title": "SourceLoc",
+      "type": "object"
+    },
+    "SourceLocKind": {
+      "enum": [
+        "paragraph",
+        "table_cell",
+        "textbox"
+      ],
+      "title": "SourceLocKind",
+      "type": "string"
+    },
+    "Span": {
+      "additionalProperties": false,
+      "description": "時間區間（半開區間 ``[start_ms, end_ms)``，``end_ms >= start_ms``）。",
+      "properties": {
+        "start_ms": {
+          "minimum": 0,
+          "title": "Start Ms",
+          "type": "integer"
+        },
+        "end_ms": {
+          "minimum": 0,
+          "title": "End Ms",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "start_ms",
+        "end_ms"
+      ],
+      "title": "Span",
+      "type": "object"
+    },
+    "TimeRange": {
+      "additionalProperties": false,
+      "description": "大綱上的時間區間。``raw`` 是原文片段，例如 ``\"00:00:38--00:01:52\"``；使用者新增時為 null。\n\n起點大於終點的原文不會建成 TimeRange，解析器改記 ``RANGE_INVERTED`` 警告。",
+      "properties": {
+        "start_ms": {
+          "minimum": 0,
+          "title": "Start Ms",
+          "type": "integer"
+        },
+        "end_ms": {
+          "minimum": 0,
+          "title": "End Ms",
+          "type": "integer"
+        },
+        "raw": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Raw"
+        }
+      },
+      "required": [
+        "start_ms",
+        "end_ms"
+      ],
+      "title": "TimeRange",
+      "type": "object"
+    },
+    "Unit": {
+      "additionalProperties": false,
+      "description": "單元。ID 格式 ``U01``。``range`` 是單元標題上的時間範圍。",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "no": {
+          "minimum": 0,
+          "title": "No",
+          "type": "integer"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "range": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TimeRange"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "core": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Core"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/Item"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "raw": {
+          "default": "",
+          "title": "Raw",
+          "type": "string"
+        },
+        "loc": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SourceLoc"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "edited": {
+          "default": false,
+          "title": "Edited",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "no",
+        "title"
+      ],
+      "title": "Unit",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "parser_version": {
+      "title": "Parser Version",
+      "type": "string"
+    },
+    "source": {
+      "$ref": "#/$defs/OutlineSource"
+    },
+    "course": {
+      "$ref": "#/$defs/CourseInfo"
+    },
+    "axes": {
+      "items": {
+        "$ref": "#/$defs/Axis"
+      },
+      "title": "Axes",
+      "type": "array"
+    },
+    "units": {
+      "items": {
+        "$ref": "#/$defs/Unit"
+      },
+      "title": "Units",
+      "type": "array"
+    },
+    "review_notes": {
+      "items": {
+        "$ref": "#/$defs/ReviewNote"
+      },
+      "title": "Review Notes",
+      "type": "array"
+    },
+    "outline_issues": {
+      "items": {
+        "$ref": "#/$defs/OutlineIssue"
+      },
+      "title": "Outline Issues",
+      "type": "array"
+    },
+    "warnings": {
+      "items": {
+        "$ref": "#/$defs/ParseWarning"
+      },
+      "title": "Warnings",
+      "type": "array"
+    }
+  },
+  "required": [
+    "parser_version",
+    "source"
+  ],
+  "title": "OutlineTree",
+  "type": "object"
+}

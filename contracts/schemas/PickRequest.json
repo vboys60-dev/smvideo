@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://smartcut.local/contracts/schemas/PickRequest.json",
+  "x-contract-version": "1.0.0",
+  "additionalProperties": false,
+  "properties": {
+    "kind": {
+      "enum": [
+        "video",
+        "srt",
+        "docx",
+        "dir",
+        "project"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "start_dir": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Start Dir"
+    }
+  },
+  "required": [
+    "kind"
+  ],
+  "title": "PickRequest",
+  "type": "object"
+}

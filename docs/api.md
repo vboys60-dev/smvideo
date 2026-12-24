@@ -1,0 +1,128 @@
+# smartcut 本機 REST API
+
+> 契約版本 **1.0.0**。型別名稱都是 `smartcut/core/models.py` 的模型，JSON Schema 在 `contracts/schemas/<型別>.json`。
+> 伺服器（T24）照本文件實作；前端（T16 的 `web/js/api.js` 與 `mock_api.js`）照本文件呼叫。修改規則見 `docs/contracts.md` 第 1 節。
+
+## 1. 共同規則
+
+### 1.1 連線與安全（PLAN 3.14）
+- 只綁 `127.0.0.1`。`smartcut serve --port 0 --no-browser` 就緒時在 stdout 印一行 `SMARTCUT_READY port=<p> token=<t>`。
+- **Host 檢查**：`Host` 必須是 `127.0.0.1:<port>` 或 `localhost:<port>`，否則回 `421`（防 DNS rebinding）。
+- **Token**：啟動時產生隨機 token。瀏覽器開啟 `http://127.0.0.1:<port>/?token=<t>`；伺服器驗證後設定 cookie
+  `smartcut_token`（`HttpOnly; SameSite=Strict; Path=/`）並 302 轉址到 `/`。之後每個請求以下列任一方式帶 token：
+  cookie `smartcut_token`、header `X-Smartcut-Token`（Electron 等宿主程式用）。`?token=` 只在 `GET /` 有效。
+  缺少或錯誤回 `401`。例外：`GET /api/health` 不需要 token。
+- **檔案路徑**：接受路徑的端點（`/api/reveal`、`/api/project/open`、`/api/project/new` 的輸入）只接受專案內登記過的路徑、
+  原生對話框剛回傳的路徑、`/api/upload` 回傳的路徑，或使用者在專案頁手動輸入後由 `/api/project/new`／`open` 首次登記的路徑；
+  其他回 `403 PATH_NOT_ALLOWED`。`/media/video` 只提供目前專案登記的影片。
+
+### 1.2 格式
+- 請求與回應本文都是 `application/json; charset=utf-8`（另有說明者除外）。時間一律整數毫秒。
+- **錯誤**：應用層錯誤回 `{"detail": {"code": "<錯誤碼>", "message": "<繁體中文說明>"}}`；
+  請求格式錯誤回 FastAPI 預設的 `422 {"detail": [...]}`。常見錯誤碼：
+
+  | HTTP | code | 意義 |
+  |---|---|---|
+  | 400 | `BAD_REQUEST` | 參數不合法（例如 pps 不在 100、20、4、1） |
+  | 400 | `INPUT_NOT_FOUND` | 新專案的輸入檔不存在 |
+  | 401 | `TOKEN_REQUIRED` | 缺少或錯誤的 token |
+  | 403 | `PATH_NOT_ALLOWED` | 路徑未登記 |
+  | 403 | `LLM_DISABLED` | `settings.llm.api_enabled=false` |
+  | 404 | `NO_PROJECT` | 還沒有開啟專案 |
+  | 404 | `NOT_FOUND` | ID 或檔案不存在 |
+  | 409 | `CONFIRM_REQUIRED` | 尚未確認，或確認後又有修改（hash 不一致） |
+  | 409 | `HASH_MISMATCH` | `POST /api/confirm` 送的 hash 不是目前的 hash |
+  | 409 | `JOB_RUNNING` | 已有同類工作在執行（分析中不能編輯剪輯清單、渲染中不能再開渲染） |
+  | 412 | `LLM_UNAVAILABLE` | 沒有安裝 `smartcut[llm]` 或沒有金鑰 |
+  | 416 | — | Range 超出檔案範圍 |
+  | 421 | — | Host 不合法 |
+  | 422 | `INVALID_PROJECT` | 專案檔格式錯誤或版本過新 |
+  | 501 | `PICKER_UNSUPPORTED` | 目前平台沒有原生選檔對話框 |
+
+- **編輯回應**：所有修改專案的 PATCH／PUT／POST 端點都回 `EditResponse`：
+  `{"item": <更新後的物件>, "estimates": LengthEstimates, "reanalyze_needed": bool}`。
+  `estimates` 是 `{"unit_clips": {"count", "total_ms"}, "axis_clips": …, "condensed": …, "highlights": …}`。
+- **PATCH 語意**：只套用請求本文中**有出現**的欄位；明確送 `null` 代表清除（例如 `SegmentPatch.user: null` 清除手動調整）。
+- **自動存檔**：每次成功修改後 debounce 1 秒寫入專案檔，並更新 `updated_at`。
+- **確認失效**：任何會改變 `compute_confirm_hash()` 結果的修改，都會讓 `GET /api/review` 的 `up_to_date` 變成 false。
+- **輪詢**：背景工作不用 SSE，前端每 500ms 輪詢 `GET /api/jobs/{id}`。
+
+### 1.3 靜態檔
+`GET /` 回 `smartcut/web/index.html`；其餘網頁資源以根路徑提供（`/css/app.css`、`/js/app.js`、`/vendor/wavesurfer/…`），
+index.html 一律用相對路徑引用。
+
+## 2. 專案
+
+| 方法 | 路徑 | 請求 | 回應 | 說明 |
+|---|---|---|---|---|
+| GET | `/api/health` | — | `{"ok": true, "version": str, "contract_version": str}` | 不需要 token |
+| GET | `/api/env` | — | `EnvReport` | ffmpeg／ffprobe 版本、可用編碼器、videotoolbox 試跑、LLM SDK 與金鑰是否存在 |
+| POST | `/api/project/new` | `NewProjectRequest` | `ProjectOpened` | 建立專案（尚未分析：`outline`、`cutlist` 為 null），寫入專案檔並加入最近清單。之後前端呼叫 `POST /api/analyze` |
+| POST | `/api/project/open` | `OpenProjectRequest` | `ProjectOpened` | 開啟專案檔；`warnings` 列出輸入檔搬移、變更、遷移等 |
+| GET | `/api/project` | — | `Project` | 目前專案 |
+| POST | `/api/project/save` | — | `SavedResponse` | 立即存檔（平常靠自動存檔） |
+| GET | `/api/recent` | — | `RecentEntry[]` | 新到舊 |
+| POST | `/api/pick` | `PickRequest` | `PathResponse` | macOS 原生對話框；使用者取消時 `path=null`；非 macOS 回 501 |
+| POST | `/api/upload?kind=srt\|docx` | 原始檔案內容（`application/octet-stream`），header `X-Filename`（URL 編碼的原檔名） | `PathResponse` | 拖放上傳 SRT／docx，存到 `<cache_root>/uploads/<sha1>/<檔名>`，回傳可用於 `/api/project/new` 的路徑 |
+| POST | `/api/reveal` | `{"path": str}` | `{"ok": true}` | 在 Finder 顯示 |
+
+## 3. 媒體
+
+| 方法 | 路徑 | 請求 | 回應 | 說明 |
+|---|---|---|---|---|
+| GET | `/media/video` | header `Range: bytes=a-b`（選用） | `206`（有 Range）或 `200`，影片位元組 | PLAN 3.12。`Accept-Ranges: bytes`、`Content-Range`、以 1MB 為單位串流；超出範圍 `416`。瀏覽器不支援的容器（mkv）改提供快取中的 remux 預覽代理檔 |
+| GET | `/api/peaks?pps=100\|20\|4\|1` | — | `application/octet-stream`：Int8 陣列（值 0–127） | 第 k 個值涵蓋 `[k·1000/pps, (k+1)·1000/pps)` ms。header：`X-Peaks-Pps`、`X-Duration-Ms`、`X-Peaks-Count`。峰值還沒算好時回 `202` 與 `Job`（kind=peaks），前端輪詢完成後重試 |
+| GET | `/api/cues?fixed=0\|1` | — | `Cue[]` | 原始字幕；`fixed=1` 時套用 `decision=fixed` 的錯字修正（預覽用） |
+
+## 4. 編輯
+
+所有端點在分析工作執行中回 `409 JOB_RUNNING`。
+
+| 方法 | 路徑 | 請求 | `EditResponse.item` | 說明 |
+|---|---|---|---|---|
+| PATCH | `/api/outline/nodes/{node_id}` | `OutlineNodePatch` | `Axis`／`Unit`／`Item` | 設 `edited=true`。改到時間時，伺服器以快取的靜音結果重建 cutlist（`build_cutlist(prev=舊 cutlist)`）；沒有快取時 `reanalyze_needed=true` |
+| PATCH | `/api/segments/{id}` | `SegmentPatch` | `Segment` | 改 `user` 時自動 `locked=true`；切點落在句子中間時加 `MID_CUE_MANUAL`；`verdict` 送出時 `match.method=user` |
+| PATCH | `/api/gaps/{id}` | `GapPatch` | `Gap` | |
+| PATCH | `/api/removals/{id}` | `RemovalPatch` | `Removal` | |
+| POST | `/api/removals` | `RemovalCreate` | `Removal`（201） | 手動新增刪除 |
+| PUT | `/api/selections/{product}` | `{節點ID: bool}`（整份取代該成品的勾選表） | `Selections` | `product` ∈ unit_clips、axis_clips、condensed、highlights |
+| PATCH | `/api/highlights/{id}` | `HighlightPatch` | `HighlightCandidate` | 勾選或調整切點 |
+| PUT | `/api/highlights/order` | `OrderRequest` | `HighlightsState` | 拖曳排序 |
+| POST | `/api/highlights/regenerate` | — | `HighlightsState` | 重新產生候選（保留 `source=user` 與使用者調整過的候選） |
+| PATCH | `/api/typos/{id}` | `TypoPatch` | `TypoCandidate` | `decision=fixed` 且沒有 `fixed_text` 時用 `suggestion`；`add_to_dict=true` 時寫入錯字詞庫 |
+| PUT | `/api/settings` | `Settings` | `Settings` | 改了 `silence` 或 `heuristics` 時 `reanalyze_needed=true` |
+| PUT | `/api/outputs` | `Outputs` | `Outputs` | 成品勾選、編碼模式、字幕格式、檔名覆寫 |
+| PUT | `/api/student` | `StudentSettings` | `StudentSettings` | 學生版三種模式與逐一決定 |
+| POST | `/api/suggestions/{id}/accept` | — | `Suggestion` | 套用建議（payload 語意見 contracts.md 4.4），目標已 locked 時回 409 |
+| POST | `/api/suggestions/{id}/reject` | — | `Suggestion` | |
+| GET | `/api/estimates` | — | `LengthEstimates` | 即時預估（不考慮關鍵影格），大綱畫面用 |
+| GET | `/api/plan` | — | `RenderSpec[]` | 完整規劃（含關鍵影格調整、檔名、預估秒數、warnings） |
+| GET | `/api/review` | — | `ReviewStatus` | 目前 hash、確認狀態與未處理項目數 |
+| POST | `/api/confirm` | `ConfirmRequest` | `ReviewStatus` | 送出前端從 `/api/review` 取得的 `current_hash`；不一致回 `409 HASH_MISMATCH`。成功時寫入 `review.confirmed_at/confirmed_hash` |
+
+## 5. 背景工作
+
+| 方法 | 路徑 | 請求 | 回應 | 說明 |
+|---|---|---|---|---|
+| POST | `/api/analyze` | `AnalyzeRequest` | `Job`（202） | 步驟權重：probe 2%、大綱 3%、SRT 2%、關鍵影格 20%、音訊掃描 60%、剪輯清單 13%。完成後專案已更新，`review` 清空 |
+| POST | `/api/render` | `RenderRequest` | `Job`（202） | 先檢查確認 hash，不一致回 `409 CONFIRM_REQUIRED`。`children` 是各 RenderSpec.key。完成後 `result.results` 是 `RenderResult[]`，也寫入 `project.last_render` |
+| GET | `/api/jobs` | — | `Job[]` | 新到舊 |
+| GET | `/api/jobs/{id}` | — | `Job` | 每 500ms 輪詢 |
+| POST | `/api/jobs/{id}/cancel` | — | `Job` | 設定取消；子行程在 2 秒內結束，未完成的輸出會刪除 |
+
+## 6. 匯出匯入與 LLM
+
+| 方法 | 路徑 | 請求 | 回應 | 說明 |
+|---|---|---|---|---|
+| GET | `/api/export/cutlist.csv` | — | `text/csv; charset=utf-8`（UTF-8 BOM、CRLF），`Content-Disposition: attachment; filename*=UTF-8''cutlist.csv` | 欄位見 `csvio.CSV_COLUMNS` |
+| POST | `/api/import/cutlist.csv?dry_run=0\|1` | CSV 原始內容（`text/csv`） | `DiffReport` | 依 ID 比對、只套用可編輯欄位；`dry_run=1` 只回報差異 |
+| GET | `/api/llm/export?task=match\|typos\|disfluency\|highlights` | — | `{"paths": [str, …]}` | 寫到 `<output_dir>/llm/`（路徑 B），回傳 prompt.md 與 input.json 的路徑 |
+| POST | `/api/llm/import` | 結果 JSON 原始內容 | `ImportReport` | 通過驗證的項目加入 `project.suggestions`（status=open） |
+| GET | `/api/llm/estimate?task=…` | — | `{"chars": int, "model": str}` | 路徑 C 送出前顯示資料量讓使用者確認 |
+| POST | `/api/llm/run?task=…` | — | `Job`（202，kind=llm） | 路徑 C；`api_enabled=false` 回 403、沒有 SDK 或金鑰回 412。完成後 `result` 是 `ImportReport` |
+
+## 7. 前端 mock 對照
+
+`web/js/mock_api.js`（`?mock=1`）以 `contracts/examples/` 模擬：`GET /api/project` → `project.example.json`；
+`GET /api/cues` → `cues.example.json`；`GET /api/plan` → `render_specs.example.json`；其餘端點在記憶體中修改這份專案並回傳 `EditResponse`。
+Job 以計時器模擬進度。mock 不檢查 token。
