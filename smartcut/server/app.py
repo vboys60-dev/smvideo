@@ -37,7 +37,7 @@ def create_app(facade: "PipelineFacade", token: str, port: int) -> "FastAPI":
     from smartcut.core.llm.client import LlmUnavailable
     from smartcut.core.runner import FFmpegError
     from smartcut.core.srt import SrtError
-    from smartcut.server import routes_edit, routes_io, routes_jobs, routes_media, routes_project, security
+    from smartcut.server import routes_cli, routes_edit, routes_io, routes_jobs, routes_media, routes_project, security
     from smartcut.server.jobs import JobManager
     from smartcut.server.state import ServerState
 
@@ -74,7 +74,7 @@ def create_app(facade: "PipelineFacade", token: str, port: int) -> "FastAPI":
     ):
         app.add_exception_handler(exception, handler(status, code))
 
-    for module in (routes_project, routes_media, routes_edit, routes_jobs, routes_io):
+    for module in (routes_project, routes_media, routes_edit, routes_jobs, routes_io, routes_cli):
         app.include_router(module.router)
 
     mimetypes.add_type("text/javascript", ".js")  # ES module 需要正確的型別

@@ -19,6 +19,7 @@ from fastapi.testclient import TestClient
 from smartcut.core import csvio
 from smartcut.core import cutlist as cutlist_mod
 from smartcut.core import highlights as highlights_mod
+from smartcut.core import pipeline as pipeline_mod
 from smartcut.core.audio_scan import PeaksFile
 from smartcut.core.models import (
     Cue,
@@ -112,7 +113,7 @@ class StubFacade:
         total = sum(s.effective.duration_ms for s in kept)
         return {p: ProductEstimate(count=1, total_ms=total) for p in Product}
 
-    def peaks(self, project: Project) -> PeaksFile:
+    def peaks(self, project: Project, on_progress=None, cancel=None) -> PeaksFile:
         self.peaks_calls += 1
         duration = project.media.duration_ms
         files = {}
@@ -229,7 +230,7 @@ def fake_build_cutlist(outline, cues, media, silences, settings, prev=None, *, g
     return out
 
 
-def fake_build_highlights(outline, cutlist, cues, settings):
+def fake_build_highlights(outline, cutlist, cues, settings, snap=None):
     return [
         HighlightCandidate(id="H001", unit_id="U01", span={"start_ms": 39000, "end_ms": 60000},
                            cue_ids=(cues[0].id, cues[1].id), reason="新產生", selected=True)
@@ -316,6 +317,7 @@ def fake_core(monkeypatch):
     monkeypatch.setattr(cutlist_mod, "refresh_with_cues", fake_refresh_with_cues, raising=False)
     monkeypatch.setattr(cutlist_mod, "build_cutlist", fake_build_cutlist)
     monkeypatch.setattr(highlights_mod, "build_highlight_candidates", fake_build_highlights)
+    monkeypatch.setattr(pipeline_mod, "build_highlight_candidates", fake_build_highlights)
     monkeypatch.setattr(csvio, "export_csv", fake_export_csv)
     monkeypatch.setattr(csvio, "import_csv", fake_import_csv)
 

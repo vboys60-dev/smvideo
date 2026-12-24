@@ -4,6 +4,54 @@
 > 每次變更新增一節（最新的在最上面），寫明變更內容、原因、影響的任務。由協調者（Opus）審核並遞增 `CONTRACT_VERSION`。
 > 版本規則：新增欄位或端點＝minor；改名、刪除、改語意＝major；只改說明＝patch。
 
+## 2.4.0（2026-12-24，T60b 訂閱版 CLI 一鍵分析）
+
+新增欄位與端點，沒有刪改既有欄位，所以是 minor。
+
+**`models.py`**
+
+- `LlmSettings` 新增 `cli_enabled=false`、`cli_tool=null`、`cli_model=null`、`cli_effort=null`。舊專案檔可以直接開啟。
+  這幾個欄位不影響確認 hash。注意：用 2.4.0 存過的專案檔，舊版程式打不開（模型禁止未知欄位）。
+- `contracts/examples/project.example.json` 的 `settings.llm` 補上這四個預設值。
+
+**端點**（`docs/api.md` 第 6 節）
+
+- `GET /api/llm/tools`、`POST /api/llm/tools/rescan`：本機偵測到的 CLI（伺服器快取）。
+- `GET /api/llm/cli/estimate`、`POST /api/llm/cli/run`：估算呼叫次數與字元數、以背景工作（kind=llm）執行。
+  只接受工具名稱、模型、檔位，不接受執行檔路徑。`cli_enabled=false` 時 run 回 403 `LLM_DISABLED`。
+- **行為改變**：`POST /api/analyze` 在 LLM 工作執行中回 409 `JOB_RUNNING`（原本會讓分析結果蓋掉剛加入的建議）。
+
+**`web/js/api.js`**（`mock_api.js` 同步）：`llmTools()`、`llmRescanTools()`、`llmCliEstimate(task, choice)`、`llmCliRun(task, choice)`，
+`choice = {tool, model, effort}`。
+
+**`web/js/store.js`**：`startLlmCli(task, choice)`。`project.ui.llm_report` 多一個 `via`（用什麼跑的）。
+
+## 2.3.0（2026-12-24，T40 合併，協調者審核）
+
+新增一個端點、數個前端方法；`models.py` 沒有欄位變更。`isIncluded` 的行為改成和規劃器一致，
+視為修正錯誤（不是改契約語意），所以是 minor。
+
+**端點**
+
+- **`POST /api/cutlist/batch`**：一次套用多筆剪輯清單修改（多選後按 K／D 原本逐列送 PATCH，大清單很慢）。
+  Body `{"ops": EditOp[]}`（1–50000 筆，型別同 `cutlist.apply_edit`），回 `EditResponse`，`item` 是整份 `Cutlist`。
+  任何一筆失敗就全部不套用：找不到 ID 是 404，內容不合法是 400／422，分析中是 409 `JOB_RUNNING`。
+
+**`web/js/api.js`**（`mock_api.js` 同步）
+
+- 新增 `getOpenProject()` → `{path, project}`（讀 `X-Project-Path`）、`putProjectUi(ui)`、`batchCutlist(ops)`。
+
+**`web/js/store.js`**
+
+- 新增 `applyEdits(ops)`、`updateUi(mutate)`、`saveUiNow()`（關閉頁面時用）；`flush()` 也會送出還沒存的介面狀態。
+- 新增 helper `isSegmentIncluded`、`isNodeChecked`、`isAxisBlocked`。
+- **改語意**：`isIncluded(project, product, nodeId)` 現在考慮主軸勾選，和規劃器一致。只要勾選表本身的值時改用 `isNodeChecked`。
+- `patchHighlight` 會同時更新 `highlights.order`（規則同伺服器：新勾選的排最後，取消的移除），畫面不必再另外送 order。
+- `projectPath` 啟動時就有值；換專案時清掉上一個專案已結束的工作與警告。
+
+**`project.ui` 的鍵**（自由格式，不影響確認 hash）：`last_tab`、`active_product`、`outline_view`、
+`timeline {zoom_pps, scroll_ms, playhead_ms, snap}`、`llm_report`。說明見 `docs/frontend.md` §4.4。
+
 ## 2.2.1（2026-12-24，T23 合併，協調者審核）
 
 只改說明，沒有欄位變更，所以是 patch。

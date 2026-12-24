@@ -104,6 +104,7 @@ body.app {
   overflow: auto;
   padding: var(--space-4);
 }
+.app-page-timeline { gap: var(--space-2); padding: var(--space-2) var(--space-4); }
 .app-slot { flex: 1; min-height: 0; }
 /* 時間軸分頁：上面播放器與波形（高度隨內容），下面剪輯清單吃剩下的高度、自己捲動 */
 .app-slot-timeline { flex: 0 0 auto; min-height: auto; }

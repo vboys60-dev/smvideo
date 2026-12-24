@@ -31,10 +31,14 @@ async function toError(response) {
 }
 
 const id = encodeURIComponent;
+/** 省略 null／undefined／空字串的查詢字串。 */
+const query = (params) =>
+  new URLSearchParams(Object.entries(params).filter(([, v]) => v !== null && v !== undefined && v !== "")).toString();
+const KEEPALIVE_CHARS = 20_000; // 瀏覽器限制 keepalive 請求最多 64KB（中文一字 3 bytes）
 
 export function createHttpApi({ baseUrl = "", fetchImpl } = {}) {
-  async function send(method, path, { json, body, headers = {} } = {}) {
-    const init = { method, headers, credentials: "same-origin" };
+  async function send(method, path, { json, body, headers = {}, keepalive = false } = {}) {
+    const init = { method, headers, credentials: "same-origin", keepalive };
     if (json !== undefined) {
       init.headers = { "Content-Type": "application/json", ...headers };
       init.body = JSON.stringify(json);
@@ -61,6 +65,18 @@ export function createHttpApi({ baseUrl = "", fetchImpl } = {}) {
     newProject: (request) => post("/api/project/new", request),
     openProject: (path) => post("/api/project/open", { path }),
     getProject: () => get("/api/project"),
+    /** 目前的專案與專案檔路徑（標頭 X-Project-Path）。 */
+    async getOpenProject() {
+      const response = await send("GET", "/api/project");
+      const path = response.headers.get("X-Project-Path");
+      return { path: path === null ? null : decodeURIComponent(path), project: await response.json() };
+    },
+    /** 整份取代 project.ui（介面狀態）。 */
+    putProjectUi: (ui) =>
+      call("PUT", "/api/project/ui", {
+        json: ui,
+        keepalive: JSON.stringify(ui).length < KEEPALIVE_CHARS, // 關閉頁面時也送得出去
+      }),
     saveProject: () => post("/api/project/save"),
     getRecent: () => get("/api/recent"),
     pick: (kind, startDir = null) => post("/api/pick", { kind, start_dir: startDir }),
@@ -93,6 +109,8 @@ export function createHttpApi({ baseUrl = "", fetchImpl } = {}) {
     patchGap: (gapId, body) => patch(`/api/gaps/${id(gapId)}`, body),
     patchRemoval: (removalId, body) => patch(`/api/removals/${id(removalId)}`, body),
     addRemoval: (create) => post("/api/removals", create),
+    /** 一次套用多個剪輯清單操作（EditOp[]），item 是整份 Cutlist。 */
+    batchCutlist: (ops) => post("/api/cutlist/batch", { ops }),
     putSelections: (product, map) => put(`/api/selections/${id(product)}`, map),
     patchHighlight: (highlightId, body) => patch(`/api/highlights/${id(highlightId)}`, body),
     putHighlightOrder: (order) => put("/api/highlights/order", { order }),
@@ -130,5 +148,11 @@ export function createHttpApi({ baseUrl = "", fetchImpl } = {}) {
       }),
     llmEstimate: (task) => get(`/api/llm/estimate?task=${id(task)}`),
     llmRun: (task) => post(`/api/llm/run?task=${id(task)}`),
+    /** 本機偵測到的訂閱版 CLI（伺服器有快取）。 */
+    llmTools: () => get("/api/llm/tools"),
+    llmRescanTools: () => post("/api/llm/tools/rescan"),
+    llmCliEstimate: (task, { tool, model, effort }) =>
+      get(`/api/llm/cli/estimate?${query({ task, tool, model, effort })}`),
+    llmCliRun: (task, { tool, model, effort }) => post(`/api/llm/cli/run?${query({ task, tool, model, effort })}`),
   };
 }

@@ -862,6 +862,13 @@ smartcut llm-import project.smartcut.json llm/match_result.json
 
 ### Wave 4：實機驗收
 
+#### T60 一鍵呼叫訂閱版 CLI　［M］（使用者於 Wave 3 追加）
+- **目標**：自動偵測本機已安裝的 AI CLI（claude、codex、agy），讓使用者選工具、模型、檔位，一鍵完成「匯出→分析→匯入」，用訂閱帳號、不需要 API 金鑰。
+- **T60a（現在做）【Sonnet（high）】**：`smartcut/core/llm/local_cli.py`（偵測、各工具的命令組法、執行、取消、逾時、取出 JSON、交給既有 importer）；`cli.py` 的 `llm-tools`、`llm-auto`；測試用假的可執行檔。
+- **T60b（T40 合併後）**：伺服器端點、畫面按鈕與選單、設定欄位（契約由協調者審核）、API 開啟開關。
+- **安全邊界**：大綱與字幕是不受信任的資料；CLI 一律在空的暫存資料夾、關閉工具或唯讀沙箱下執行；子行程移除 API 金鑰環境變數；送出前顯示字元數並確認。
+- **驗收**：沒裝任何 CLI 時給清楚訊息；假 CLI 下四種任務能匯入建議；沒實測過的工具要標明。
+
 #### T50 Mac 實機驗收與校正（需要你參與）　［M］　【Opus（high）】
 - **範圍內**：用 U1–U4 的真實樣本跑驗收 1–8；校正啟發式門檻和詞庫；QuickTime／VLC 播放接點檢查、VLC 載入外掛 SRT；剪映匯入外掛 SRT；videotoolbox 速度與畫質；2 小時、1GB 檔案的記憶體與流暢度量測（Activity Monitor：伺服器和瀏覽器分頁）；根據真實 docx 修正解析器（修改會回到 T10 的檔案，由本任務負責修補）。
 - **依賴**：T40、T41（解析器部分在拿到 U1 後就可以提前做）。

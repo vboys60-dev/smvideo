@@ -28,6 +28,7 @@ from smartcut.core.project_io import save_project
 
 if TYPE_CHECKING:
     from smartcut.core.audio_scan import PeaksFile
+    from smartcut.core.llm.local_cli import ToolInfo
     from smartcut.core.pipeline import PipelineFacade
     from smartcut.server.jobs import JobManager
 
@@ -53,6 +54,9 @@ class ServerState:
         """換專案（新建／開啟）時遞增；背景工作完成時用它判斷結果還能不能寫回。"""
         self.peaks_memo: dict[str, "PeaksFile"] = {}
         self.peaks_jobs: dict[str, str] = {}
+        self.cli_tools: list["ToolInfo"] | None = None
+        """訂閱版 CLI 的偵測結果快取（和專案無關）；讀寫持有 ``cli_lock``，不要持有 ``lock``（偵測很慢）。"""
+        self.cli_lock = threading.Lock()
         self._project: Project | None = None
         self._path: Path | None = None
         self._dirty = False

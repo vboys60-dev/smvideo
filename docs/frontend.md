@@ -138,7 +138,8 @@ export function unmount() {
 | 欄位 | 內容 |
 |---|---|
 | `project` | `Project` 或 null |
-| `projectPath`、`warnings` | 開啟／建立時的 `ProjectOpened`；啟動時直接讀到的專案 `projectPath` 是 null |
+| `projectPath` | 專案檔路徑（啟動時取自 `GET /api/project` 的 `X-Project-Path`） |
+| `warnings` | 開啟／建立時 `ProjectOpened` 的警告；啟動時直接讀到的專案是空陣列 |
 | `cues` | `Cue[]`（原文；要套用錯字修正用 `ctx.api.getCues({fixed: true})`） |
 | `estimates` | `LengthEstimates` 或 null |
 | `reanalyzeNeeded` | 設定改了、要重新分析才生效 |
@@ -188,6 +189,7 @@ export function unmount() {
 | `patchHighlight(id, patch)`、`setHighlightOrder(ids)`、`regenerateHighlights()` | |
 | `patchTypo(id, patch)` | |
 | `updateSettings(draft => {…})`、`updateOutputs(…)`、`updateStudent(…)` | 傳一個修改複本的函式，整份 PUT |
+| `applyEdits(ops)` | POST `/api/cutlist/batch`；多選操作一次送出，全部成功或全部不變。`ops` 是 `EditOp[]`（`{kind, target_id, patch}`） |
 | `acceptSuggestion(id)`、`rejectSuggestion(id)` | |
 
 **專案與工作動作失敗會 reject `ApiError`**（`status`、`code`、`message`），view 要 `catch`
@@ -200,7 +202,7 @@ export function unmount() {
 | `reload()` | 直接用 `ctx.api` 改了專案（CSV 匯回、LLM 匯入）之後重新載入 |
 | `flush()` | 等排隊中的編輯與同步完成 |
 | `confirm(hash)` | `POST /api/confirm` |
-| `startAnalyze({keep_edits})`、`startRender({keys})`、`startLlm(task)` | 回 `Job` 並自動輪詢 |
+| `startAnalyze({keep_edits})`、`startRender({keys})`、`startLlm(task)`、`startLlmCli(task, {tool, model, effort})` | 回 `Job` 並自動輪詢（`startLlmCli` 是訂閱版 CLI） |
 | `trackJob(job)` | 追蹤工作（例如 peaks 的 202），resolve 最後的 `Job`；同一工作只輪詢一次 |
 | `cancelJob(id)`、`activeJob(kind)` | |
 
@@ -218,6 +220,17 @@ await ctx.store.startRender({ keys });        // CONFIRM_REQUIRED 時要求重�
 
 ### 4.4 介面狀態與查詢
 
+**`updateUi(ui => {…})`** 把介面狀態存進 `project.ui`（`PUT /api/project/ui`，合併 500ms 內的修改；`flush()` 會送出；關閉分頁時由 `saveUiNow()` 立即送出）。
+不影響確認 hash，也不發 `project:changed`。目前的鍵：
+
+| 鍵 | 內容 | 誰寫 |
+|---|---|---|
+| `last_tab` | 上次的分頁；網址沒有 `#/…` 時還原 | app.js |
+| `active_product` | 目前檢視的成品 | store |
+| `outline_view` | `unit`／`axis` | outline |
+| `timeline` | `{zoom_pps, scroll_ms, playhead_ms, snap}` | timeline |
+| `llm_report` | 上次 LLM 結果的摘要（拒絕、未判斷各最多 100 筆；`via` 是用什麼跑的） | outline |
+
 `select(ids, {source})`、`clearSelection()`、`isSelected(id)`、`setPlayhead(ms, {playing, source})`、
 `setActiveProduct(product, {key, source})`、`sendPlayerCommand(command, {source})`、
 `find(id)`（依 ID 前綴找 segment／gap／removal／highlight／typo／suggestion／cue／大綱節點）。
@@ -228,7 +241,10 @@ await ctx.store.startRender({ keys });        // CONFIRM_REQUIRED 時要求重�
 |---|---|
 | `effectiveSpan(x)` | `user ?? snapped ?? span` |
 | `removalApplies(removal, settings)` | 精簡版會不會刪（含未審核政策） |
-| `isIncluded(project, product, nodeId)` | 勾選表判斷（不在表內＝勾選） |
+| `isSegmentIncluded(project, product, segment)` | 這一段會不會進該成品：單元、細項、主軸都考慮，規則和 `core/plan.py` 相同 |
+| `isIncluded(project, product, nodeId)` | 節點有沒有任何內容會進該成品（考慮主軸） |
+| `isNodeChecked(project, product, nodeId)` | 只看勾選表（不在表內＝勾選），畫核取方塊用 |
+| `isAxisBlocked(project, product, segment)` | 細項有勾，但所屬主軸全部取消，所以不會輸出 |
 | `kindOfId(id)`、`pendingCount(project)` | |
 | `PRODUCTS`、`PRODUCT_LABELS` | |
 
@@ -242,6 +258,7 @@ await ctx.store.startRender({ keys });        // CONFIRM_REQUIRED 時要求重�
 | `components/progress.js` | `createProgress({label, onCancel})` → `{el, update(jobOrChild)}` |
 | `components/checkbox_tree.js` | `createCheckboxTree({columns, nodes, onToggle, onSelect})`、`computeStates`、`computeToggle` |
 | `components/placeholder.js` | `emptyState(title, detail)` |
+| `js/util/keyboard.js` | `bindShortcuts(map, {signal})`：全域快捷鍵；空白鍵不會連帶觸發剛用滑鼠點過的按鈕 |
 | `js/util/time.js` | `formatTime(ms, {digits})`、`formatDuration`、`formatSpan`、`parseTime`（不合法回 null）、`formatEta`、`formatDateTime` |
 
 - 畫面文字一律繁體中文。字幕、大綱、檔名用 `h()`／`textContent` 放進 DOM，**不要用 `innerHTML`**。

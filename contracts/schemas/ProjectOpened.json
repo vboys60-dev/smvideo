@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://smartcut.local/contracts/schemas/ProjectOpened.json",
-  "x-contract-version": "2.2.1",
+  "x-contract-version": "2.4.0",
   "$defs": {
     "Axis": {
       "additionalProperties": false,
@@ -635,7 +635,7 @@
     },
     "LlmSettings": {
       "additionalProperties": false,
-      "description": "路徑 C（Claude API）設定。Q7：預設停用，需要手動開啟並設定金鑰。",
+      "description": "路徑 C（Claude API）與路徑 D（訂閱版 CLI）設定。兩者都預設停用，需要手動開啟（Q7）。",
       "properties": {
         "api_enabled": {
           "default": false,
@@ -656,6 +656,47 @@
           ],
           "title": "Effort",
           "type": "string"
+        },
+        "cli_enabled": {
+          "default": false,
+          "title": "Cli Enabled",
+          "type": "boolean"
+        },
+        "cli_tool": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cli Tool"
+        },
+        "cli_model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cli Model"
+        },
+        "cli_effort": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cli Effort"
         }
       },
       "title": "LlmSettings",

@@ -381,3 +381,33 @@ def test_issues_empty_tree():
     assert find_outline_issues(_tree([]), None) == []
     issues = find_outline_issues(_tree([]), 10_000)
     assert [(o.kind, o.span.start_ms, o.span.end_ms) for o in issues] == [(OutlineIssueKind.GAP, 0, 10_000)]
+
+
+def test_paragraph_axis_with_bullets_before_mapping(tmp_path: Path):
+    """主軸標題與「對應原課程」之間夾重點條列（真實大綱的版型）。"""
+    doc = Document()
+    for text in (
+        "示範課程大綱",
+        "01  第一個主軸",
+        "• 重點甲",
+        "• 重點乙",
+        "• 重點丙",
+        "對應原課程：單元一｜00:00:00–00:02:00",
+        "02  第二個主軸",
+        "• 只有條列，沒有對應單元",
+        "03  第三個主軸",
+        "• 重點丁",
+        "對應原課程：單元二｜00:02:00–00:04:00",
+        "第一單元：甲（00:00:00 – 00:02:00）",
+        "1. 細項甲（00:00:00–00:02:00）：內容",
+        "第二單元：乙（00:02:00 – 00:04:00）",
+        "1. 細項乙（00:02:00–00:04:00）：內容",
+    ):
+        doc.add_paragraph(text)
+    path = tmp_path / "axes.docx"
+    doc.save(path)
+
+    tree = parse_outline(path, 240_000)
+
+    assert [(a.no, a.title, a.unit_nos) for a in tree.axes] == [(1, "第一個主軸", [1]), (3, "第三個主軸", [2])]
+    assert [len(u.items) for u in tree.units] == [1, 1]

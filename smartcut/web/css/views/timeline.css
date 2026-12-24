@@ -3,26 +3,28 @@
 .v-timeline-root {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-2);
 }
 
 .v-timeline-top {
   display: grid;
-  grid-template-columns: minmax(280px, 340px) minmax(0, 1fr);
-  gap: var(--space-3);
+  grid-template-columns: minmax(520px, 47%) minmax(0, 1fr);
+  gap: var(--space-2);
 }
 
 /* ---- 播放器與字幕預覽 ----------------------------------------------------- */
 
+/* 畫面與控制在左、字幕預覽在右：1280×800 下剪輯清單才有足夠的高度 */
 .v-timeline-player {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
+  display: grid;
+  grid-template-columns: 288px minmax(0, 1fr);
+  grid-template-rows: 1fr auto;
+  gap: var(--space-1) var(--space-2);
   min-width: 0;
 }
 .v-timeline-screen {
   position: relative;
-  height: 180px;
+  height: 150px;
   border-radius: var(--radius);
   background: #000;
   overflow: hidden;
@@ -37,11 +39,12 @@
   font-size: 13px;
   pointer-events: none;
 }
-.v-timeline-transport { gap: var(--space-2); flex-wrap: nowrap; white-space: nowrap; }
+.v-timeline-transport { gap: var(--space-1); font-size: 13px; flex-wrap: nowrap; white-space: nowrap; }
 .v-timeline-transport select { margin-left: auto; }
 .v-timeline-play { min-width: 4.5em; }
 
 .v-timeline-subs {
+  grid-area: 1 / 2 / 3 / 3;
   padding: var(--space-2);
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
@@ -50,29 +53,29 @@
 .v-timeline-sub { display: flex; align-items: flex-start; gap: var(--space-2); }
 .v-timeline-sub + .v-timeline-sub { margin-top: var(--space-1); }
 .v-timeline-sub-text {
-  /* 固定兩到三行高度，字幕換行時下面的波形不會跳動 */
+  /* 固定行數，字幕換行時下面的波形不會跳動 */
   overflow: hidden;
   min-width: 0;
   white-space: pre-line;
   line-height: 20px;
 }
-.v-timeline-sub-title { height: 40px; }
+.v-timeline-sub-title { height: 80px; }
 .v-timeline-sub-speech { height: 40px; }
 .v-timeline-sub-text.is-empty { color: var(--color-muted); }
 .v-timeline-sub-title.is-empty { opacity: 0.6; }
-.v-timeline-sub-note { height: 18px; color: var(--color-warn); font-size: 12px; }
+.v-timeline-sub-note { height: 36px; line-height: 18px; color: var(--color-warn); font-size: 12px; }
 
 /* ---- 右側：目前輸出與切點 -------------------------------------------------- */
 
 .v-timeline-side {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--space-1);
   min-width: 0;
-  padding: var(--space-3);
+  padding: var(--space-2) var(--space-3);
 }
 .v-timeline-key { max-width: min(320px, 100%); }
-.v-timeline-detail { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.v-timeline-detail { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
 .v-timeline-detail p { margin: 0; }
 .v-timeline-detail-text {
   overflow: hidden;
@@ -86,8 +89,8 @@
 
 /* ---- 波形與區段 ----------------------------------------------------------- */
 
-.v-timeline-main { padding: var(--space-2) var(--space-3) var(--space-3); }
-.v-timeline-toolbar { margin-bottom: var(--space-2); }
+.v-timeline-main { padding: var(--space-1) var(--space-3) var(--space-2); }
+.v-timeline-toolbar { margin-bottom: var(--space-1); }
 .v-timeline-zoom { width: 180px; }
 .v-timeline-zoom-label { font-size: 12px; min-width: 14ch; }
 .v-timeline-legend { display: flex; justify-content: flex-end; gap: var(--space-3); font-size: 12px; }
@@ -159,4 +162,5 @@
 
 @media (max-width: 860px) {
   .v-timeline-top { grid-template-columns: minmax(0, 1fr); }
+  .v-timeline-player { display: flex; flex-direction: column; }
 }
