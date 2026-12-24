@@ -4,18 +4,16 @@
 
 ## 1. 目前狀態（2026-12-24）
 - **Wave 0、Wave 1 已完成並合併到 main**（PR #2、#3）。
-- **Wave 2：13 個任務全部完成**。
-  - 12 個合併在分支 `claude/wave2`（尚未開 PR），契約 **2.2.0**，`pytest -q` 1154 passed、6 skipped；6 個畫面在模擬模式下一起載入沒有 console 錯誤。
-  - **T23 渲染器**完成在分支 `claude/wave2-t23`（commit `9335253`，已推上 GitHub，**尚未檢查、尚未合併**）。
-    T23 自己回報：驗收 6 條全部 PASS；它的分支上 `pytest -q` 862 passed、19 skipped，`-m slow tests/integration/test_render.py` 13 passed（約 4 分鐘）。
-    重點數字見下方「T23 完成報告摘要」。
-- **使用者指示：T23 完成後先暫停**。目前停在這裡，等使用者說繼續。
+- **Wave 2：13 個任務全部完成並合併在分支 `claude/wave2`**，已開 PR [vboys60-dev/smvideo#4](https://github.com/vboys60-dev/smvideo/pull/4)，**尚未合併到 main**。
+  - 契約 **2.2.1**（T23 的文件請求：copy 長度判準改成「和實測片段總和比 ±2 秒」，無欄位變更）。
+  - `pytest -q` 1166 passed、19 skipped；`-m slow tests/integration/test_render.py` 13 passed（約 4 分鐘，需要 `.fixtures_cache/`，沒有時先跑 `tests/fixtures/gen/make_all.py`）。
+  - 6 個畫面在模擬模式下一起載入沒有 console 錯誤。
+  - 協調者已檢查 T23：只改 `smartcut/core/render.py` 與新檔 `tests/integration/test_render.py`；下方「T23 完成報告摘要」的偏離 PLAN 各點都接受。
+- **使用者指示：開完 PR 後暫停**。目前停在這裡，等使用者說繼續。
 - **下一步（使用者說繼續後）**：
-  1. 協調者檢查 T23：只改了 `smartcut/core/render.py` 與新檔 `tests/integration/test_render.py`；在分支上重跑快速與慢速測試；看下方「偏離 PLAN」各點是否接受。
-  2. 合併 `claude/wave2-t23` 進 `claude/wave2`，跑全套測試；處理 T23 的契約文件請求（`docs/contracts.md` §4.5 copy 容許值的說法，無欄位變更）。
-  3. 開 Wave 2 的 PR（用 `gh api repos/vboys60-dev/smvideo/pulls`，GraphQL 不能用），**等使用者同意再合併**。
-  4. 使用者同意後開始 **Wave 3**：先 T30（管線串接與 CLI，Opus），再 T40（GUI 整合，Opus）∥ T41（端到端測試，Sonnet）∥ T51（使用文件，Haiku）。
-  5. Wave 4：T50 在使用者的 Mac 上實機驗收（需要使用者參與與真實樣本）。
+  1. 使用者同意後合併 PR #4（`gh api -X PUT repos/vboys60-dev/smvideo/pulls/4/merge -f merge_method=merge`），清掉 Wave 2 的 worktree。
+  2. 開始 **Wave 3**：先 T30（管線串接與 CLI，Opus），再 T40（GUI 整合，Opus）∥ T41（端到端測試，Sonnet）∥ T51（使用文件，Haiku）。
+  3. Wave 4：T50 在使用者的 Mac 上實機驗收（需要使用者參與與真實樣本）。
 - **需求原文**：`docs/requirements.md`。**計畫**：`docs/PLAN.md` v0.3。
 
 ## 2. 使用者已確認的決定
@@ -54,9 +52,8 @@
 ## 7. 給新 session 的開場 prompt（可直接貼上）
 ```
 請讀 docs/HANDOFF.md、docs/PLAN.md、docs/contracts-changelog.md（smartcut 課程影片智能剪片工具）。
-Wave 0、1 已合併；Wave 2 的 12 個任務在分支 claude/wave2，T23 渲染器完成在分支 claude/wave2-t23（尚未檢查合併）。
-先依 HANDOFF 第 1 節檢查 T23、合併進 claude/wave2，再開 Wave 2 的 PR 給我看；
-我同意合併後，依 PLAN 第 6.0 節的模型分配開始 Wave 3（T30 → T40 ∥ T41 ∥ T51）。
+Wave 0、1 已合併；Wave 2 的 13 個任務都合併在分支 claude/wave2，PR #4 等我同意。
+我同意後合併 PR #4，再依 PLAN 第 6.0 節的模型分配開始 Wave 3（T30 → T40 ∥ T41 ∥ T51）。
 ```
 
 ## Wave 1 完成後給 Wave 2 的注意事項（協調者整理）
@@ -111,7 +108,7 @@ Wave 1（T10–T17）已合併，契約 2.1.0（見 `docs/contracts-changelog.md
   T24 量到的記憶體 76MB 是用替代流程，接上真實管線後要重量；範例資料 S0017 刻意標 mismatch_suspect，和內容不一致是已知的。
 - **T50 校正**：T10 時間格式、T14 錯字與比對門檻、T22 精華評分都是依合成資料推測；剪映 SRT 若大量首尾相接，精華候選可能超過 90 秒；Excel 的 CP950 行為只模擬過。
 
-## T23 完成報告摘要（協調者整理，尚未複驗）
+## T23 完成報告摘要（協調者已複驗並接受）
 
 **驗收（T23 自己回報，全部 PASS）**
 1. 長度：copy（35 分鐘合成片 gop1／gop8／pcm.mov／mkv）和各段實測長度總和的差 0 ms；和規劃長度 Σ(b−kf) 比每段多約 0.45 秒（10fps）／0.16 秒（30fps），屬 B-frame 延遲與片尾影格，和 spike 一致。重新編碼影格數 ±1 以內。
@@ -131,7 +128,7 @@ Wave 1（T10–T17）已合併，契約 2.1.0（見 `docs/contracts-changelog.md
 7. 產物先寫 `work_dir`，全部成功才 `os.replace` 到 `output_dir/subdir`；`work_dir` 不可以是輸出資料夾或其上層。
 8. `RenderContext.extra` 可選 key：`keyframes_ms`、`frame_times_us`、`cache`、`source`。另新增公開 helper `render.benchmark_speed()`。
 
-**契約文件請求（無欄位變更）**：`docs/contracts.md` §4.5「copy 容許 ±2000」改為「和實測片段總和比 ±2000；`duration_error_ms` 和規劃長度的差僅供參考」。
+**契約文件請求（已處理，契約 2.2.1）**：`docs/contracts.md` §4.5「copy 容許 ±2000」改為「和實測片段總和比 ±2000；`duration_error_ms` 和規劃長度的差僅供參考」。
 
 **給 Wave 3**
 - **T30**：`work_dir` 用 `<output_dir>/.work/<key>`（key 的 `:` 要換掉）；render 只在 `.work` 為空時刪它，全部輸出完由 T30 刪除。`run_ffmpeg` 用 `find_ffmpeg()` 而非 `ctx.bins`。ts 來源可由 T30 先轉一次，再用 `extra["source"]`＋對應 `keyframes_ms`／`frame_times_us` 傳入。基準測試用 `render.benchmark_speed(src, encoder, cache)`。

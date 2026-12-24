@@ -4,6 +4,14 @@
 > 每次變更新增一節（最新的在最上面），寫明變更內容、原因、影響的任務。由協調者（Opus）審核並遞增 `CONTRACT_VERSION`。
 > 版本規則：新增欄位或端點＝minor；改名、刪除、改語意＝major；只改說明＝patch。
 
+## 2.2.1（2026-12-24，T23 合併，協調者審核）
+
+只改說明，沒有欄位變更，所以是 patch。
+
+- **copy 長度判準**（T23 請求）：`docs/contracts.md` §4.5 改成「和各段實測長度總和比 ±2000」。
+  `duration_error_ms` 仍填「實際 − expected」，只供參考；實測 copy 每段固定多出約 0.16 秒（30fps）／0.45 秒（10fps）。
+- **render 新增公開 helper `benchmark_speed(src, encoder, cache)`**；`RenderContext.extra` 可選 key：`keyframes_ms`、`frame_times_us`、`cache`、`source`。
+
 ## 2.2.0（2026-12-24，Wave 2 合併，協調者審核）
 
 新增欄位、端點與說明，沒有刪改既有欄位，所以是 minor。
