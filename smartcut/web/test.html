@@ -1,0 +1,399 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <title>smartcut 前端測試</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="css/app.css">
+  <style>
+    body { padding: 16px; }
+    .pass { color: var(--color-ok); }
+    .fail { color: var(--color-danger); white-space: pre-wrap; }
+    #sandbox { position: absolute; left: -10000px; top: 0; width: 800px; }
+  </style>
+</head>
+<body>
+  <h1>smartcut 前端測試</h1>
+  <p class="muted">在 repo 根目錄執行 <code>python -m http.server</code>，開 <code>/smartcut/web/test.html</code>。</p>
+  <p id="summary">執行中…</p>
+  <ol id="results"></ol>
+  <div id="sandbox"></div>
+
+  <script type="module">
+    import { createStore, EVENTS, kindOfId, removalApplies, isIncluded, pendingCount } from "./js/store.js";
+    import { createHttpApi, ApiError } from "./js/api.js";
+    import { createMockApi } from "./js/mock_api.js";
+    import { createRouter, TABS } from "./js/app.js";
+    import { createHost, fileKind } from "./js/host.js";
+    import { formatTime, formatDuration, formatSpan, parseTime } from "./js/util/time.js";
+    import { createCheckboxTree, computeStates, computeToggle } from "./components/checkbox_tree.js";
+    import { openModal } from "./components/modal.js";
+    import { toast } from "./components/toast.js";
+    import { createProgress } from "./components/progress.js";
+    import { h, formatBytes } from "./components/dom.js";
+
+    const tests = [];
+    const test = (name, fn) => tests.push({ name, fn });
+    const assert = (cond, message = "assert 失敗") => { if (!cond) throw new Error(message); };
+    const equal = (a, b, message = "") => {
+      const x = JSON.stringify(a), y = JSON.stringify(b);
+      assert(x === y, `${message} 預期 ${y}，實際 ${x}`);
+    };
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const until = async (cond, message = "逾時", ms = 3000) => {
+      const end = Date.now() + ms;
+      while (!cond()) { assert(Date.now() < end, message); await sleep(10); }
+    };
+
+    async function setup(options = {}) {
+      const api = await createMockApi({ delayMs: 0, jobMs: 120, ...options });
+      const store = createStore(api, { pollMs: 10, syncDelayMs: 10 });
+      const log = [];
+      for (const event of Object.values(EVENTS)) store.on(event, (detail) => log.push({ event, detail }));
+      await store.loadCurrent();
+      return { api, store, log, of: (event) => log.filter((x) => x.event === event).map((x) => x.detail) };
+    }
+
+    // ---- 事件匯流排 --------------------------------------------------------
+    test("on／once／off 與取消訂閱", async () => {
+      const store = createStore({});
+      let n = 0, m = 0;
+      const off = store.on("x", () => (n += 1));
+      store.once("x", () => (m += 1));
+      store.emit("x"); store.emit("x");
+      off(); store.emit("x");
+      equal([n, m], [2, 1]);
+    });
+
+    test("同一次 emit 中被取消訂閱的處理函式不會再被呼叫", async () => {
+      const store = createStore({});
+      let n = 0, off = null;
+      store.on("x", () => off());
+      off = store.on("x", () => (n += 1));
+      store.emit("x");
+      equal(n, 0);
+    });
+
+    test("一個處理函式丟例外不影響其他訂閱者", async () => {
+      const store = createStore({});
+      const original = console.error;
+      let logged = 0, reached = false;
+      console.error = () => (logged += 1);
+      try {
+        store.on("x", () => { throw new Error("預期中的錯誤"); });
+        store.on("x", () => (reached = true));
+        store.emit("x");
+      } finally { console.error = original; }
+      assert(reached && logged === 1);
+    });
+
+    // ---- 規定的事件 --------------------------------------------------------
+    test("project:loaded 帶專案、字幕與預估", async () => {
+      const { store, of } = await setup();
+      const [loaded] = of(EVENTS.PROJECT_LOADED);
+      equal(loaded.reason, "startup");
+      const s = store.getState();
+      equal([s.project.outline.units.length, s.project.outline.axes.length, s.cues.length], [10, 7, 622]);
+      assert(s.estimates.unit_clips.count > 0);
+    });
+
+    test("沒有專案時 loadCurrent 回傳 null，openProject 後發 project:loaded", async () => {
+      const { store, of } = await setup({ empty: true });
+      equal(store.getState().project, null);
+      await store.openProject("/x/project.smartcut.json");
+      equal(of(EVENTS.PROJECT_LOADED).at(-1).reason, "open");
+      assert(store.getState().project);
+    });
+
+    test("project:changed：編輯後換新參照、儲存狀態、預估與伺服器連帶變更", async () => {
+      const { store, of } = await setup();
+      const before = store.getState().project;
+      const pending = pendingCount(before);
+      const res = await store.patchGap("G001", { decision: "delete" });
+      assert(res, "編輯應成功");
+      const [change] = of(EVENTS.PROJECT_CHANGED);
+      equal(change.changes, [{ type: "gap", id: "G001" }]);
+      equal(change.reason, "edit");
+      assert(store.getState().project !== before, "project 應換新參照");
+      equal(store.find("G001").decision, "delete");
+      equal(before.cutlist.gaps[0].decision, "pending", "舊物件不可被修改");
+      equal(of(EVENTS.SAVE_CHANGED).map((x) => x.state), ["saving", "saved"]);
+      assert(of(EVENTS.ESTIMATES_CHANGED).length >= 2);
+      await store.flush();
+      equal(pendingCount(store.getState().project), pending - 1, "同步後待確認應減一");
+      equal(of(EVENTS.PROJECT_CHANGED).at(-1).reason, "sync");
+    });
+
+    test("編輯失敗回 null、不丟例外，save:changed 帶錯誤", async () => {
+      const { store, of } = await setup();
+      equal(await store.patchGap("G999", { decision: "delete" }), null);
+      const last = of(EVENTS.SAVE_CHANGED).at(-1);
+      equal([last.state, last.error.code], ["error", "NOT_FOUND"]);
+    });
+
+    test("連續勾選不互相覆蓋（setNodesIncluded）", async () => {
+      const { store } = await setup();
+      await Promise.all([
+        store.setNodesIncluded("unit_clips", { "U01-01": false }),
+        store.setNodesIncluded("unit_clips", { "U01-02": false }),
+      ]);
+      const map = store.getState().project.selections.unit_clips;
+      equal([map["U01-01"], map["U01-02"], map["U05-03"]], [false, false, false]);
+    });
+
+    test("其他編輯動作：segment、removal、highlight、typo、settings、suggestion", async () => {
+      const { store } = await setup();
+      await store.patchSegment("S0001", { user: { start_ms: 100, end_ms: 34000 } });
+      assert(store.find("S0001").flags.includes("MID_CUE_MANUAL"));
+      const added = await store.addRemoval({ span: { start_ms: 1000, end_ms: 2000 } });
+      assert(store.find(added.item.id).decision === "apply");
+      await store.patchRemoval("R0001", { decision: "apply" });
+      equal(store.find("R0001").decision, "apply");
+      await store.patchHighlight("H002", { selected: true });
+      assert(store.find("H002").selected);
+      await store.patchTypo("T002", { decision: "ignored" });
+      equal(store.find("T002").decision, "ignored");
+      const res = await store.updateSettings((s) => { s.silence.noise_db = -30; });
+      assert(res.reanalyze_needed && store.getState().reanalyzeNeeded);
+      await store.acceptSuggestion("SG001");
+      equal(store.find("SG001").status, "accepted");
+      await store.patchOutlineNode("U01-01", { title: "改過的標題" });
+      equal([store.find("U01-01").title, store.find("U01-01").edited], ["改過的標題", true]);
+      await store.flush();
+    });
+
+    test("selection:changed", async () => {
+      const { store, of } = await setup();
+      store.select("S0001", { source: "a" });
+      store.select(["S0001"], { source: "b" }); // 相同內容不重複發
+      store.select(["G001", "R0001", "U01-02"]);
+      equal(of(EVENTS.SELECTION_CHANGED).length, 2);
+      equal(store.getState().selection.items.map((x) => x.kind), ["gap", "removal", "node"]);
+      assert(store.isSelected("G001"));
+      store.clearSelection();
+      equal(of(EVENTS.SELECTION_CHANGED).at(-1).items, []);
+    });
+
+    test("playhead:changed 與 player:command", async () => {
+      const { store, of } = await setup();
+      store.setPlayhead(1500.4, { playing: true, source: "player" });
+      store.setPlayhead(1500, { playing: true });
+      equal(of(EVENTS.PLAYHEAD_CHANGED), [{ ms: 1500, playing: true, source: "player" }]);
+      store.sendPlayerCommand({ type: "play", start_ms: 0, end_ms: 10 }, { source: "t" });
+      equal(of(EVENTS.PLAYER_COMMAND)[0].command.type, "play");
+    });
+
+    test("activeProduct:changed", async () => {
+      const { store, of } = await setup();
+      store.setActiveProduct("condensed"); // 預設值，不發事件
+      store.setActiveProduct("unit_clips", { key: "unit:U01", source: "x" });
+      equal(of(EVENTS.ACTIVE_PRODUCT_CHANGED), [{ product: "unit_clips", key: "unit:U01", source: "x" }]);
+    });
+
+    test("job:update：分析跑完後重新載入專案", async () => {
+      const { store, of } = await setup({ empty: true });
+      await store.newProject({ video: "/a.mp4", srt: "/a.srt", outline: "/a.docx" });
+      equal(store.getState().project.cutlist, null);
+      const job = await store.startAnalyze();
+      assert(store.activeJob("analyze"));
+      const final = await store.trackJob(job);
+      equal(final.status, "done");
+      const updates = of(EVENTS.JOB_UPDATE);
+      assert(updates.length >= 2 && updates.at(-1).job.status === "done");
+      equal(of(EVENTS.PROJECT_LOADED).at(-1).reason, "analyze");
+      assert(store.getState().project.cutlist.segments.length > 0);
+    });
+
+    test("輸出前要確認；渲染完成寫入 last_render；可取消", async () => {
+      const { api, store } = await setup({ jobMs: 100 });
+      let code = null;
+      await store.startRender().catch((e) => (code = e.code));
+      equal(code, "CONFIRM_REQUIRED");
+      await store.confirm("bad").catch((e) => (code = e.code));
+      equal(code, "HASH_MISMATCH");
+      await store.confirm((await api.getReview()).current_hash);
+      const job = await store.startRender({ keys: ["unit:U01", "condensed"] });
+      const final = await store.trackJob(job);
+      equal([final.status, final.children.length], ["done", 2]);
+      equal(store.getState().project.last_render.map((r) => r.status), ["done", "done"]);
+
+      const slow = await setup({ jobMs: 20000 });
+      await slow.store.confirm((await slow.api.getReview()).current_hash);
+      const running = await slow.store.startRender();
+      const done = slow.store.trackJob(running);
+      await slow.store.cancelJob(running.id);
+      equal((await done).status, "cancelled");
+    });
+
+    test("換專案時清掉選取與播放位置", async () => {
+      const { api, store } = await setup();
+      store.select("S0001");
+      store.setPlayhead(500);
+      await api.newProject({ video: "/b.mp4", srt: "/b.srt", outline: "/b.docx" });
+      await store.reload();
+      equal([store.getState().selection.items, store.getState().playhead.ms], [[], 0]);
+    });
+
+    // ---- helper ------------------------------------------------------------
+    test("kindOfId、removalApplies、isIncluded", async () => {
+      equal(["S0001", "SG001", "G001", "R0001", "H001", "T001", "C0001", "A01", "U01-02"].map(kindOfId),
+        ["segment", "suggestion", "gap", "removal", "highlight", "typo", "cue", "node", "node"]);
+      const settings = { heuristics: { unreviewed_policy: { silence: "apply", restart: "keep" } } };
+      const r = (kind, decision) => removalApplies({ kind, decision }, settings);
+      equal([r("silence", "pending"), r("restart", "pending"), r("manual", "pending"), r("silence", "reject"),
+        r("restart", "apply")], [true, false, true, false, true]);
+      const project = { selections: { condensed: { U01: false, "U02-01": false } } };
+      equal(["U01-03", "U02-01", "U02-02"].map((id) => isIncluded(project, "condensed", id)),
+        [false, false, true]);
+    });
+
+    test("util/time", async () => {
+      equal(formatTime(151400, { digits: 1 }), "00:02:31.4");
+      equal(formatTime(3723004), "01:02:03.004");
+      equal([formatDuration(37900), formatDuration(7100000), formatDuration(-18000)], ["0:38", "1:58:20", "-0:18"]);
+      equal(formatSpan({ start_ms: 0, end_ms: 37000 }), "00:00:00–00:00:37");
+      equal([parseTime("00:02:20.000"), parseTime("1:02.5"), parseTime("００：０２：２０"), parseTime("0:01,25")],
+        [140000, 62500, 140000, 1250]);
+      equal([parseTime("abc"), parseTime("1:75"), parseTime("12"), parseTime("")], [null, null, null, null]);
+      equal([formatBytes(1523456789), formatBytes(512)], ["1.52 GB", "512 B"]);
+    });
+
+    test("checkbox-tree：三態與勾選規則", async () => {
+      const nodes = () => [{ id: "U01", label: "單元", expanded: true, checked: { a: false },
+        children: [{ id: "U01-01", label: "一" }, { id: "U01-02", label: "二" }] }];
+      equal([...computeStates(nodes(), "a").values()], ["unchecked", "unchecked", "unchecked"]);
+      equal(computeToggle(nodes(), "U01-01", "a", true), { U01: true, "U01-02": false });
+      equal(computeToggle(nodes(), "U01", "a", true), { U01: true });
+      const events = [];
+      const tree = createCheckboxTree({ columns: [{ key: "a", label: "甲" }], nodes: nodes(),
+        onToggle: (e) => events.push(e) });
+      document.getElementById("sandbox").append(tree.el);
+      const boxes = () => [...tree.el.querySelectorAll("input")];
+      boxes()[1].click();
+      equal(events[0].changes, { U01: true, "U01-02": false });
+      equal(boxes().map((b) => [b.checked, b.indeterminate]), [[false, true], [true, false], [false, false]]);
+      tree.el.remove();
+    });
+
+    test("modal、toast、progress", async () => {
+      const controller = new AbortController();
+      const modal = openModal({ title: "測試", signal: controller.signal });
+      assert(modal.el.open);
+      controller.abort();
+      equal(await modal.result, null);
+      const second = openModal({ title: "測試", actions: [{ label: "好", value: 1 }] });
+      second.el.querySelector("button").click();
+      equal(await second.result, 1);
+      toast("訊息", { timeoutMs: 0 })();
+      const progress = createProgress({ label: "x", onCancel: () => {} });
+      progress.update({ progress: 0.5, status: "running", eta_s: 40 });
+      assert(progress.el.textContent.includes("50%") && progress.el.textContent.includes("剩餘約 0:40"));
+      progress.update({ progress: 1, status: "done" });
+      assert(progress.el.querySelector("button").hidden);
+    });
+
+    // ---- api／host／路由 ---------------------------------------------------
+    test("mock 與真實 API 方法名稱一致", async () => {
+      const real = Object.keys(createHttpApi()).sort();
+      const mock = Object.keys(await createMockApi({ delayMs: 0 })).sort();
+      equal(mock, real);
+    });
+
+    test("api.js：請求格式與錯誤轉換", async () => {
+      const calls = [];
+      const api = createHttpApi({ fetchImpl: async (url, init) => {
+        calls.push([init.method, url, init.body]);
+        return url.includes("confirm")
+          ? new Response(JSON.stringify({ detail: { code: "HASH_MISMATCH", message: "不一致" } }), { status: 409 })
+          : new Response("{}", { status: 200 });
+      } });
+      await api.patchSegment("S0001", { locked: true });
+      equal(calls[0], ["PATCH", "/api/segments/S0001", '{"locked":true}']);
+      const error = await api.confirm("h").catch((e) => e);
+      assert(error instanceof ApiError);
+      equal([error.status, error.code, error.message], [409, "HASH_MISMATCH", "不一致"]);
+    });
+
+    test("host：拖放與選檔", async () => {
+      const api = await createMockApi({ delayMs: 0, noPicker: true });
+      const host = createHost(api, undefined);
+      equal([fileKind("a.SRT"), fileKind("b.mkv"), fileKind("c.txt")], ["srt", "video", null]);
+      equal(await host.pathForDroppedFile(new File(["x"], "a.srt")), "/mock/uploads/a.srt");
+      equal((await host.pathForDroppedFile(new File(["x"], "a.mp4")).catch((e) => e)).code, "DROP_UNSUPPORTED");
+      equal((await host.pickPath("video").catch((e) => e)).code, "PICKER_UNSUPPORTED");
+    });
+
+    test("mock：影片 URL、峰值、壓力資料", async () => {
+      const api = await createMockApi({ delayMs: 0, stress: 5000 });
+      const project = await api.getProject();
+      const c = project.cutlist;
+      equal([c.segments.length, c.segments.length + c.removals.length + c.gaps.length], [2000, 5000]);
+      equal(project.media.duration_ms, 7200000);
+      const peaks = await api.getPeaks(20);
+      equal(peaks.data.length, 144000);
+      const pending = await createMockApi({ delayMs: 0, peaksPending: true });
+      assert((await pending.getPeaks(1)).pending.kind === "peaks");
+      const media = document.createElement("video");
+      media.src = (await createMockApi({ delayMs: 0 })).mediaVideoUrl();
+      await new Promise((resolve, reject) => { media.onloadedmetadata = resolve; media.onerror = reject; });
+      assert(Math.abs(media.duration - 2202) < 0.1, `duration=${media.duration}`);
+    });
+
+    test("路由：mount／unmount、自動取消訂閱、尚未開啟專案", async () => {
+      const { store } = await setup({ empty: true });
+      const main = h("div");
+      document.getElementById("sandbox").append(main);
+      const trace = [];
+      let context = null;
+      const view = (name) => ({
+        styles: ["css/app.css?from-view"],
+        mount(el, ctx) {
+          context = ctx;
+          trace.push(`mount ${name} ${el.className} ${ctx.params.x ?? ""}`.trim());
+          ctx.subscribe("ping", () => trace.push(`ping ${name}`));
+        },
+        unmount: () => trace.push(`unmount ${name}`),
+      });
+      const router = createRouter({ main, store, loadView: async (name) => view(name) });
+      await router.show("timeline");
+      assert(main.textContent.includes("尚未開啟專案"));
+      equal(trace, []);
+      await store.openProject("/x/project.smartcut.json");
+      await until(() => trace.length === 2);
+      equal(trace, ["mount timeline v-timeline", "mount cutlist_table v-cutlist_table"]);
+      store.emit("ping");
+      const signal = context.signal;
+      trace.length = 0;
+      await router.show("project", { x: 1 });
+      store.emit("ping");
+      equal(trace, ["unmount timeline", "unmount cutlist_table", "mount project v-project 1", "ping project"]);
+      assert(signal.aborted);
+      equal(document.querySelectorAll('link[href="css/app.css?from-view"]').length, 1, "view 的 CSS 只載入一次");
+      router.stop();
+      main.remove();
+      equal(TABS.map((t) => t.id), ["project", "outline", "timeline", "highlights", "subtitles", "render"]);
+    });
+
+    // ---- 執行 --------------------------------------------------------------
+    const results = { passed: 0, failed: 0, failures: [], done: false };
+    window.testResults = results;
+    for (const { name, fn } of tests) {
+      const li = h("li");
+      try {
+        await fn();
+        results.passed += 1;
+        li.append(h("span", { class: "pass" }, `PASS ${name}`));
+      } catch (error) {
+        results.failed += 1;
+        results.failures.push(`${name}: ${error.message}`);
+        li.append(h("span", { class: "fail" }, `FAIL ${name}\n${error.stack ?? error}`));
+      }
+      document.getElementById("results").append(li);
+    }
+    results.done = true;
+    const summary = `通過 ${results.passed}，失敗 ${results.failed}`;
+    document.getElementById("summary").textContent = summary;
+    document.title = `${results.failed ? "FAIL" : "PASS"} smartcut 前端測試（${summary}）`;
+  </script>
+</body>
+</html>
