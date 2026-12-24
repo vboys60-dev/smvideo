@@ -12,3 +12,4 @@ venv/
 *_剪輯輸出/
 .work/
 .DS_Store
+.claude/

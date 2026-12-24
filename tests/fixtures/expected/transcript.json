@@ -1,0 +1,103 @@
+{
+  "format": "smartcut-fixture/transcript",
+  "version": 1,
+  "cue_count": 511,
+  "srt_sha1": "4a4a306612a6a1d96687d878c30d908a68e8b555",
+  "encoding": "utf-8",
+  "disfluencies": [
+    {
+      "id": "R1",
+      "kind": "restart",
+      "remove": {"srt_index": 13, "start_ms": 50060, "end_ms": 53360, "text": "接下來我們要看的是派別"},
+      "keep": {"srt_index": 14, "start_ms": 53960, "end_ms": 57520, "text": "接下來我們要看的是派別服飾的差異"}
+    },
+    {
+      "id": "R2",
+      "kind": "restart",
+      "remove": {"srt_index": 242, "start_ms": 970100, "end_ms": 973350, "text": "唸咒的時候呼吸要"},
+      "keep": {"srt_index": 243, "start_ms": 973920, "end_ms": 977180, "text": "唸咒的時候呼吸要跟著鑼鼓走"}
+    },
+    {
+      "id": "P1",
+      "kind": "repeat",
+      "either_of": [
+        {"srt_index": 93, "start_ms": 371670, "end_ms": 374920, "text": "拜師之前一定要先跟家裡的人講清楚"},
+        {"srt_index": 95, "start_ms": 379610, "end_ms": 382940, "text": "拜師之前一定要先跟家裡的人講清楚"}
+      ]
+    },
+    {
+      "id": "P2",
+      "kind": "repeat",
+      "either_of": [
+        {"srt_index": 357, "start_ms": 1443440, "end_ms": 1446790, "text": "器械沒有檢查過絕對不可以拿起來"},
+        {"srt_index": 359, "start_ms": 1451740, "end_ms": 1455010, "text": "器械沒有檢查過絕對不可以拿起來"}
+      ]
+    }
+  ],
+  "offtopic": [
+    {"srt_index": 85, "start_ms": 340220, "end_ms": 343580, "text": "欸後面那位同學幫忙開燈一下"},
+    {"srt_index": 86, "start_ms": 344260, "end_ms": 347620, "text": "麥克風好像沒有聲音了"},
+    {"srt_index": 87, "start_ms": 348210, "end_ms": 351400, "text": "好等一下我們就繼續"},
+    {"srt_index": 227, "start_ms": 910130, "end_ms": 913480, "text": "這支麥克風是不是快沒電了"},
+    {"srt_index": 228, "start_ms": 914260, "end_ms": 917650, "text": "喂喂後排聽得到嗎"},
+    {"srt_index": 508, "start_ms": 2077540, "end_ms": 2080580, "text": "最後一個人記得關燈"},
+    {"srt_index": 509, "start_ms": 2081210, "end_ms": 2084080, "text": "麥克風記得拿回辦公室"}
+  ],
+  "typos": [
+    {
+      "srt_index": 3,
+      "start_ms": 11010,
+      "end_ms": 14210,
+      "text": "正規的法符一定要包含頭巾跟法裙",
+      "original": "法符",
+      "suggestion": "法服",
+      "char_start": 3
+    },
+    {
+      "srt_index": 381,
+      "start_ms": 1542550,
+      "end_ms": 1546060,
+      "text": "出陣之前先檢查法符有沒有脫線",
+      "original": "法符",
+      "suggestion": "法服",
+      "char_start": 7
+    }
+  ],
+  "mismatch": [
+    {
+      "unit_no": 3,
+      "item_no": 2,
+      "range": {"start_ms": 620000, "end_ms": 690000},
+      "expected_verdict": "mismatch_suspect",
+      "outline_topic_terms": ["擲杯", "跋杯", "博杯", "聖杯", "笑杯", "陰杯"],
+      "actual_topic_terms": ["神轎", "陣頭", "路線", "交通管制", "便當"],
+      "better_span": {"start_ms": 750190, "end_ms": 789490}
+    }
+  ],
+  "unknown_items": [{"unit_no": 9, "item_no": 4, "expected_verdict": "unknown"}],
+  "overlap_cues": [{"srt_index": 298, "start_ms": 1191250, "end_ms": 1192770, "text": "營安好了接著換淨身"}],
+  "touching_cue_pairs": [[265, 266], [270, 271]],
+  "outline_times_inside_a_cue": [
+    {"time_ms": 37000, "srt_index": 9},
+    {"time_ms": 112000, "srt_index": 28},
+    {"time_ms": 139000, "srt_index": 35},
+    {"time_ms": 182000, "srt_index": 46},
+    {"time_ms": 420000, "srt_index": 105},
+    {"time_ms": 421000, "srt_index": 105},
+    {"time_ms": 490000, "srt_index": 121},
+    {"time_ms": 619000, "srt_index": 154},
+    {"time_ms": 690000, "srt_index": 172},
+    {"time_ms": 845000, "srt_index": 210},
+    {"time_ms": 955000, "srt_index": 238},
+    {"time_ms": 956000, "srt_index": 238},
+    {"time_ms": 1000000, "srt_index": 249},
+    {"time_ms": 1120000, "srt_index": 279},
+    {"time_ms": 1270000, "srt_index": 318},
+    {"time_ms": 1430000, "srt_index": 353},
+    {"time_ms": 1475000, "srt_index": 364},
+    {"time_ms": 1640000, "srt_index": 402},
+    {"time_ms": 1750000, "srt_index": 430},
+    {"time_ms": 1800000, "srt_index": 442},
+    {"time_ms": 1980000, "srt_index": 483}
+  ]
+}
