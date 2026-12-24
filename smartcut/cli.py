@@ -31,6 +31,7 @@ EXIT_USAGE = 2
 EXIT_CANCELLED = 130  # 和 shell 對 Ctrl-C 的慣例相同
 
 LLM_TASKS = ("match", "typos", "disfluency", "highlights")
+LLM_TOOLS = ("claude", "codex", "agy")
 
 
 class CliError(Exception):
@@ -447,6 +448,63 @@ def _cmd_llm_run(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _cmd_llm_tools(args: argparse.Namespace) -> int:
+    from smartcut.core.llm import local_cli
+
+    for info in local_cli.detect_all():
+        if info.path is None:
+            print(f"{info.name}：未安裝")
+            continue
+        print(f"{info.name}：{info.version or '版本未知'}  {info.path}")
+        print("  自動分析：支援" if info.auto else f"  自動分析：未支援。{info.reason}")
+        if info.models:
+            print("  模型：")
+            for choice in info.models:
+                note = f"（{choice.note}）" if choice.note else ""
+                levels = f" 檔位：{'／'.join(choice.efforts)}" if choice.efforts else ""
+                print(f"    {choice.name}{note}{levels}")
+        if info.models_note:
+            print(f"    {info.models_note}")
+        if not any(c.efforts for c in info.models):  # 有的話各模型的檔位已列在上面
+            if info.efforts:
+                print(f"  檔位：{'／'.join(info.efforts)}（是否生效依模型而定）")
+            else:
+                print("  檔位：不支援指定")
+        if info.auto:
+            model = info.default_model or "無法決定，需用 --model 指定"
+            print(f"  llm-auto 預設：模型 {model}、檔位 {info.default_effort or '不指定'}")
+    return EXIT_OK
+
+
+def _cmd_llm_auto(args: argparse.Namespace) -> int:
+    from smartcut.core.llm import local_cli
+    from smartcut.core.models import LlmTask
+
+    project, project_path = _load(args.project)
+    task = LlmTask(args.task)
+    info = local_cli.choose_tool(args.tool)
+    model, effort = local_cli.resolve_choice(info, args.model, args.effort)
+    cues = _cues_of(project)
+    calls, chars = local_cli.estimate_chars(project, cues, task)
+    print(
+        f"將用 {info.name}（模型 {model}、檔位 {effort or '不指定'}）分 {calls} 次送出約 {chars} 個字元的字幕與大綱，"
+        "使用你在這個 CLI 登入帳號的用量。"
+    )
+    if not args.yes and not _ask("確定送出？"):
+        _note("沒有確認，未送出任何資料。")
+        return EXIT_ERROR
+    line = _ProgressLine()
+    with _cancel_on_ctrl_c() as cancel:
+        try:
+            report = local_cli.run_task(
+                project, cues, task, info, model, effort, timeout=args.timeout, cancel=cancel, on_progress=line
+            )
+        finally:
+            line.close()
+    _store_suggestions(project, project_path, report)
+    return EXIT_OK
+
+
 # ---------------------------------------------------------------------------
 # 進入點
 # ---------------------------------------------------------------------------
@@ -516,6 +574,19 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--yes", action="store_true", help="略過送出前的字元數確認")
     p.set_defaults(func=_cmd_llm_run)
 
+    p = sub.add_parser("llm-tools", help="列出已安裝的 claude／codex／agy CLI、可選模型與檔位")
+    p.set_defaults(func=_cmd_llm_tools)
+
+    p = sub.add_parser("llm-auto", help="呼叫已登入的訂閱版 CLI 分析，結果成為待接受的建議")
+    p.add_argument("project", help="專案檔")
+    p.add_argument("--task", required=True, choices=LLM_TASKS, help="分析任務")
+    p.add_argument("--tool", choices=LLM_TOOLS, help="CLI（預設：第一個能自動執行的 claude 或 codex）")
+    p.add_argument("--model", help="模型名稱或別名（預設：claude 用 sonnet，codex 用清單中的平價模型）")
+    p.add_argument("--effort", help="檔位（預設 medium；可用值見 llm-tools）")
+    p.add_argument("--timeout", type=float, default=600, help="每個單元的逾時秒數（預設 600）")
+    p.add_argument("--yes", action="store_true", help="略過送出前的確認")
+    p.set_defaults(func=_cmd_llm_auto)
+
     return parser
 
 
@@ -529,6 +600,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     from smartcut.core.ffbin import FFmpegNotFound
     from smartcut.core.llm.client import LlmUnavailable
+    from smartcut.core.llm.local_cli import LocalCliError
     from smartcut.core.progress import Cancelled
     from smartcut.core.runner import FFmpegError
 
@@ -537,7 +609,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     except (Cancelled, KeyboardInterrupt):
         _note("已取消。")
         return EXIT_CANCELLED
-    except (CliError, FFmpegNotFound, FFmpegError, LlmUnavailable, ValueError, OSError) as exc:
+    except (CliError, FFmpegNotFound, FFmpegError, LlmUnavailable, LocalCliError, ValueError, OSError) as exc:
         _note(f"錯誤：{exc}")
         return EXIT_ERROR
 
