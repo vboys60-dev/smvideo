@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://smartcut.local/contracts/schemas/StudentSettings.json",
+  "x-contract-version": "2.0.0",
+  "$defs": {
+    "StudentItemChoice": {
+      "enum": [
+        "keep",
+        "cut"
+      ],
+      "title": "StudentItemChoice",
+      "type": "string"
+    },
+    "StudentMode": {
+      "enum": [
+        "mark",
+        "cut",
+        "per_item"
+      ],
+      "title": "StudentMode",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "mode": {
+      "$ref": "#/$defs/StudentMode",
+      "default": "mark"
+    },
+    "per_item": {
+      "additionalProperties": {
+        "$ref": "#/$defs/StudentItemChoice"
+      },
+      "title": "Per Item",
+      "type": "object"
+    },
+    "variant_subdir": {
+      "default": "學生版",
+      "title": "Variant Subdir",
+      "type": "string"
+    }
+  },
+  "title": "StudentSettings",
+  "type": "object"
+}

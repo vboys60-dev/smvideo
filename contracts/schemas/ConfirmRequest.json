@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://smartcut.local/contracts/schemas/ConfirmRequest.json",
+  "x-contract-version": "2.0.0",
+  "additionalProperties": false,
+  "properties": {
+    "hash": {
+      "title": "Hash",
+      "type": "string"
+    }
+  },
+  "required": [
+    "hash"
+  ],
+  "title": "ConfirmRequest",
+  "type": "object"
+}

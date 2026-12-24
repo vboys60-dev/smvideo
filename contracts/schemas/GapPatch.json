@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://smartcut.local/contracts/schemas/GapPatch.json",
+  "x-contract-version": "2.0.0",
+  "$defs": {
+    "GapDecision": {
+      "enum": [
+        "pending",
+        "merge_prev",
+        "merge_next",
+        "delete",
+        "standalone"
+      ],
+      "title": "GapDecision",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "decision": {
+      "$ref": "#/$defs/GapDecision"
+    }
+  },
+  "required": [
+    "decision"
+  ],
+  "title": "GapPatch",
+  "type": "object"
+}

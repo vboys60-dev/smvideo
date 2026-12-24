@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://smartcut.local/contracts/schemas/ProjectWarning.json",
+  "x-contract-version": "2.0.0",
+  "$defs": {
+    "ProjectWarningCode": {
+      "enum": [
+        "INPUT_MISSING",
+        "INPUT_RELOCATED",
+        "INPUT_CHANGED",
+        "MIGRATED",
+        "OUTLINE_SOURCE_CHANGED"
+      ],
+      "title": "ProjectWarningCode",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "``load_project`` 回傳的警告。",
+  "properties": {
+    "code": {
+      "$ref": "#/$defs/ProjectWarningCode"
+    },
+    "message": {
+      "title": "Message",
+      "type": "string"
+    },
+    "path": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Path"
+    }
+  },
+  "required": [
+    "code",
+    "message"
+  ],
+  "title": "ProjectWarning",
+  "type": "object"
+}

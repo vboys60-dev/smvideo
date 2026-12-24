@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://smartcut.local/contracts/schemas/SegmentPatch.json",
+  "x-contract-version": "2.0.0",
+  "$defs": {
+    "MatchVerdict": {
+      "enum": [
+        "match",
+        "unknown",
+        "mismatch_suspect"
+      ],
+      "title": "MatchVerdict",
+      "type": "string"
+    },
+    "Span": {
+      "additionalProperties": false,
+      "description": "時間區間（半開區間 ``[start_ms, end_ms)``，``end_ms >= start_ms``）。",
+      "properties": {
+        "start_ms": {
+          "minimum": 0,
+          "title": "Start Ms",
+          "type": "integer"
+        },
+        "end_ms": {
+          "minimum": 0,
+          "title": "End Ms",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "start_ms",
+        "end_ms"
+      ],
+      "title": "Span",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "user": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Span"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "locked": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Locked"
+    },
+    "note": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Note"
+    },
+    "verdict": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/MatchVerdict"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    }
+  },
+  "title": "SegmentPatch",
+  "type": "object"
+}

@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://smartcut.local/contracts/schemas/DiffReport.json",
+  "x-contract-version": "2.0.0",
+  "$defs": {
+    "FieldChange": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "field": {
+          "title": "Field",
+          "type": "string"
+        },
+        "old": {
+          "default": null,
+          "title": "Old"
+        },
+        "new": {
+          "default": null,
+          "title": "New"
+        }
+      },
+      "required": [
+        "id",
+        "field"
+      ],
+      "title": "FieldChange",
+      "type": "object"
+    },
+    "RejectedItem": {
+      "additionalProperties": false,
+      "properties": {
+        "index": {
+          "title": "Index",
+          "type": "integer"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Id"
+        },
+        "field": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Field"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "index",
+        "reason"
+      ],
+      "title": "RejectedItem",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "CSV 匯回的差異報告。",
+  "properties": {
+    "changed": {
+      "items": {
+        "$ref": "#/$defs/FieldChange"
+      },
+      "title": "Changed",
+      "type": "array"
+    },
+    "rejected": {
+      "items": {
+        "$ref": "#/$defs/RejectedItem"
+      },
+      "title": "Rejected",
+      "type": "array"
+    },
+    "unknown_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Unknown Ids",
+      "type": "array"
+    },
+    "applied": {
+      "default": false,
+      "title": "Applied",
+      "type": "boolean"
+    }
+  },
+  "title": "DiffReport",
+  "type": "object"
+}

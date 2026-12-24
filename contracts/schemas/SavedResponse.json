@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://smartcut.local/contracts/schemas/SavedResponse.json",
+  "x-contract-version": "2.0.0",
+  "additionalProperties": false,
+  "properties": {
+    "path": {
+      "title": "Path",
+      "type": "string"
+    },
+    "saved_at": {
+      "title": "Saved At",
+      "type": "string"
+    }
+  },
+  "required": [
+    "path",
+    "saved_at"
+  ],
+  "title": "SavedResponse",
+  "type": "object"
+}

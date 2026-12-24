@@ -1,0 +1,2606 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://smartcut.local/contracts/schemas/ProjectOpened.json",
+  "x-contract-version": "2.0.0",
+  "$defs": {
+    "Axis": {
+      "additionalProperties": false,
+      "description": "學習主軸。ID 格式 ``A01``。``ranges`` 依原文順序；串接時由規劃器依時間排序。",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "no": {
+          "minimum": 0,
+          "title": "No",
+          "type": "integer"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "unit_nos": {
+          "items": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "title": "Unit Nos",
+          "type": "array"
+        },
+        "ranges": {
+          "items": {
+            "$ref": "#/$defs/TimeRange"
+          },
+          "title": "Ranges",
+          "type": "array"
+        },
+        "raw": {
+          "default": "",
+          "title": "Raw",
+          "type": "string"
+        },
+        "loc": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SourceLoc"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "edited": {
+          "default": false,
+          "title": "Edited",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "no",
+        "title"
+      ],
+      "title": "Axis",
+      "type": "object"
+    },
+    "CandidateSource": {
+      "enum": [
+        "heuristic",
+        "llm",
+        "user"
+      ],
+      "title": "CandidateSource",
+      "type": "string"
+    },
+    "CourseInfo": {
+      "additionalProperties": false,
+      "description": "課程名稱與日期，例如「小法課程｜學習心智圖大綱」「2026 年 12 月 21 日｜拜師座談」。",
+      "properties": {
+        "title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Title"
+        },
+        "date_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Date Text"
+        },
+        "date_iso": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Date Iso"
+        }
+      },
+      "title": "CourseInfo",
+      "type": "object"
+    },
+    "Cutlist": {
+      "additionalProperties": false,
+      "properties": {
+        "generator_version": {
+          "title": "Generator Version",
+          "type": "string"
+        },
+        "generated_at": {
+          "title": "Generated At",
+          "type": "string"
+        },
+        "params_hash": {
+          "title": "Params Hash",
+          "type": "string"
+        },
+        "segments": {
+          "items": {
+            "$ref": "#/$defs/Segment"
+          },
+          "title": "Segments",
+          "type": "array"
+        },
+        "gaps": {
+          "items": {
+            "$ref": "#/$defs/Gap"
+          },
+          "title": "Gaps",
+          "type": "array"
+        },
+        "removals": {
+          "items": {
+            "$ref": "#/$defs/Removal"
+          },
+          "title": "Removals",
+          "type": "array"
+        },
+        "issues": {
+          "items": {
+            "$ref": "#/$defs/Issue"
+          },
+          "title": "Issues",
+          "type": "array"
+        }
+      },
+      "required": [
+        "generator_version",
+        "generated_at",
+        "params_hash"
+      ],
+      "title": "Cutlist",
+      "type": "object"
+    },
+    "Decision": {
+      "description": "刪除候選的決定。``pending`` 時依 ``Settings.heuristics.unreviewed_policy`` 處理。",
+      "enum": [
+        "pending",
+        "apply",
+        "reject"
+      ],
+      "title": "Decision",
+      "type": "string"
+    },
+    "EncodeMode": {
+      "enum": [
+        "copy",
+        "reencode"
+      ],
+      "title": "EncodeMode",
+      "type": "string"
+    },
+    "EncodeSettings": {
+      "additionalProperties": false,
+      "properties": {
+        "video_encoder": {
+          "$ref": "#/$defs/VideoEncoder",
+          "default": "auto"
+        },
+        "vt_bitrate": {
+          "default": "auto",
+          "title": "Vt Bitrate",
+          "type": "string"
+        },
+        "x264_crf": {
+          "default": 20,
+          "maximum": 51,
+          "minimum": 0,
+          "title": "X264 Crf",
+          "type": "integer"
+        },
+        "x264_preset": {
+          "default": "veryfast",
+          "title": "X264 Preset",
+          "type": "string"
+        },
+        "audio_bitrate": {
+          "default": "192k",
+          "title": "Audio Bitrate",
+          "type": "string"
+        },
+        "copy_ineffective_warn_ratio": {
+          "default": 0.1,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Copy Ineffective Warn Ratio",
+          "type": "number"
+        }
+      },
+      "title": "EncodeSettings",
+      "type": "object"
+    },
+    "FileKind": {
+      "enum": [
+        "video",
+        "title_srt",
+        "speech_srt",
+        "ass",
+        "chapters",
+        "report",
+        "cutlist_json",
+        "cutlist_csv"
+      ],
+      "title": "FileKind",
+      "type": "string"
+    },
+    "Flag": {
+      "enum": [
+        "PENDING_REVIEW",
+        "OVERLAP_TRIMMED",
+        "STUDENT_NOTE",
+        "MISMATCH_SUSPECT",
+        "NO_CUES",
+        "OUT_OF_UNIT_RANGE",
+        "MID_CUE_MANUAL",
+        "COPY_LEADIN_SPEECH",
+        "ORPHAN"
+      ],
+      "title": "Flag",
+      "type": "string"
+    },
+    "Gap": {
+      "additionalProperties": false,
+      "description": "大綱沒涵蓋、而且含有字幕的區間。ID 格式 ``G001``。",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "span": {
+          "$ref": "#/$defs/Span"
+        },
+        "cue_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Cue Ids",
+          "type": "array"
+        },
+        "text": {
+          "default": "",
+          "title": "Text",
+          "type": "string"
+        },
+        "prev_seg": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Prev Seg"
+        },
+        "next_seg": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Next Seg"
+        },
+        "decision": {
+          "$ref": "#/$defs/GapDecision",
+          "default": "pending"
+        }
+      },
+      "required": [
+        "id",
+        "span"
+      ],
+      "title": "Gap",
+      "type": "object"
+    },
+    "GapDecision": {
+      "enum": [
+        "pending",
+        "merge_prev",
+        "merge_next",
+        "delete",
+        "standalone"
+      ],
+      "title": "GapDecision",
+      "type": "string"
+    },
+    "HeuristicsSettings": {
+      "additionalProperties": false,
+      "properties": {
+        "offtopic_keywords": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Offtopic Keywords",
+          "type": "array"
+        },
+        "repeat_sim": {
+          "default": 0.6,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Repeat Sim",
+          "type": "number"
+        },
+        "repeat_window_ms": {
+          "default": 15000,
+          "minimum": 0,
+          "title": "Repeat Window Ms",
+          "type": "integer"
+        },
+        "restart_max_gap_ms": {
+          "default": 3000,
+          "minimum": 0,
+          "title": "Restart Max Gap Ms",
+          "type": "integer"
+        },
+        "unreviewed_policy": {
+          "$ref": "#/$defs/UnreviewedPolicy"
+        }
+      },
+      "title": "HeuristicsSettings",
+      "type": "object"
+    },
+    "HighlightCandidate": {
+      "additionalProperties": false,
+      "description": "精華候選片段。ID 格式 ``H001``。實際生效範圍 = ``user ?? span``。",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "unit_id": {
+          "title": "Unit Id",
+          "type": "string"
+        },
+        "item_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Item Id"
+        },
+        "span": {
+          "$ref": "#/$defs/Span"
+        },
+        "user": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Span"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "cue_ids": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Cue Ids",
+          "type": "array"
+        },
+        "score": {
+          "default": 0.0,
+          "title": "Score",
+          "type": "number"
+        },
+        "reason": {
+          "default": "",
+          "title": "Reason",
+          "type": "string"
+        },
+        "source": {
+          "$ref": "#/$defs/CandidateSource",
+          "default": "heuristic"
+        },
+        "selected": {
+          "default": false,
+          "title": "Selected",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "unit_id",
+        "span",
+        "cue_ids"
+      ],
+      "title": "HighlightCandidate",
+      "type": "object"
+    },
+    "HighlightSettings": {
+      "additionalProperties": false,
+      "properties": {
+        "target_ms": {
+          "default": 420000,
+          "minimum": 0,
+          "title": "Target Ms",
+          "type": "integer"
+        },
+        "min_ms": {
+          "default": 300000,
+          "minimum": 0,
+          "title": "Min Ms",
+          "type": "integer"
+        },
+        "max_ms": {
+          "default": 600000,
+          "minimum": 0,
+          "title": "Max Ms",
+          "type": "integer"
+        },
+        "pool_factor": {
+          "default": 1.5,
+          "exclusiveMinimum": 0,
+          "title": "Pool Factor",
+          "type": "number"
+        }
+      },
+      "title": "HighlightSettings",
+      "type": "object"
+    },
+    "HighlightsState": {
+      "additionalProperties": false,
+      "properties": {
+        "candidates": {
+          "items": {
+            "$ref": "#/$defs/HighlightCandidate"
+          },
+          "title": "Candidates",
+          "type": "array"
+        },
+        "order": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Order",
+          "type": "array"
+        }
+      },
+      "title": "HighlightsState",
+      "type": "object"
+    },
+    "Inputs": {
+      "additionalProperties": false,
+      "properties": {
+        "video": {
+          "$ref": "#/$defs/VideoInput"
+        },
+        "srt": {
+          "$ref": "#/$defs/SrtInput"
+        },
+        "outline": {
+          "$ref": "#/$defs/OutlineInput"
+        }
+      },
+      "required": [
+        "video",
+        "srt",
+        "outline"
+      ],
+      "title": "Inputs",
+      "type": "object"
+    },
+    "Issue": {
+      "additionalProperties": false,
+      "description": "剪輯清單層級的問題。ID 格式 ``I001``。``code`` 建議值見 docs/contracts.md。",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "severity": {
+          "$ref": "#/$defs/IssueSeverity"
+        },
+        "code": {
+          "title": "Code",
+          "type": "string"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        },
+        "refs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Refs",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "severity",
+        "code",
+        "message"
+      ],
+      "title": "Issue",
+      "type": "object"
+    },
+    "IssueSeverity": {
+      "enum": [
+        "info",
+        "warn",
+        "pending"
+      ],
+      "title": "IssueSeverity",
+      "type": "string"
+    },
+    "Item": {
+      "additionalProperties": false,
+      "description": "細項。ID 格式 ``U01-01``（單元編號-細項編號，各兩位數）。",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "no": {
+          "minimum": 0,
+          "title": "No",
+          "type": "integer"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "desc": {
+          "default": "",
+          "title": "Desc",
+          "type": "string"
+        },
+        "ranges": {
+          "items": {
+            "$ref": "#/$defs/TimeRange"
+          },
+          "title": "Ranges",
+          "type": "array"
+        },
+        "student_note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Student Note"
+        },
+        "raw": {
+          "default": "",
+          "title": "Raw",
+          "type": "string"
+        },
+        "loc": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SourceLoc"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "edited": {
+          "default": false,
+          "title": "Edited",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "no",
+        "title"
+      ],
+      "title": "Item",
+      "type": "object"
+    },
+    "LlmSettings": {
+      "additionalProperties": false,
+      "description": "路徑 C（Claude API）設定。Q7：預設停用，需要手動開啟並設定金鑰。",
+      "properties": {
+        "api_enabled": {
+          "default": false,
+          "title": "Api Enabled",
+          "type": "boolean"
+        },
+        "model": {
+          "default": "claude-opus-5-6",
+          "title": "Model",
+          "type": "string"
+        },
+        "effort": {
+          "default": "medium",
+          "enum": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "title": "Effort",
+          "type": "string"
+        }
+      },
+      "title": "LlmSettings",
+      "type": "object"
+    },
+    "MatchMethod": {
+      "enum": [
+        "heuristic",
+        "llm",
+        "user"
+      ],
+      "title": "MatchMethod",
+      "type": "string"
+    },
+    "MatchResult": {
+      "additionalProperties": false,
+      "properties": {
+        "verdict": {
+          "$ref": "#/$defs/MatchVerdict",
+          "default": "unknown"
+        },
+        "score": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Score"
+        },
+        "method": {
+          "$ref": "#/$defs/MatchMethod",
+          "default": "heuristic"
+        },
+        "evidence": {
+          "default": "",
+          "title": "Evidence",
+          "type": "string"
+        },
+        "evidence_cue_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Evidence Cue Ids",
+          "type": "array"
+        },
+        "suggestion_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Suggestion Id"
+        }
+      },
+      "title": "MatchResult",
+      "type": "object"
+    },
+    "MatchVerdict": {
+      "enum": [
+        "match",
+        "unknown",
+        "mismatch_suspect"
+      ],
+      "title": "MatchVerdict",
+      "type": "string"
+    },
+    "MeasuredPiece": {
+      "additionalProperties": false,
+      "description": "渲染後實測的片段對應：來源 ``[src_start_ms, src_end_ms)`` → 輸出 ``out_offset_ms`` 起、長 ``out_dur_ms``。\n\n``labels`` 由渲染器從 Piece 帶過來，供標題字軌與章節使用（v1.0.0 新增）。",
+      "properties": {
+        "src_start_ms": {
+          "minimum": 0,
+          "title": "Src Start Ms",
+          "type": "integer"
+        },
+        "src_end_ms": {
+          "minimum": 0,
+          "title": "Src End Ms",
+          "type": "integer"
+        },
+        "out_offset_ms": {
+          "minimum": 0,
+          "title": "Out Offset Ms",
+          "type": "integer"
+        },
+        "out_dur_ms": {
+          "minimum": 0,
+          "title": "Out Dur Ms",
+          "type": "integer"
+        },
+        "labels": {
+          "$ref": "#/$defs/PieceLabels"
+        }
+      },
+      "required": [
+        "src_start_ms",
+        "src_end_ms",
+        "out_offset_ms",
+        "out_dur_ms"
+      ],
+      "title": "MeasuredPiece",
+      "type": "object"
+    },
+    "MediaInfo": {
+      "additionalProperties": false,
+      "description": "ffprobe 結果（``probe()`` 的回傳值，也存在 Project.media）。",
+      "properties": {
+        "duration_ms": {
+          "minimum": 0,
+          "title": "Duration Ms",
+          "type": "integer"
+        },
+        "fps_num": {
+          "minimum": 0,
+          "title": "Fps Num",
+          "type": "integer"
+        },
+        "fps_den": {
+          "default": 1,
+          "minimum": 0,
+          "title": "Fps Den",
+          "type": "integer"
+        },
+        "vfr": {
+          "default": false,
+          "title": "Vfr",
+          "type": "boolean"
+        },
+        "width": {
+          "minimum": 0,
+          "title": "Width",
+          "type": "integer"
+        },
+        "height": {
+          "minimum": 0,
+          "title": "Height",
+          "type": "integer"
+        },
+        "vcodec": {
+          "title": "Vcodec",
+          "type": "string"
+        },
+        "acodec": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Acodec"
+        },
+        "audio_rate": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Audio Rate"
+        },
+        "audio_channels": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Audio Channels"
+        },
+        "bitrate": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Bitrate"
+        },
+        "format_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Format Name"
+        },
+        "gop_max_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Gop Max Ms"
+        },
+        "gop_median_ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Gop Median Ms"
+        }
+      },
+      "required": [
+        "duration_ms",
+        "fps_num",
+        "width",
+        "height",
+        "vcodec"
+      ],
+      "title": "MediaInfo",
+      "type": "object"
+    },
+    "OutlineInput": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "rel_path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rel Path"
+        },
+        "sha1": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sha1"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "title": "OutlineInput",
+      "type": "object"
+    },
+    "OutlineIssue": {
+      "additionalProperties": false,
+      "description": "大綱本身的重疊／空檔／主軸不一致（驗收 2）。ID 格式 ``O001``。",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/OutlineIssueKind"
+        },
+        "span": {
+          "$ref": "#/$defs/Span"
+        },
+        "refs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Refs",
+          "type": "array"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "span",
+        "message"
+      ],
+      "title": "OutlineIssue",
+      "type": "object"
+    },
+    "OutlineIssueKind": {
+      "enum": [
+        "overlap",
+        "gap",
+        "axis_mismatch"
+      ],
+      "title": "OutlineIssueKind",
+      "type": "string"
+    },
+    "OutlineSource": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "sha1": {
+          "title": "Sha1",
+          "type": "string"
+        },
+        "parsed_at": {
+          "title": "Parsed At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "sha1",
+        "parsed_at"
+      ],
+      "title": "OutlineSource",
+      "type": "object"
+    },
+    "OutlineTree": {
+      "additionalProperties": false,
+      "properties": {
+        "parser_version": {
+          "title": "Parser Version",
+          "type": "string"
+        },
+        "source": {
+          "$ref": "#/$defs/OutlineSource"
+        },
+        "course": {
+          "$ref": "#/$defs/CourseInfo"
+        },
+        "axes": {
+          "items": {
+            "$ref": "#/$defs/Axis"
+          },
+          "title": "Axes",
+          "type": "array"
+        },
+        "units": {
+          "items": {
+            "$ref": "#/$defs/Unit"
+          },
+          "title": "Units",
+          "type": "array"
+        },
+        "review_notes": {
+          "items": {
+            "$ref": "#/$defs/ReviewNote"
+          },
+          "title": "Review Notes",
+          "type": "array"
+        },
+        "outline_issues": {
+          "items": {
+            "$ref": "#/$defs/OutlineIssue"
+          },
+          "title": "Outline Issues",
+          "type": "array"
+        },
+        "warnings": {
+          "items": {
+            "$ref": "#/$defs/ParseWarning"
+          },
+          "title": "Warnings",
+          "type": "array"
+        }
+      },
+      "required": [
+        "parser_version",
+        "source"
+      ],
+      "title": "OutlineTree",
+      "type": "object"
+    },
+    "OutputFile": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/FileKind"
+        },
+        "size": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Size",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "path",
+        "kind"
+      ],
+      "title": "OutputFile",
+      "type": "object"
+    },
+    "Outputs": {
+      "additionalProperties": false,
+      "properties": {
+        "products": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ProductOutput"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/Product"
+          },
+          "title": "Products",
+          "type": "object"
+        },
+        "student_variant": {
+          "default": false,
+          "title": "Student Variant",
+          "type": "boolean"
+        },
+        "sidecar_srt": {
+          "const": true,
+          "default": true,
+          "title": "Sidecar Srt",
+          "type": "boolean"
+        },
+        "ass": {
+          "default": false,
+          "title": "Ass",
+          "type": "boolean"
+        },
+        "srt_bom": {
+          "default": false,
+          "title": "Srt Bom",
+          "type": "boolean"
+        },
+        "srt_crlf": {
+          "default": true,
+          "title": "Srt Crlf",
+          "type": "boolean"
+        },
+        "use_subdirs": {
+          "default": true,
+          "title": "Use Subdirs",
+          "type": "boolean"
+        },
+        "filename_overrides": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Filename Overrides",
+          "type": "object"
+        }
+      },
+      "title": "Outputs",
+      "type": "object"
+    },
+    "OverlapInfo": {
+      "additionalProperties": false,
+      "description": "重疊處理紀錄。``with`` 是另一段的 Segment ID（Python 端欄位名 ``with_``）。\n\n``original`` 是吸附後、裁切前的重疊區；``boundary_ms`` 是兩段的共用邊界；\n``assigned`` 表示重疊區內的句子判給哪一邊（``self`` = 本段）。",
+      "properties": {
+        "with": {
+          "title": "With",
+          "type": "string"
+        },
+        "original": {
+          "$ref": "#/$defs/Span"
+        },
+        "boundary_ms": {
+          "minimum": 0,
+          "title": "Boundary Ms",
+          "type": "integer"
+        },
+        "assigned": {
+          "$ref": "#/$defs/OverlapSide"
+        }
+      },
+      "required": [
+        "with",
+        "original",
+        "boundary_ms",
+        "assigned"
+      ],
+      "title": "OverlapInfo",
+      "type": "object"
+    },
+    "OverlapSide": {
+      "enum": [
+        "self",
+        "other"
+      ],
+      "title": "OverlapSide",
+      "type": "string"
+    },
+    "ParseWarning": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/ParseWarningCode"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        },
+        "raw": {
+          "default": "",
+          "title": "Raw",
+          "type": "string"
+        },
+        "loc": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SourceLoc"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "title": "ParseWarning",
+      "type": "object"
+    },
+    "ParseWarningCode": {
+      "enum": [
+        "TIME_UNPARSED",
+        "RANGE_INVERTED",
+        "RANGE_OUT_OF_VIDEO",
+        "UNIT_DUPLICATE",
+        "UNIT_MISSING",
+        "ITEM_NO_TIME",
+        "AXIS_UNIT_UNKNOWN",
+        "AXIS_UNIT_TIME_MISMATCH",
+        "LONE_TIME_TOKEN"
+      ],
+      "title": "ParseWarningCode",
+      "type": "string"
+    },
+    "PieceLabels": {
+      "additionalProperties": false,
+      "description": "片段所屬的大綱節點。精簡版中的空檔片段 ``unit_id`` 為 null。",
+      "properties": {
+        "axis_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Axis Id"
+        },
+        "unit_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unit Id"
+        },
+        "item_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Item Id"
+        }
+      },
+      "title": "PieceLabels",
+      "type": "object"
+    },
+    "PolicyAction": {
+      "enum": [
+        "apply",
+        "keep"
+      ],
+      "title": "PolicyAction",
+      "type": "string"
+    },
+    "Product": {
+      "enum": [
+        "unit_clips",
+        "axis_clips",
+        "condensed",
+        "highlights"
+      ],
+      "title": "Product",
+      "type": "string"
+    },
+    "ProductOutput": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "default": true,
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "encode": {
+          "$ref": "#/$defs/EncodeMode",
+          "default": "copy"
+        }
+      },
+      "title": "ProductOutput",
+      "type": "object"
+    },
+    "Project": {
+      "additionalProperties": false,
+      "properties": {
+        "schema": {
+          "const": "smartcut/project",
+          "default": "smartcut/project",
+          "title": "Schema",
+          "type": "string"
+        },
+        "version": {
+          "default": 1,
+          "title": "Version",
+          "type": "integer"
+        },
+        "app_version": {
+          "title": "App Version",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "created_at": {
+          "title": "Created At",
+          "type": "string"
+        },
+        "updated_at": {
+          "title": "Updated At",
+          "type": "string"
+        },
+        "inputs": {
+          "$ref": "#/$defs/Inputs"
+        },
+        "output_dir": {
+          "title": "Output Dir",
+          "type": "string"
+        },
+        "media": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MediaInfo"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "settings": {
+          "$ref": "#/$defs/Settings"
+        },
+        "outline": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OutlineTree"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "cutlist": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Cutlist"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "selections": {
+          "$ref": "#/$defs/Selections"
+        },
+        "highlights": {
+          "$ref": "#/$defs/HighlightsState"
+        },
+        "typos": {
+          "items": {
+            "$ref": "#/$defs/TypoCandidate"
+          },
+          "title": "Typos",
+          "type": "array"
+        },
+        "student": {
+          "$ref": "#/$defs/StudentSettings"
+        },
+        "outputs": {
+          "$ref": "#/$defs/Outputs"
+        },
+        "suggestions": {
+          "items": {
+            "$ref": "#/$defs/Suggestion"
+          },
+          "title": "Suggestions",
+          "type": "array"
+        },
+        "review": {
+          "$ref": "#/$defs/ReviewState"
+        },
+        "last_render": {
+          "items": {
+            "$ref": "#/$defs/RenderResult"
+          },
+          "title": "Last Render",
+          "type": "array"
+        },
+        "ui": {
+          "additionalProperties": true,
+          "title": "Ui",
+          "type": "object"
+        }
+      },
+      "required": [
+        "app_version",
+        "id",
+        "name",
+        "created_at",
+        "updated_at",
+        "inputs",
+        "output_dir"
+      ],
+      "title": "Project",
+      "type": "object"
+    },
+    "ProjectWarning": {
+      "additionalProperties": false,
+      "description": "``load_project`` 回傳的警告。",
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/ProjectWarningCode"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        },
+        "path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Path"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "title": "ProjectWarning",
+      "type": "object"
+    },
+    "ProjectWarningCode": {
+      "enum": [
+        "INPUT_MISSING",
+        "INPUT_RELOCATED",
+        "INPUT_CHANGED",
+        "MIGRATED",
+        "OUTLINE_SOURCE_CHANGED"
+      ],
+      "title": "ProjectWarningCode",
+      "type": "string"
+    },
+    "Removal": {
+      "additionalProperties": false,
+      "description": "精簡版的刪除候選。ID 格式 ``R0001``。",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/RemovalKind"
+        },
+        "span": {
+          "$ref": "#/$defs/Span"
+        },
+        "cue_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Cue Ids",
+          "type": "array"
+        },
+        "removed_text": {
+          "default": "",
+          "title": "Removed Text",
+          "type": "string"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        },
+        "confidence": {
+          "default": 1.0,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Confidence",
+          "type": "number"
+        },
+        "source": {
+          "$ref": "#/$defs/RemovalSource"
+        },
+        "decision": {
+          "$ref": "#/$defs/Decision",
+          "default": "pending"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "span",
+        "reason",
+        "source"
+      ],
+      "title": "Removal",
+      "type": "object"
+    },
+    "RemovalKind": {
+      "enum": [
+        "silence",
+        "restart",
+        "repeat",
+        "offtopic",
+        "manual"
+      ],
+      "title": "RemovalKind",
+      "type": "string"
+    },
+    "RemovalSource": {
+      "enum": [
+        "silencedetect",
+        "heuristic",
+        "llm",
+        "user"
+      ],
+      "title": "RemovalSource",
+      "type": "string"
+    },
+    "RenderResult": {
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "title": "Key",
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/RenderStatus"
+        },
+        "files": {
+          "items": {
+            "$ref": "#/$defs/OutputFile"
+          },
+          "title": "Files",
+          "type": "array"
+        },
+        "measured": {
+          "items": {
+            "$ref": "#/$defs/MeasuredPiece"
+          },
+          "title": "Measured",
+          "type": "array"
+        },
+        "duration_ms": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Duration Ms",
+          "type": "integer"
+        },
+        "duration_error_ms": {
+          "default": 0,
+          "title": "Duration Error Ms",
+          "type": "integer"
+        },
+        "encoder": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Encoder"
+        },
+        "warnings": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Warnings",
+          "type": "array"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Error"
+        },
+        "finished_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Finished At"
+        }
+      },
+      "required": [
+        "key",
+        "status"
+      ],
+      "title": "RenderResult",
+      "type": "object"
+    },
+    "RenderStatus": {
+      "enum": [
+        "done",
+        "failed",
+        "cancelled"
+      ],
+      "title": "RenderStatus",
+      "type": "string"
+    },
+    "ReviewNote": {
+      "additionalProperties": false,
+      "description": "「原稿複查」中記錄的時間疑點。",
+      "properties": {
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "ranges": {
+          "items": {
+            "$ref": "#/$defs/TimeRange"
+          },
+          "title": "Ranges",
+          "type": "array"
+        },
+        "unit_no": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unit No"
+        },
+        "item_no": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Item No"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "title": "ReviewNote",
+      "type": "object"
+    },
+    "ReviewState": {
+      "additionalProperties": false,
+      "description": "「未經確認不得輸出」：輸出前重新計算 hash，與 confirmed_hash 不一致就要求重新確認。",
+      "properties": {
+        "confirmed_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Confirmed At"
+        },
+        "confirmed_hash": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Confirmed Hash"
+        }
+      },
+      "title": "ReviewState",
+      "type": "object"
+    },
+    "Segment": {
+      "additionalProperties": false,
+      "description": "內容段：大綱細項的每段時間範圍（沒有細項時用單元範圍）。ID 格式 ``S0001``。\n\n實際生效的範圍 = ``user ?? snapped``（見 ``effective``）。\n``cue_ids`` 是範圍內第一句與最後一句的 cue ID；範圍內沒有字幕時為 null。",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "unit_id": {
+          "title": "Unit Id",
+          "type": "string"
+        },
+        "item_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Item Id"
+        },
+        "axis_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Axis Ids",
+          "type": "array"
+        },
+        "range_index": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Range Index",
+          "type": "integer"
+        },
+        "outline": {
+          "$ref": "#/$defs/Span"
+        },
+        "snapped": {
+          "$ref": "#/$defs/Span"
+        },
+        "user": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Span"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "cue_ids": {
+          "anyOf": [
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cue Ids"
+        },
+        "flags": {
+          "items": {
+            "$ref": "#/$defs/Flag"
+          },
+          "title": "Flags",
+          "type": "array"
+        },
+        "match": {
+          "$ref": "#/$defs/MatchResult"
+        },
+        "overlap": {
+          "items": {
+            "$ref": "#/$defs/OverlapInfo"
+          },
+          "title": "Overlap",
+          "type": "array"
+        },
+        "note": {
+          "default": "",
+          "title": "Note",
+          "type": "string"
+        },
+        "locked": {
+          "default": false,
+          "title": "Locked",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "unit_id",
+        "outline",
+        "snapped"
+      ],
+      "title": "Segment",
+      "type": "object"
+    },
+    "Selections": {
+      "additionalProperties": false,
+      "description": "各輸出要包含哪些大綱節點。key 是節點 ID；**不在表內的節點視為 true（包含）**。\n\n勾選以細項為最小單位；單元或主軸的值是整體開關（false 時其下全部排除）。\n精華另以 ``HighlightCandidate.selected`` 決定片段，``highlights`` 只用來過濾候選範圍。",
+      "properties": {
+        "unit_clips": {
+          "additionalProperties": {
+            "type": "boolean"
+          },
+          "title": "Unit Clips",
+          "type": "object"
+        },
+        "axis_clips": {
+          "additionalProperties": {
+            "type": "boolean"
+          },
+          "title": "Axis Clips",
+          "type": "object"
+        },
+        "condensed": {
+          "additionalProperties": {
+            "type": "boolean"
+          },
+          "title": "Condensed",
+          "type": "object"
+        },
+        "highlights": {
+          "additionalProperties": {
+            "type": "boolean"
+          },
+          "title": "Highlights",
+          "type": "object"
+        }
+      },
+      "title": "Selections",
+      "type": "object"
+    },
+    "Settings": {
+      "additionalProperties": false,
+      "properties": {
+        "snap": {
+          "$ref": "#/$defs/SnapSettings"
+        },
+        "silence": {
+          "$ref": "#/$defs/SilenceSettings"
+        },
+        "title_track": {
+          "$ref": "#/$defs/TitleTrackSettings"
+        },
+        "highlights": {
+          "$ref": "#/$defs/HighlightSettings"
+        },
+        "heuristics": {
+          "$ref": "#/$defs/HeuristicsSettings"
+        },
+        "encode": {
+          "$ref": "#/$defs/EncodeSettings"
+        },
+        "llm": {
+          "$ref": "#/$defs/LlmSettings"
+        }
+      },
+      "title": "Settings",
+      "type": "object"
+    },
+    "SilenceSettings": {
+      "additionalProperties": false,
+      "description": "silencedetect 參數。也作為 ``detect_silence``／``scan_audio`` 的 silence_params。",
+      "properties": {
+        "noise_db": {
+          "default": -35.0,
+          "title": "Noise Db",
+          "type": "number"
+        },
+        "min_dur_ms": {
+          "default": 2000,
+          "minimum": 0,
+          "title": "Min Dur Ms",
+          "type": "integer"
+        },
+        "keep_ms": {
+          "default": 500,
+          "minimum": 0,
+          "title": "Keep Ms",
+          "type": "integer"
+        }
+      },
+      "title": "SilenceSettings",
+      "type": "object"
+    },
+    "SnapSettings": {
+      "additionalProperties": false,
+      "properties": {
+        "pre_pad_ms": {
+          "default": 300,
+          "minimum": 0,
+          "title": "Pre Pad Ms",
+          "type": "integer"
+        },
+        "post_pad_ms": {
+          "default": 500,
+          "minimum": 0,
+          "title": "Post Pad Ms",
+          "type": "integer"
+        },
+        "min_cue_keep_ms": {
+          "default": 300,
+          "minimum": 0,
+          "title": "Min Cue Keep Ms",
+          "type": "integer"
+        },
+        "snap_drag": {
+          "default": true,
+          "title": "Snap Drag",
+          "type": "boolean"
+        }
+      },
+      "title": "SnapSettings",
+      "type": "object"
+    },
+    "SourceLoc": {
+      "additionalProperties": false,
+      "description": "docx 中的來源位置。``block_index`` 是 ``iter_blocks()`` 產出的 Block 流水號（從 0 起）。",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/SourceLocKind"
+        },
+        "block_index": {
+          "minimum": 0,
+          "title": "Block Index",
+          "type": "integer"
+        },
+        "table": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Table"
+        },
+        "row": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Row"
+        },
+        "col": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Col"
+        }
+      },
+      "required": [
+        "kind",
+        "block_index"
+      ],
+      "title": "SourceLoc",
+      "type": "object"
+    },
+    "SourceLocKind": {
+      "enum": [
+        "paragraph",
+        "table_cell",
+        "textbox"
+      ],
+      "title": "SourceLocKind",
+      "type": "string"
+    },
+    "Span": {
+      "additionalProperties": false,
+      "description": "時間區間（半開區間 ``[start_ms, end_ms)``，``end_ms >= start_ms``）。",
+      "properties": {
+        "start_ms": {
+          "minimum": 0,
+          "title": "Start Ms",
+          "type": "integer"
+        },
+        "end_ms": {
+          "minimum": 0,
+          "title": "End Ms",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "start_ms",
+        "end_ms"
+      ],
+      "title": "Span",
+      "type": "object"
+    },
+    "SrtInput": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "rel_path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rel Path"
+        },
+        "sha1": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sha1"
+        },
+        "encoding": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Encoding"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "title": "SrtInput",
+      "type": "object"
+    },
+    "StudentItemChoice": {
+      "enum": [
+        "keep",
+        "cut"
+      ],
+      "title": "StudentItemChoice",
+      "type": "string"
+    },
+    "StudentMode": {
+      "enum": [
+        "mark",
+        "cut",
+        "per_item"
+      ],
+      "title": "StudentMode",
+      "type": "string"
+    },
+    "StudentSettings": {
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "$ref": "#/$defs/StudentMode",
+          "default": "mark"
+        },
+        "per_item": {
+          "additionalProperties": {
+            "$ref": "#/$defs/StudentItemChoice"
+          },
+          "title": "Per Item",
+          "type": "object"
+        },
+        "variant_subdir": {
+          "default": "學生版",
+          "title": "Variant Subdir",
+          "type": "string"
+        }
+      },
+      "title": "StudentSettings",
+      "type": "object"
+    },
+    "Suggestion": {
+      "additionalProperties": false,
+      "description": "LLM／啟發式建議，接受前不生效。ID 格式 ``SG001``。``payload`` 依 task 而異，見 docs/contracts.md。",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "task": {
+          "$ref": "#/$defs/SuggestionTask"
+        },
+        "target_id": {
+          "title": "Target Id",
+          "type": "string"
+        },
+        "payload": {
+          "additionalProperties": true,
+          "title": "Payload",
+          "type": "object"
+        },
+        "evidence_cue_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Evidence Cue Ids",
+          "type": "array"
+        },
+        "confidence": {
+          "default": 0.5,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Confidence",
+          "type": "number"
+        },
+        "source": {
+          "$ref": "#/$defs/SuggestionSource"
+        },
+        "status": {
+          "$ref": "#/$defs/SuggestionStatus",
+          "default": "open"
+        }
+      },
+      "required": [
+        "id",
+        "task",
+        "target_id",
+        "source"
+      ],
+      "title": "Suggestion",
+      "type": "object"
+    },
+    "SuggestionSource": {
+      "enum": [
+        "llm",
+        "heuristic"
+      ],
+      "title": "SuggestionSource",
+      "type": "string"
+    },
+    "SuggestionStatus": {
+      "enum": [
+        "open",
+        "accepted",
+        "rejected"
+      ],
+      "title": "SuggestionStatus",
+      "type": "string"
+    },
+    "SuggestionTask": {
+      "enum": [
+        "match",
+        "typo",
+        "disfluency",
+        "highlight"
+      ],
+      "title": "SuggestionTask",
+      "type": "string"
+    },
+    "TimeRange": {
+      "additionalProperties": false,
+      "description": "大綱上的時間區間。``raw`` 是原文片段，例如 ``\"00:00:38--00:01:52\"``；使用者新增時為 null。\n\n起點大於終點的原文不會建成 TimeRange，解析器改記 ``RANGE_INVERTED`` 警告。",
+      "properties": {
+        "start_ms": {
+          "minimum": 0,
+          "title": "Start Ms",
+          "type": "integer"
+        },
+        "end_ms": {
+          "minimum": 0,
+          "title": "End Ms",
+          "type": "integer"
+        },
+        "raw": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Raw"
+        }
+      },
+      "required": [
+        "start_ms",
+        "end_ms"
+      ],
+      "title": "TimeRange",
+      "type": "object"
+    },
+    "TitleLevel": {
+      "enum": [
+        "course",
+        "axis",
+        "unit",
+        "item"
+      ],
+      "title": "TitleLevel",
+      "type": "string"
+    },
+    "TitleMode": {
+      "enum": [
+        "persist",
+        "first_n"
+      ],
+      "title": "TitleMode",
+      "type": "string"
+    },
+    "TitleTrackSettings": {
+      "additionalProperties": false,
+      "properties": {
+        "levels": {
+          "items": {
+            "$ref": "#/$defs/TitleLevel"
+          },
+          "title": "Levels",
+          "type": "array"
+        },
+        "mode": {
+          "$ref": "#/$defs/TitleMode",
+          "default": "first_n"
+        },
+        "first_n_ms": {
+          "default": 5000,
+          "minimum": 0,
+          "title": "First N Ms",
+          "type": "integer"
+        }
+      },
+      "title": "TitleTrackSettings",
+      "type": "object"
+    },
+    "TypoCandidate": {
+      "additionalProperties": false,
+      "description": "錯字候選。ID 格式 ``T001``。只有 ``decision=fixed`` 而且 ``fixed_text`` 不是 null 時，\n輸出時才會把 ``original`` 換成 ``fixed_text``；其他情況一律保留原字（需求 6.2）。\n\n``char_start/char_end`` 是 ``Cue.text`` 中的字元位置（Python str 索引，半開區間）。",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "cue_id": {
+          "title": "Cue Id",
+          "type": "string"
+        },
+        "char_start": {
+          "minimum": 0,
+          "title": "Char Start",
+          "type": "integer"
+        },
+        "char_end": {
+          "minimum": 0,
+          "title": "Char End",
+          "type": "integer"
+        },
+        "original": {
+          "title": "Original",
+          "type": "string"
+        },
+        "suggestion": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Suggestion"
+        },
+        "reason": {
+          "default": "",
+          "title": "Reason",
+          "type": "string"
+        },
+        "source": {
+          "$ref": "#/$defs/TypoSource"
+        },
+        "confidence": {
+          "default": 0.5,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Confidence",
+          "type": "number"
+        },
+        "decision": {
+          "$ref": "#/$defs/TypoDecision",
+          "default": "pending"
+        },
+        "fixed_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fixed Text"
+        }
+      },
+      "required": [
+        "id",
+        "cue_id",
+        "char_start",
+        "char_end",
+        "original",
+        "source"
+      ],
+      "title": "TypoCandidate",
+      "type": "object"
+    },
+    "TypoDecision": {
+      "enum": [
+        "pending",
+        "fixed",
+        "ignored"
+      ],
+      "title": "TypoDecision",
+      "type": "string"
+    },
+    "TypoSource": {
+      "enum": [
+        "dict",
+        "outline_near",
+        "llm"
+      ],
+      "title": "TypoSource",
+      "type": "string"
+    },
+    "Unit": {
+      "additionalProperties": false,
+      "description": "單元。ID 格式 ``U01``。``range`` 是單元標題上的時間範圍。",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "no": {
+          "minimum": 0,
+          "title": "No",
+          "type": "integer"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "range": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TimeRange"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "core": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Core"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/Item"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "raw": {
+          "default": "",
+          "title": "Raw",
+          "type": "string"
+        },
+        "loc": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SourceLoc"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "edited": {
+          "default": false,
+          "title": "Edited",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "no",
+        "title"
+      ],
+      "title": "Unit",
+      "type": "object"
+    },
+    "UnreviewedPolicy": {
+      "additionalProperties": false,
+      "description": "未審核（decision=pending）項目在精簡版中的處理（Q3、Q4）。\n\n``gap`` 只影響精簡版；章節短片一律不納入未決定的空檔（Q3）。",
+      "properties": {
+        "silence": {
+          "$ref": "#/$defs/PolicyAction",
+          "default": "apply"
+        },
+        "restart": {
+          "$ref": "#/$defs/PolicyAction",
+          "default": "keep"
+        },
+        "repeat": {
+          "$ref": "#/$defs/PolicyAction",
+          "default": "keep"
+        },
+        "offtopic": {
+          "$ref": "#/$defs/PolicyAction",
+          "default": "keep"
+        },
+        "gap": {
+          "$ref": "#/$defs/PolicyAction",
+          "default": "keep"
+        }
+      },
+      "title": "UnreviewedPolicy",
+      "type": "object"
+    },
+    "VideoEncoder": {
+      "enum": [
+        "auto",
+        "h264_videotoolbox",
+        "libx264"
+      ],
+      "title": "VideoEncoder",
+      "type": "string"
+    },
+    "VideoInput": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "rel_path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rel Path"
+        },
+        "size": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Size"
+        },
+        "mtime_ns": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mtime Ns"
+        },
+        "fingerprint": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fingerprint"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "title": "VideoInput",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "``POST /api/project/new``、``POST /api/project/open`` 的回應。",
+  "properties": {
+    "path": {
+      "title": "Path",
+      "type": "string"
+    },
+    "project": {
+      "$ref": "#/$defs/Project"
+    },
+    "warnings": {
+      "items": {
+        "$ref": "#/$defs/ProjectWarning"
+      },
+      "title": "Warnings",
+      "type": "array"
+    }
+  },
+  "required": [
+    "path",
+    "project"
+  ],
+  "title": "ProjectOpened",
+  "type": "object"
+}

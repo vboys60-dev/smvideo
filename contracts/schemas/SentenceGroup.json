@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://smartcut.local/contracts/schemas/SentenceGroup.json",
+  "x-contract-version": "2.0.0",
+  "additionalProperties": false,
+  "description": "時間互相重疊或相接的 cue 合併成一組，作為「句子邊界」。",
+  "properties": {
+    "start_ms": {
+      "minimum": 0,
+      "title": "Start Ms",
+      "type": "integer"
+    },
+    "end_ms": {
+      "minimum": 0,
+      "title": "End Ms",
+      "type": "integer"
+    },
+    "cue_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Cue Ids",
+      "type": "array"
+    }
+  },
+  "required": [
+    "start_ms",
+    "end_ms",
+    "cue_ids"
+  ],
+  "title": "SentenceGroup",
+  "type": "object"
+}

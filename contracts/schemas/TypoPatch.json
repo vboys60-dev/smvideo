@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://smartcut.local/contracts/schemas/TypoPatch.json",
+  "x-contract-version": "2.0.0",
+  "$defs": {
+    "TypoDecision": {
+      "enum": [
+        "pending",
+        "fixed",
+        "ignored"
+      ],
+      "title": "TypoDecision",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "decision": {
+      "$ref": "#/$defs/TypoDecision"
+    },
+    "fixed_text": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Fixed Text"
+    },
+    "add_to_dict": {
+      "default": false,
+      "title": "Add To Dict",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "decision"
+  ],
+  "title": "TypoPatch",
+  "type": "object"
+}

@@ -1,0 +1,234 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://smartcut.local/contracts/schemas/RenderSpec.json",
+  "x-contract-version": "2.0.0",
+  "$defs": {
+    "EncodeMode": {
+      "enum": [
+        "copy",
+        "reencode"
+      ],
+      "title": "EncodeMode",
+      "type": "string"
+    },
+    "Piece": {
+      "additionalProperties": false,
+      "properties": {
+        "src_start_ms": {
+          "minimum": 0,
+          "title": "Src Start Ms",
+          "type": "integer"
+        },
+        "src_end_ms": {
+          "minimum": 0,
+          "title": "Src End Ms",
+          "type": "integer"
+        },
+        "planned_start_ms": {
+          "minimum": 0,
+          "title": "Planned Start Ms",
+          "type": "integer"
+        },
+        "labels": {
+          "$ref": "#/$defs/PieceLabels"
+        },
+        "origin_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Origin Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "src_start_ms",
+        "src_end_ms",
+        "planned_start_ms"
+      ],
+      "title": "Piece",
+      "type": "object"
+    },
+    "PieceLabels": {
+      "additionalProperties": false,
+      "description": "片段所屬的大綱節點。精簡版中的空檔片段 ``unit_id`` 為 null。",
+      "properties": {
+        "axis_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Axis Id"
+        },
+        "unit_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unit Id"
+        },
+        "item_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Item Id"
+        }
+      },
+      "title": "PieceLabels",
+      "type": "object"
+    },
+    "Product": {
+      "enum": [
+        "unit_clips",
+        "axis_clips",
+        "condensed",
+        "highlights"
+      ],
+      "title": "Product",
+      "type": "string"
+    },
+    "SubtitleSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "sidecar_srt": {
+          "default": true,
+          "title": "Sidecar Srt",
+          "type": "boolean"
+        },
+        "ass": {
+          "default": false,
+          "title": "Ass",
+          "type": "boolean"
+        },
+        "title_levels": {
+          "items": {
+            "$ref": "#/$defs/TitleLevel"
+          },
+          "title": "Title Levels",
+          "type": "array"
+        },
+        "title_mode": {
+          "$ref": "#/$defs/TitleMode",
+          "default": "first_n"
+        },
+        "first_n_ms": {
+          "default": 5000,
+          "minimum": 0,
+          "title": "First N Ms",
+          "type": "integer"
+        }
+      },
+      "title": "SubtitleSpec",
+      "type": "object"
+    },
+    "TitleLevel": {
+      "enum": [
+        "course",
+        "axis",
+        "unit",
+        "item"
+      ],
+      "title": "TitleLevel",
+      "type": "string"
+    },
+    "TitleMode": {
+      "enum": [
+        "persist",
+        "first_n"
+      ],
+      "title": "TitleMode",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "一支輸出影片的規劃。``key`` 格式：``unit:U01``、``axis:A03``、``condensed``、``highlights``；\n學生版另加 ``:student`` 後綴（例如 ``unit:U08:student``）。",
+  "properties": {
+    "key": {
+      "title": "Key",
+      "type": "string"
+    },
+    "product": {
+      "$ref": "#/$defs/Product"
+    },
+    "student": {
+      "default": false,
+      "title": "Student",
+      "type": "boolean"
+    },
+    "display_title": {
+      "title": "Display Title",
+      "type": "string"
+    },
+    "filename_stem": {
+      "title": "Filename Stem",
+      "type": "string"
+    },
+    "subdir": {
+      "default": "",
+      "title": "Subdir",
+      "type": "string"
+    },
+    "encode": {
+      "$ref": "#/$defs/EncodeMode"
+    },
+    "pieces": {
+      "items": {
+        "$ref": "#/$defs/Piece"
+      },
+      "title": "Pieces",
+      "type": "array"
+    },
+    "expected_duration_ms": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Expected Duration Ms",
+      "type": "integer"
+    },
+    "est_seconds": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Est Seconds"
+    },
+    "subtitle": {
+      "$ref": "#/$defs/SubtitleSpec"
+    },
+    "warnings": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Warnings",
+      "type": "array"
+    }
+  },
+  "required": [
+    "key",
+    "product",
+    "display_title",
+    "filename_stem",
+    "encode"
+  ],
+  "title": "RenderSpec",
+  "type": "object"
+}

@@ -1,0 +1,431 @@
+{
+  "format": "smartcut-fixture/outline",
+  "version": 1,
+  "duration_ms": 2100000,
+  "course": {"title": "小法課程｜學習心智圖大綱", "date_text": "2026 年 12 月 21 日｜拜師座談", "date_iso": "2026-12-21"},
+  "axes": [
+    {
+      "no": 1,
+      "title": "法服與派別規範",
+      "unit_nos": [1, 4, 9],
+      "ranges": [
+        {"start_ms": 38000, "end_ms": 112000, "raw": "00:00:38--00:01:52"},
+        {"start_ms": 790000, "end_ms": 906000, "raw": "00:13:10--00:15:06"},
+        {"start_ms": 1526000, "end_ms": 1885000, "raw": "00:25:26--00:31:25"}
+      ]
+    },
+    {
+      "no": 2,
+      "title": "拜師與師承倫理",
+      "unit_nos": [2],
+      "ranges": [{"start_ms": 352000, "end_ms": 545000, "raw": "00:05:52--00:09:05"}]
+    },
+    {
+      "no": 3,
+      "title": "法器與請示",
+      "unit_nos": [3],
+      "ranges": [{"start_ms": 545000, "end_ms": 750000, "raw": "00:09:05--00:12:30"}]
+    },
+    {
+      "no": 4,
+      "title": "請神與咒語",
+      "unit_nos": [5],
+      "ranges": [{"start_ms": 906000, "end_ms": 1050000, "raw": "00:15:06--00:17:30"}]
+    },
+    {
+      "no": 5,
+      "title": "營兵結界與淨壇",
+      "unit_nos": [6, 7],
+      "ranges": [{"start_ms": 1050000, "end_ms": 1360000, "raw": "00:17:30--00:22:40"}]
+    },
+    {
+      "no": 6,
+      "title": "五寶與操寶安全",
+      "unit_nos": [8],
+      "ranges": [{"start_ms": 1375000, "end_ms": 1526000, "raw": "00:22:55--00:25:26"}]
+    },
+    {
+      "no": 7,
+      "title": "傳承與學習建議",
+      "unit_nos": [10],
+      "ranges": [{"start_ms": 1900000, "end_ms": 2070000, "raw": "00:31:40--00:34:30"}]
+    }
+  ],
+  "units": [
+    {
+      "no": 1,
+      "title": "法師正統法服與東南亞小法發展現況",
+      "range": {"start_ms": 0, "end_ms": 340000, "raw": "00:00:00 – 00:05:40"},
+      "core": "認識正規法服的組成，以及小法在東南亞的傳承現況",
+      "items": [
+        {
+          "no": 1,
+          "title": "正規法服組成",
+          "desc": "頭巾、法裙、肚兜與腰帶的名稱和穿戴順序",
+          "ranges": [
+            {"start_ms": 0, "end_ms": 37000, "raw": "00:00:00--00:00:37"},
+            {"start_ms": 140000, "end_ms": 182000, "raw": "00:02:20--00:03:02"}
+          ],
+          "student_note": null,
+          "auto_numbered": false,
+          "tracked_insert": false
+        },
+        {
+          "no": 2,
+          "title": "派別服飾差異",
+          "desc": "閭山派與三奶派在服飾顏色上的區別",
+          "ranges": [{"start_ms": 38000, "end_ms": 112000, "raw": "00:00:38--00:01:52"}],
+          "student_note": null,
+          "auto_numbered": false,
+          "tracked_insert": false
+        },
+        {
+          "no": 3,
+          "title": "法服穿戴禁忌",
+          "desc": "穿戴法服前後的禁忌與行止",
+          "ranges": [{"start_ms": 113000, "end_ms": 139000, "raw": "00:01:53--00:02:19"}],
+          "student_note": null,
+          "auto_numbered": false,
+          "tracked_insert": false
+        },
+        {
+          "no": 4,
+          "title": "東南亞小法發展現況",
+          "desc": "新加坡與馬來西亞宮壇的傳承方式和招生困境",
+          "ranges": [{"start_ms": 183000, "end_ms": 340000, "raw": "00:03:03--00:05:40"}],
+          "student_note": null,
+          "auto_numbered": false,
+          "tracked_insert": false
+        }
+      ]
+    },
+    {
+      "no": 2,
+      "title": "拜師禮儀與師承倫理",
+      "range": {"start_ms": 352000, "end_ms": 545000, "raw": "00:05:52 – 00:09:05"},
+      "core": "理解拜師的意義，以及師徒之間應守的分寸",
+      "items": [
+        {
+          "no": 1,
+          "title": "拜師前的準備",
+          "desc": "稟告家人、備妥供品與紅包",
+          "ranges": [{"start_ms": 352000, "end_ms": 420000, "raw": "00:05:52--00:07:00"}],
+          "student_note": null,
+          "auto_numbered": false,
+          "tracked_insert": false
+        },
+        {
+          "no": 2,
+          "title": "拜師儀式流程",
+          "desc": "上香、敬茶、行禮與師父開示的先後",
+          "ranges": [{"start_ms": 421000, "end_ms": 490000, "raw": "00:07:01--00:08:10"}],
+          "student_note": null,
+          "auto_numbered": false,
+          "tracked_insert": true
+        },
+        {
+          "no": 3,
+          "title": "師承倫理與戒律",
+          "desc": "尊師重道，不得私自對外傳授",
+          "ranges": [{"start_ms": 491000, "end_ms": 545000, "raw": "00：08：11--00：09：05"}],
+          "student_note": null,
+          "auto_numbered": false,
+          "tracked_insert": false
+        }
+      ]
+    },
+    {
+      "no": 3,
+      "title": "法器認識與擲杯請示",
+      "range": {"start_ms": 545000, "end_ms": 750000, "raw": "00:09:05 – 00:12:30"},
+      "core": "熟悉常用法器的用途，學會用擲杯向神明請示",
+      "items": [
+        {
+          "no": 1,
+          "title": "常用法器介紹",
+          "desc": "法索、帝鐘、龍角與法尺的用途",
+          "ranges": [{"start_ms": 545000, "end_ms": 619000, "raw": "00:09:05--00:10:19"}],
+          "student_note": null,
+          "auto_numbered": false,
+          "tracked_insert": false
+        },
+        {
+          "no": 2,
+          "title": "擲杯的判讀方式",
+          "desc": "聖杯、笑杯、陰杯的判讀與擲杯次數",
+          "ranges": [{"start_ms": 620000, "end_ms": 690000, "raw": "00:10:20--00:11:30"}],
+          "student_note": null,
+          "auto_numbered": false,
+          "tracked_insert": false
+        },
+        {
+          "no": 3,
+          "title": "法器的保存與清淨",
+          "desc": "法器收藏的位置與清淨方式",
+          "ranges": [{"start_ms": 691000, "end_ms": 725000, "raw": "00:11:31--00:12:05"}],
+          "student_note": null,
+          "auto_numbered": false,
+          "tracked_insert": false
+        }
+      ]
+    },
+    {
+      "no": 4,
+      "title": "各派別法服規範與辨識",
+      "range": {"start_ms": 790000, "end_ms": 906000, "raw": "00:13:10 – 00:15:06"},
+      "core": "從顏色與配件辨識不同派別的法服規範",
+      "items": [
+        {
+          "no": 1,
+          "title": "紅頭與黑頭的辨識",
+          "desc": "紅頭法師與黑頭法師在頭巾上的差別",
+          "ranges": [{"start_ms": 790000, "end_ms": 845000, "raw": "00:13:10–00:14:05"}],
+          "student_note": null,
+          "auto_numbered": false,
+          "tracked_insert": false
+        },
+        {
+          "no": 2,
+          "title": "頭巾與法裙的配色",
+          "desc": "五方配色與各宮壇的自訂規範",
+          "ranges": [{"start_ms": 846000, "end_ms": 906000, "raw": "00:14:06–00:15:06"}],
+          "student_note": null,
+          "auto_numbered": false,
+          "tracked_insert": false
+        }
+      ]
+    },
+    {
+      "no": 5,
+      "title": "請神科儀與咒語唸誦",
+      "range": {"start_ms": 906000, "end_ms": 1050000, "raw": "00:15:06--00:17:30"},
+      "core": "掌握請神的步驟與唸誦的節奏",
+      "items": [
+        {
+          "no": 1,
+          "title": "請神的步驟",
+          "desc": "淨口、上香、唸請神咒、迎駕",
+          "ranges": [{"start_ms": 906000, "end_ms": 955000, "raw": "00:15:06--00:15:55"}],
+          "student_note": null,
+          "auto_numbered": true,
+          "tracked_insert": false
+        },
+        {
+          "no": 2,
+          "title": "咒語唸誦的節奏",
+          "desc": "唸咒時的呼吸、斷句與鑼鼓配合",
+          "ranges": [{"start_ms": 956000, "end_ms": 1000000, "raw": "00:15:56--00:16:40"}],
+          "student_note": null,
+          "auto_numbered": true,
+          "tracked_insert": false
+        },
+        {
+          "no": 3,
+          "title": "起乩時的護持",
+          "desc": "護持人員的站位與應變",
+          "ranges": [{"start_ms": 1001000, "end_ms": 1050000, "raw": "00:16:41--00:17:30"}],
+          "student_note": "起乩時的刺激手法具危險性，文字版不予記載。",
+          "auto_numbered": true,
+          "tracked_insert": false
+        }
+      ]
+    },
+    {
+      "no": 6,
+      "title": "操營結界與安五營",
+      "range": {"start_ms": 1050000, "end_ms": 1193000, "raw": "00:17:30 – 00:19:53"},
+      "core": "認識五營兵將與結界的次序",
+      "items": [
+        {
+          "no": 1,
+          "title": "五營兵將的配置",
+          "desc": "東南西北四營與中營的旗色與兵將",
+          "ranges": [{"start_ms": 1050000, "end_ms": 1120000, "raw": "00:17:30–00:18:40"}],
+          "student_note": null,
+          "auto_numbered": false,
+          "tracked_insert": false
+        },
+        {
+          "no": 2,
+          "title": "結界安營的步驟",
+          "desc": "插營旗、結界、調兵的先後次序",
+          "ranges": [{"start_ms": 1121000, "end_ms": 1193000, "raw": "00:18:41–00:19:53"}],
+          "student_note": null,
+          "auto_numbered": false,
+          "tracked_insert": false
+        }
+      ]
+    },
+    {
+      "no": 7,
+      "title": "淨身淨壇與敕水科儀",
+      "range": {"start_ms": 1191000, "end_ms": 1360000, "raw": "00:19:51 – 00:22:40"},
+      "core": "科儀開始前的清淨功夫",
+      "items": [
+        {
+          "no": 1,
+          "title": "淨身的準備",
+          "desc": "齋戒、沐浴與淨身水的調配",
+          "ranges": [{"start_ms": 1191000, "end_ms": 1270000, "raw": "00:19:51--00:21:10"}],
+          "student_note": null,
+          "auto_numbered": true,
+          "tracked_insert": false
+        },
+        {
+          "no": 2,
+          "title": "淨壇與敕水",
+          "desc": "敕水、灑淨與壇場的方位",
+          "ranges": [{"start_ms": 1271000, "end_ms": 1360000, "raw": "00:21:11--00:22:40"}],
+          "student_note": null,
+          "auto_numbered": true,
+          "tracked_insert": true
+        }
+      ]
+    },
+    {
+      "no": 8,
+      "title": "五寶意義與操寶安全",
+      "range": {"start_ms": 1375000, "end_ms": 1526000, "raw": "00:22:55—00:25:26"},
+      "core": "了解五寶的象徵，以安全為第一原則",
+      "items": [
+        {
+          "no": 1,
+          "title": "五寶的名稱與意義",
+          "desc": "七星劍、鯊魚劍、銅棍、月斧、刺球的象徵",
+          "ranges": [{"start_ms": 1375000, "end_ms": 1430000, "raw": "00:22:55～00:23:50"}],
+          "student_note": null,
+          "auto_numbered": false,
+          "tracked_insert": false
+        },
+        {
+          "no": 2,
+          "title": "操寶的安全原則",
+          "desc": "師父在場、器械檢查與救護準備",
+          "ranges": [{"start_ms": 1431000, "end_ms": 1475000, "raw": "00:23:51--00:24:35"}],
+          "student_note": "實際穿刺手法屬危險操作，本版省略。",
+          "auto_numbered": false,
+          "tracked_insert": false
+        },
+        {
+          "no": 3,
+          "title": "事後照護與禁忌",
+          "desc": "休息、照護與飲食上的禁忌",
+          "ranges": [{"start_ms": 1476000, "end_ms": 1526000, "raw": "00:24:36--00:25:26"}],
+          "student_note": null,
+          "auto_numbered": false,
+          "tracked_insert": false
+        }
+      ]
+    },
+    {
+      "no": 9,
+      "title": "法服保養與出陣實務",
+      "range": {"start_ms": 1526000, "end_ms": 1885000, "raw": "00:25:26 – 00:31:25"},
+      "core": "讓法服耐用又合乎出陣禮節",
+      "items": [
+        {
+          "no": 1,
+          "title": "出陣前的法服檢查",
+          "desc": "檢查縫線、扣帶與頭巾是否牢固",
+          "ranges": [{"start_ms": 1526000, "end_ms": 1640000, "raw": "00:25:26--00:27:20"}],
+          "student_note": null,
+          "auto_numbered": true,
+          "tracked_insert": false
+        },
+        {
+          "no": 2,
+          "title": "汗濕與清洗保養",
+          "desc": "陰乾、手洗與避免褪色",
+          "ranges": [{"start_ms": 1641000, "end_ms": 1750000, "raw": "00:27:21--00:29:10"}],
+          "student_note": null,
+          "auto_numbered": true,
+          "tracked_insert": false
+        },
+        {
+          "no": 3,
+          "title": "收納與交接",
+          "desc": "收納袋、清冊與交接登記",
+          "ranges": [{"start_ms": 1751000, "end_ms": 1800000, "raw": "00:29:11--00:30:00"}],
+          "student_note": null,
+          "auto_numbered": true,
+          "tracked_insert": false
+        },
+        {
+          "no": 4,
+          "title": "現場問答與經驗分享",
+          "desc": "學員提問與講師回應",
+          "ranges": [{"start_ms": 1801000, "end_ms": 1885000, "raw": "00:30:01--00:31:25"}],
+          "student_note": null,
+          "auto_numbered": true,
+          "tracked_insert": false
+        }
+      ]
+    },
+    {
+      "no": 10,
+      "title": "結語與學習建議",
+      "range": {"start_ms": 1900000, "end_ms": 2070000, "raw": "00:31:40 – 00:34:30"},
+      "core": "規劃下一階段的學習次第",
+      "items": [
+        {
+          "no": 1,
+          "title": "學習次第建議",
+          "desc": "先禮儀、次經咒、後科儀",
+          "ranges": [{"start_ms": 1900000, "end_ms": 1980000, "raw": "00:31:40--00:33:00"}],
+          "student_note": null,
+          "auto_numbered": false,
+          "tracked_insert": false
+        },
+        {
+          "no": 2,
+          "title": "作業提醒與下次預告",
+          "desc": "心得作業、服裝量身與下次上課日期",
+          "ranges": [{"start_ms": 1981000, "end_ms": 2070000, "raw": "00:33:01--00:34:30"}],
+          "student_note": null,
+          "auto_numbered": false,
+          "tracked_insert": false
+        }
+      ]
+    }
+  ],
+  "review_notes": [
+    {
+      "text": "第六單元結束時間 00:19:53 與第七單元開始時間 00:19:51 重疊約 2 秒，待確認。",
+      "ranges": [],
+      "times_ms": [1193000, 1191000],
+      "unit_no": 6,
+      "item_no": null
+    },
+    {
+      "text": "第三單元第 2 項（00:10:20--00:11:30）內容疑似與擲杯無關，請回放確認。",
+      "ranges": [{"start_ms": 620000, "end_ms": 690000}],
+      "times_ms": [],
+      "unit_no": 3,
+      "item_no": 2
+    },
+    {
+      "text": "00:12:30 – 00:13:10 原稿未編入任何單元。",
+      "ranges": [{"start_ms": 750000, "end_ms": 790000}],
+      "times_ms": [],
+      "unit_no": null,
+      "item_no": null
+    }
+  ],
+  "overlaps": [{"span": {"start_ms": 1191000, "end_ms": 1193000}, "items": [[6, 2], [7, 1]]}],
+  "gaps": [
+    {"start_ms": 340000, "end_ms": 352000},
+    {"start_ms": 750000, "end_ms": 790000},
+    {"start_ms": 1360000, "end_ms": 1375000},
+    {"start_ms": 1885000, "end_ms": 1900000},
+    {"start_ms": 2070000, "end_ms": 2100000}
+  ],
+  "item_level_gaps_over_5s": [
+    {"start_ms": 340000, "end_ms": 352000},
+    {"start_ms": 725000, "end_ms": 790000},
+    {"start_ms": 1360000, "end_ms": 1375000},
+    {"start_ms": 1885000, "end_ms": 1900000},
+    {"start_ms": 2070000, "end_ms": 2100000}
+  ],
+  "axis_mismatch_axis_nos": [1],
+  "deleted_by_tracked_changes": {"item_title": "舊版請神注意事項", "texts": ["舊版請神注意事項", "簡介", "00:07:01--00:07:50"]}
+}

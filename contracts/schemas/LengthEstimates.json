@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://smartcut.local/contracts/schemas/LengthEstimates.json",
+  "x-contract-version": "2.0.0",
+  "title": "LengthEstimates",
+  "$defs": {
+    "Product": {
+      "enum": [
+        "unit_clips",
+        "axis_clips",
+        "condensed",
+        "highlights"
+      ],
+      "title": "Product",
+      "type": "string"
+    },
+    "ProductEstimate": {
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Count",
+          "type": "integer"
+        },
+        "total_ms": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Total Ms",
+          "type": "integer"
+        }
+      },
+      "title": "ProductEstimate",
+      "type": "object"
+    }
+  },
+  "additionalProperties": {
+    "$ref": "#/$defs/ProductEstimate"
+  },
+  "propertyNames": {
+    "$ref": "#/$defs/Product"
+  },
+  "type": "object"
+}

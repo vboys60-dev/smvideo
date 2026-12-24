@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+.hypothesis/
+.fixtures_cache/
+*_剪輯輸出/
+.work/
+.DS_Store
+.claude/

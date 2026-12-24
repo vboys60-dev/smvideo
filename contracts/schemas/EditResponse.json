@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://smartcut.local/contracts/schemas/EditResponse.json",
+  "x-contract-version": "2.0.0",
+  "$defs": {
+    "Product": {
+      "enum": [
+        "unit_clips",
+        "axis_clips",
+        "condensed",
+        "highlights"
+      ],
+      "title": "Product",
+      "type": "string"
+    },
+    "ProductEstimate": {
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Count",
+          "type": "integer"
+        },
+        "total_ms": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Total Ms",
+          "type": "integer"
+        }
+      },
+      "title": "ProductEstimate",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "所有 PATCH／PUT／POST 編輯端點的回應：更新後的物件與受影響的長度預估。",
+  "properties": {
+    "item": {
+      "default": null,
+      "title": "Item"
+    },
+    "estimates": {
+      "additionalProperties": {
+        "$ref": "#/$defs/ProductEstimate"
+      },
+      "propertyNames": {
+        "$ref": "#/$defs/Product"
+      },
+      "title": "Estimates",
+      "type": "object"
+    },
+    "reanalyze_needed": {
+      "default": false,
+      "title": "Reanalyze Needed",
+      "type": "boolean"
+    }
+  },
+  "title": "EditResponse",
+  "type": "object"
+}
