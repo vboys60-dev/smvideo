@@ -591,6 +591,8 @@ export function createStore(api, { pollMs = 500, syncDelayMs = 300, uiDelayMs = 
   const startAnalyze = (options = { keep_edits: true }) => startJob(() => api.analyze(options));
   const startRender = (options = {}) => startJob(() => api.render(options));
   const startLlm = (task) => startJob(() => api.llmRun(task));
+  /** 訂閱版 CLI 分析；choice = {tool, model, effort}。 */
+  const startLlmCli = (task, choice) => startJob(() => api.llmCliRun(task, choice));
 
   async function cancelJob(id) {
     const job = await api.cancelJob(id);
@@ -697,7 +699,7 @@ export function createStore(api, { pollMs = 500, syncDelayMs = 300, uiDelayMs = 
     patchHighlight, setHighlightOrder, regenerateHighlights,
     patchTypo, updateSettings, updateOutputs, updateStudent,
     acceptSuggestion, rejectSuggestion, confirm,
-    startAnalyze, startRender, startLlm, trackJob, cancelJob, activeJob, resumeJobs,
+    startAnalyze, startRender, startLlm, startLlmCli, trackJob, cancelJob, activeJob, resumeJobs,
     updateUi,
     saveUiNow, select, clearSelection, isSelected, setPlayhead, setActiveProduct, sendPlayerCommand,
     find, destroy,

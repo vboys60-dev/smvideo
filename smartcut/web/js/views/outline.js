@@ -8,6 +8,7 @@ import { h, append, clear, isTypingTarget } from "../../components/dom.js";
 import { createCheckboxTree } from "../../components/checkbox_tree.js";
 import { emptyState } from "../../components/placeholder.js";
 import { confirmDialog } from "../../components/modal.js";
+import { createCliPanel } from "../../components/llm_cli.js";
 import { createProgress } from "../../components/progress.js";
 import { toast, toastError } from "../../components/toast.js";
 import { formatDateTime, formatDuration, formatSpan, formatTime, parseTime } from "../util/time.js";
@@ -65,6 +66,7 @@ const expandedMemo = new Map();
 const drafts = new Map(); // 節點 ID -> 未套用的表單內容
 let llmTask = "match"; // 匯出提示與直接分析的項目
 let seenJobs = new Set();
+const jobVia = new Map(); // 分析工作 ID -> 用什麼跑的（寫進結果報告）
 let lastProjectId = null;
 
 // ---- 純函式 ---------------------------------------------------------------
@@ -1144,13 +1146,14 @@ export function mount(el, ctx) {
     );
   }
 
-  /** 把匯入結果（ImportReport）的摘要存進專案，重新整理後還看得到。 */
-  function saveReport(report) {
+  /** 把匯入結果（ImportReport）的摘要存進專案，重新整理後還看得到。via 是產生結果的方式。 */
+  function saveReport(report, via = null) {
     const part = (items = []) => ({ count: items.length, items: items.slice(0, REPORT_LIMIT) });
     store.updateUi((ui) => {
       ui.llm_report = {
         at: new Date().toISOString(),
         task: report.task,
+        via,
         total: report.total,
         accepted: report.accepted.length,
         skipped_locked: report.skipped_locked.length,
@@ -1171,7 +1174,7 @@ export function mount(el, ctx) {
         "p",
         null,
         h("strong", null, `上次的${LLM_TASK[report.task] ?? report.task}結果`),
-        h("span", { class: "muted" }, `（${formatDateTime(report.at)}）`),
+        h("span", { class: "muted" }, `（${[formatDateTime(report.at), report.via].filter(Boolean).join("，")}）`),
         `：共 ${report.total} 筆，新增建議 ${report.accepted} 筆`,
         report.skipped_locked ? `，已鎖定略過 ${report.skipped_locked} 筆` : "",
       ),
@@ -1208,7 +1211,7 @@ export function mount(el, ctx) {
         if (!picked) return;
         try {
           await store.flush();
-          saveReport(await api.llmImport(await picked.text()));
+          saveReport(await api.llmImport(await picked.text()), "匯入檔");
           await store.reload(); // 重新載入後整頁重畫
         } catch (error) {
           toastError(error, "匯入失敗");
@@ -1223,6 +1226,8 @@ export function mount(el, ctx) {
     }, Object.entries(LLM_TASK).map(([value, text]) => h("option", { value }, text)));
     taskSelect.value = llmTask;
     const report = p.ui?.llm_report;
+    // 重畫會換掉整個區塊，記住焦點在哪個控制項
+    const focused = dom.llm.contains(document.activeElement) ? document.activeElement.dataset.focus : null;
     clear(dom.llm).append(
       section(
         `LLM 建議（待處理 ${open.length}）`,
@@ -1256,10 +1261,46 @@ export function mount(el, ctx) {
           h("button", { type: "button", class: "btn btn-small", onclick: () => file.click() }, "匯入結果 JSON…"),
           file,
         ),
+        cliPanel.render(),
         directLlm(),
+        llmStatus(),
         report?.rejected?.items ? reportView(report) : null,
       ),
     );
+    if (focused) {
+      const el = dom.llm.querySelector(`[data-focus="${focused}"]`);
+      el?.focus();
+      if (el?.type === "text") el.setSelectionRange(el.value.length, el.value.length);
+    }
+  }
+
+  // ---- 分析工作（Claude API 與訂閱版 CLI 共用進度列） --------------------------
+
+  const cliPanel = createCliPanel({
+    ctx,
+    getTask: () => [llmTask, LLM_TASK[llmTask]],
+    rerender: () => {
+      if (tree) renderLlm();
+    },
+    onStarted: (job, via) => jobVia.set(job.id, via),
+  });
+
+  /** 進行中顯示進度與取消；最後一次失敗或取消時說明。 */
+  function llmStatus() {
+    const job = store.activeJob("llm");
+    if (job) {
+      llmProgress ??= createProgress({
+        label: "AI 分析",
+        onCancel: () => store.cancelJob(store.activeJob("llm")?.id).catch((error) => toastError(error, "取消失敗")),
+      });
+      llmProgress.update(job);
+      return llmProgress.el;
+    }
+    llmProgress = null;
+    const last = Object.values(store.getState().jobs).filter((j) => j.kind === "llm").pop();
+    if (last?.status === "failed") return h("p", { class: "v-outline-error v-outline-llm-failed" }, `AI 分析失敗：${last.error ?? "未知錯誤"}`);
+    if (last?.status === "cancelled") return h("p", { class: "muted v-outline-llm-cancelled" }, "AI 分析已取消，沒有新增任何建議。");
+    return null;
   }
 
   // ---- 直接呼叫 Claude API（選用，預設關閉） ----------------------------------
@@ -1284,14 +1325,6 @@ export function mount(el, ctx) {
         : env?.llm_key_present === false
           ? "找不到金鑰。請設定環境變數 ANTHROPIC_API_KEY 後重新啟動 smartcut。"
           : "";
-    if (!job) llmProgress = null;
-    else {
-      llmProgress ??= createProgress({
-        label: "Claude 分析",
-        onCancel: () => store.cancelJob(store.activeJob("llm")?.id).catch((error) => toastError(error, "取消失敗")),
-      });
-      llmProgress.update(job);
-    }
     return h(
       "div",
       { class: "v-outline-direct" },
@@ -1319,7 +1352,6 @@ export function mount(el, ctx) {
             onclick: runLlm,
           }, "直接呼叫 Claude API 分析…")
         : null,
-      llmProgress?.el ?? null,
     );
   }
 
@@ -1336,7 +1368,8 @@ export function mount(el, ctx) {
         { title: "送出到 Claude API", okLabel: "送出", signal: ctx.signal },
       );
       if (!ok || ctx.signal.aborted) return;
-      await store.startLlm(task);
+      const job = await store.startLlm(task);
+      jobVia.set(job.id, `Claude API・${model}`);
     } catch (error) {
       toastError(error, "無法開始分析");
     }
@@ -1453,7 +1486,7 @@ export function mount(el, ctx) {
 
   function takeJob(job) {
     seenJobs.add(job.id);
-    if (job.result?.rejected) saveReport(job.result);
+    if (job.result?.rejected) saveReport(job.result, jobVia.get(job.id));
     renderLlm();
   }
 

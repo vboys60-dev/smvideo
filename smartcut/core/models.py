@@ -21,7 +21,7 @@ from typing import Annotated, Any, Literal, Union
 
 from pydantic import BaseModel, ConfigDict, Field, NonNegativeInt, model_validator
 
-CONTRACT_VERSION = "2.3.0"
+CONTRACT_VERSION = "2.4.0"
 """資料契約版本（semver）。契約有任何變更就遞增，記錄在 docs/contracts-changelog.md。"""
 
 PROJECT_SCHEMA = "smartcut/project"
@@ -514,11 +514,16 @@ class EncodeSettings(Model):
 
 
 class LlmSettings(Model):
-    """路徑 C（Claude API）設定。Q7：預設停用，需要手動開啟並設定金鑰。"""
+    """路徑 C（Claude API）與路徑 D（訂閱版 CLI）設定。兩者都預設停用，需要手動開啟（Q7）。"""
 
     api_enabled: bool = False
     model: str = "claude-opus-5-6"
     effort: Literal["low", "medium", "high"] = "medium"
+    # 路徑 D（v2.4.0 新增）。None 表示沿用偵測到的工具預設值；實際呼叫前一律經 local_cli.resolve_choice 驗證。
+    cli_enabled: bool = False
+    cli_tool: str | None = None
+    cli_model: str | None = None
+    cli_effort: str | None = None
 
 
 class Settings(Model):

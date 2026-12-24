@@ -202,7 +202,7 @@ export function unmount() {
 | `reload()` | 直接用 `ctx.api` 改了專案（CSV 匯回、LLM 匯入）之後重新載入 |
 | `flush()` | 等排隊中的編輯與同步完成 |
 | `confirm(hash)` | `POST /api/confirm` |
-| `startAnalyze({keep_edits})`、`startRender({keys})`、`startLlm(task)` | 回 `Job` 並自動輪詢 |
+| `startAnalyze({keep_edits})`、`startRender({keys})`、`startLlm(task)`、`startLlmCli(task, {tool, model, effort})` | 回 `Job` 並自動輪詢（`startLlmCli` 是訂閱版 CLI） |
 | `trackJob(job)` | 追蹤工作（例如 peaks 的 202），resolve 最後的 `Job`；同一工作只輪詢一次 |
 | `cancelJob(id)`、`activeJob(kind)` | |
 
@@ -229,7 +229,7 @@ await ctx.store.startRender({ keys });        // CONFIRM_REQUIRED 時要求重�
 | `active_product` | 目前檢視的成品 | store |
 | `outline_view` | `unit`／`axis` | outline |
 | `timeline` | `{zoom_pps, scroll_ms, playhead_ms, snap}` | timeline |
-| `llm_report` | 上次 LLM 結果的摘要（拒絕、未判斷各最多 100 筆） | outline |
+| `llm_report` | 上次 LLM 結果的摘要（拒絕、未判斷各最多 100 筆；`via` 是用什麼跑的） | outline |
 
 `select(ids, {source})`、`clearSelection()`、`isSelected(id)`、`setPlayhead(ms, {playing, source})`、
 `setActiveProduct(product, {key, source})`、`sendPlayerCommand(command, {source})`、
