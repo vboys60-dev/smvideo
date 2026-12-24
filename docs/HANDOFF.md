@@ -3,18 +3,23 @@
 > 給下一個接手的 session／agent。先讀完這份，再讀 `PLAN.md`（v0.3）與 `docs/contracts-changelog.md`。
 
 ## 1. 目前狀態（2026-12-24）
-- **Wave 0、Wave 1 已完成並合併到 main**（PR #2、#3）。
-- **Wave 2：13 個任務全部完成並合併在分支 `claude/wave2`**，已開 PR [vboys60-dev/smvideo#4](https://github.com/vboys60-dev/smvideo/pull/4)，**尚未合併到 main**。
-  - 契約 **2.2.1**（T23 的文件請求：copy 長度判準改成「和實測片段總和比 ±2 秒」，無欄位變更）。
-  - `pytest -q` 1166 passed、19 skipped；`-m slow tests/integration/test_render.py` 13 passed（約 4 分鐘，需要 `.fixtures_cache/`，沒有時先跑 `tests/fixtures/gen/make_all.py`）。
-  - 6 個畫面在模擬模式下一起載入沒有 console 錯誤。
-  - 協調者已檢查 T23：只改 `smartcut/core/render.py` 與新檔 `tests/integration/test_render.py`；下方「T23 完成報告摘要」的偏離 PLAN 各點都接受。
-- **使用者指示：開完 PR 後暫停**。目前停在這裡，等使用者說繼續。
-- **下一步（使用者說繼續後）**：
-  1. 使用者同意後合併 PR #4（`gh api -X PUT repos/vboys60-dev/smvideo/pulls/4/merge -f merge_method=merge`），清掉 Wave 2 的 worktree。
-  2. 開始 **Wave 3**：先 T30（管線串接與 CLI，Opus），再 T40（GUI 整合，Opus）∥ T41（端到端測試，Sonnet）∥ T51（使用文件，Haiku）。
-  3. Wave 4：T50 在使用者的 Mac 上實機驗收（需要使用者參與與真實樣本）。
-- **需求原文**：`docs/requirements.md`。**計畫**：`docs/PLAN.md` v0.3。
+- **Wave 0、1、2 已完成並合併到 main**（PR #2、#3、#4）。
+- **Wave 3 進行中**，分支 `claude/wave3`（已推送，**尚未開 PR**），契約 **2.3.0**。最近一次 `pytest -q`：1233 passed、21 skipped（約 2 分鐘）。
+  | 任務 | 狀態 |
+  |---|---|
+  | T30 管線串接與 CLI | 已合併；`-m slow tests/integration/test_pipeline.py` 2 passed |
+  | T40 GUI 與後端整合 | 已合併（`docs/manual-test.md` 是手動測試清單） |
+  | T51 使用文件 | 已合併（README） |
+  | T60a 一鍵呼叫訂閱版 CLI（核心＋`llm-tools`／`llm-auto`） | 已合併 |
+  | T41 端到端測試 | **執行中**，只寫 `tests/e2e/`，未 commit |
+  | T60b 一鍵呼叫的伺服器與畫面 | **執行中**，未 commit；授權它改 `LlmSettings`、升契約 2.4.0 |
+  - 執行中任務的 worktree 在 `.claude/worktrees/`（T41＝`agent-ab308ef671691bb24`，T60b＝`agent-af88f70b9119ea8e9`），分支名 `claude/wave3-t41`、`claude/wave3-t60b`。
+    **容器被回收時未推送的部分會遺失**，需照 PLAN 第 6 節的 T41、T60 重做。
+- **下一步**：
+  1. T41、T60b 回報後：檢查改動範圍、合併進 `claude/wave3`、跑全套與慢速／e2e 測試、推送。
+  2. 開 Wave 3 的 PR（`gh api repos/vboys60-dev/smvideo/pulls`，GraphQL 不能用），**等使用者同意再合併**。
+  3. Wave 4：T50 在使用者的 Mac 上實機驗收。
+- **需求原文**：`docs/requirements.md`。**計畫**：`docs/PLAN.md`（含 Wave 3 追加的 T60）。
 
 ## 2. 使用者已確認的決定
 - 技術選型：FastAPI＋本機網頁（原生 JS，wavesurfer.js 7.12.12 放在 `smartcut/web/vendor/`）。
@@ -22,10 +27,13 @@
 - **不把字軌封裝進 mp4**：字幕只輸出外掛 `….標題.srt`、`….逐字.srt`（可選 `.ass`），輸出影片只含影音（契約 2.0.0）。
 - 模型分配照 PLAN 第 6.0 節，effort 一律 high。
 - 每一波完成後開 PR，**使用者說要合併才合併**。
+- 使用者是**訂閱方案**：要能用訂閱帳號接 claude／codex／agy，可選工具、模型、檔位（T60）。
 - 未經使用者在 GUI 確認，不得輸出影片（T37 已做：確認核取方塊＋確認 hash）。
 
 ## 3. 還沒有的東西（等使用者提供）
-- 樣本 U1–U4：真實大綱 docx、剪映 SRT、5–10 分鐘 copy 切出的測試影片、原始影片的 `ffprobe` 輸出。目前全部用 T01 的合成資料。
+- **已收到**：真實大綱 docx（2026-12-21 拜師座談，00:35:18，10 單元、7 主軸），只在原 session 的上傳區，**沒有放進 repo**（私人教材，不要 commit）。
+  解析器已能讀出全部單元、細項、主軸與 4 則學生版編註；「原稿複查」表格內的時間備註沒讀到（排在單元之前），留到 T50。
+- 樣本 U2–U4 仍缺：同一堂課的剪映 SRT、5–10 分鐘 copy 切出的測試影片、原始影片的 `ffprobe` 輸出。
 - Mac 檢查：`bash spikes/mac/mac_check.sh` 的結果檔、QuickTime／VLC 接點檢查、剪映匯入 SRT 檢查（見 `docs/spike-ffmpeg.md` 第 9 節）。
   SRT 目前預設 UTF-8、不加 BOM、CRLF，等剪映實測再定。
 
@@ -52,8 +60,8 @@
 ## 7. 給新 session 的開場 prompt（可直接貼上）
 ```
 請讀 docs/HANDOFF.md、docs/PLAN.md、docs/contracts-changelog.md（smartcut 課程影片智能剪片工具）。
-Wave 0、1 已合併；Wave 2 的 13 個任務都合併在分支 claude/wave2，PR #4 等我同意。
-我同意後合併 PR #4，再依 PLAN 第 6.0 節的模型分配開始 Wave 3（T30 → T40 ∥ T41 ∥ T51）。
+Wave 0–2 已合併到 main；Wave 3 在分支 claude/wave3，依 HANDOFF 第 1 節確認 T41、T60b 的狀態
+（沒有推送的話依 PLAN 重做），合併後開 Wave 3 的 PR 給我看，我同意才合併。
 ```
 
 ## Wave 1 完成後給 Wave 2 的注意事項（協調者整理）
@@ -136,3 +144,21 @@ Wave 1（T10–T17）已合併，契約 2.1.0（見 `docs/contracts-changelog.md
 - **T25**：`RenderResult.measured` 已細分，可直接給 `build_chapters`。
 - **T41**：可重用測試檔的 `video_onsets`／`audio_onsets`／`make_marker_media`；mkv／ts 來源的 AAC priming 讓聲音比 SRT 晚約 21 ms，是來源性質。
 - **T50（Mac）**：確認 videotoolbox `-q:v 65` 與退回鏈；確認 Homebrew ffmpeg 的 3/23 秒啟發式是否相同（不同時安全網會警告）；校正 `estimate_render_seconds` 的經驗常數。
+
+## Wave 3 摘要（協調者整理）
+
+**還沒實測（要如實告訴使用者）**
+- 任何真的模型呼叫都沒做過：`claude` 只確認參數可解析（訂閱登入、回覆格式待第一次真跑確認）；`codex` 只用假端點測過；`agy` 因沒有停用工具的方法，不自動執行。
+- Claude API 路徑沒打過真的 API。
+- Mac：videotoolbox、瀏覽器開啟、Finder 顯示、播放器看字幕同步。
+
+**待使用者決定**
+- GUI 沒有 CSV 匯出／匯入按鈕（端點與 `api.js` 已有，目前只能用 CLI）。已詢問，尚未回覆。
+
+**已知缺口**
+- 取消勾選的成品，上次輸出的檔案不會刪除。
+- `llm-export --out` 預設是目前資料夾的 `llm/`，不是專案輸出資料夾。
+- 大清單（2000 段）改單一切點約 0.6 秒（core 的 `refresh_with_cues`）；建議日後在 core 提供 `apply_edits`。
+- `list_keyframes`、`benchmark_speed` 沒有取消參數。
+- 全套 `pytest -q` 超過 1 分鐘的目標（約 2 分鐘），可再把慢的測試標 `slow`。
+- 沒做 540p 預覽代理檔；多實例共用 cookie 名稱；`refresh_with_cues` 不更新 `NO_CUES`。
