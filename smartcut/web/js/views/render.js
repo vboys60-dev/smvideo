@@ -30,6 +30,8 @@ const STUDENT_MODES = [
   ["cut", "剪掉（另出學生版）", "一般版照常輸出，另外輸出一套剪掉這些段落的學生版。"],
   ["per_item", "逐一決定", "逐段選擇保留或剪掉，另外輸出學生版。"],
 ];
+// 「刪除無法生效」已經用 RenderSpec 的欄位顯示一行摘要，規劃器的同義警告不重複列出
+const INEFFECTIVE_WARNING = /處刪除.*(?:無法|未)生效|未生效的刪除/;
 const STALE_NOTICE = "內容在勾選確認後又有修改，請重新檢查後再次勾選確認。";
 
 let dispose = null;
@@ -224,7 +226,7 @@ export function mount(el, ctx) {
       for (const spec of specs) {
         const lost = ineffectiveCuts(spec);
         if (!lost?.count) continue;
-        spec.warnings.filter((w) => /處刪除.*(?:無法|未)生效/.test(w)).forEach((w) => counted.add(w));
+        spec.warnings.filter((w) => INEFFECTIVE_WARNING.test(w)).forEach((w) => counted.add(w));
         const limit = project().settings.encode.copy_ineffective_warn_ratio;
         const over = lost.ratio > limit;
         const percent = Math.round(lost.ratio * 100);
@@ -310,22 +312,17 @@ export function mount(el, ctx) {
           h(
             "span",
             null,
-            "字幕以外掛檔案輸出（標題 SRT、逐字 SRT），影片只含影像與聲音。",
+            `字幕以外掛檔案輸出：標題 SRT、逐字 SRT${p.outputs.ass ? "、ASS" : ""}。影片只含影像與聲音。`,
           ),
           h(
-            "label",
-            null,
-            h("input", {
-              type: "checkbox",
-              class: "v-render-ass",
-              checked: p.outputs.ass,
-              dataset: { focus: "ass" },
-              onchange: (e) =>
-                store.updateOutputs((draft) => {
-                  draft.ass = e.target.checked;
-                }),
-            }),
-            " 另外輸出 ASS 字幕",
+            "button",
+            {
+              type: "button",
+              class: "btn btn-small v-render-subtitle-settings",
+              dataset: { focus: "subtitles" },
+              onclick: () => ctx.navigate("subtitles"),
+            },
+            "變更字幕格式…",
           ),
         ),
       ),
@@ -613,14 +610,15 @@ export function mount(el, ctx) {
   function renderFiles() {
     const specs = S.plan ?? [];
     const overrides = project().outputs.filename_overrides;
-    const seen = new Map();
-    for (const spec of specs) {
-      const key = relativeName(spec).toLowerCase();
-      seen.set(key, (seen.get(key) ?? 0) + 1);
-    }
+    // 規劃器遇到同名檔案會自動加編號（_2、_3…），這裡把它標出來，避免使用者以為改名沒有生效
+    const taken = new Set(specs.map((spec) => relativeName(spec).toLowerCase()));
+    const isRenumbered = (spec) => {
+      const name = relativeName(spec).toLowerCase();
+      const base = name.replace(/_\d+\.mp4$/, ".mp4");
+      return base !== name && taken.has(base);
+    };
     const rows = specs.map((spec) => {
       const overridden = Object.hasOwn(overrides, spec.key);
-      const duplicate = seen.get(relativeName(spec).toLowerCase()) > 1;
       const input = h("input", {
         type: "text",
         class: "input v-render-name",
@@ -640,7 +638,7 @@ export function mount(el, ctx) {
         h("span", { class: "mono" }, ".mp4"),
         h("span", { class: "v-render-sidecars muted" }, sidecars(spec).join("　")),
         h("span", { class: "v-render-duration muted mono" }, formatDuration(spec.expected_duration_ms)),
-        duplicate ? h("span", { class: "badge badge-warn" }, "檔名重複") : null,
+        isRenumbered(spec) ? h("span", { class: "badge badge-warn" }, "檔名重複，已加編號") : null,
         overridden
           ? h(
               "button",
@@ -943,8 +941,7 @@ export function mount(el, ctx) {
 
   // ---- 結果 ----------------------------------------------------------------
 
-  const canReveal = () =>
-    !S.revealBroken && (host.kind === "electron" || /darwin|mac/i.test(S.env?.platform ?? ""));
+  const canReveal = () => !S.revealBroken && (host.kind === "electron" || Boolean(S.env?.can_reveal));
 
   async function reveal(path) {
     try {

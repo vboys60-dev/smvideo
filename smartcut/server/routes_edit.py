@@ -12,18 +12,20 @@ from datetime import datetime
 from typing import Any
 
 from fastapi import APIRouter
+from pydantic import Field
 
-from smartcut.core import cutlist as cutlist_mod
 from smartcut.core import glossary
 from smartcut.core.models import (
     ConfirmRequest,
     Decision,
+    EditOp,
     EditResponse,
     Flag,
     GapDecision,
     GapEditOp,
     GapPatch,
     HighlightPatch,
+    Model,
     OrderRequest,
     OutlineNodePatch,
     Outputs,
@@ -51,6 +53,12 @@ from smartcut.server.common import State, api_error, reply
 from smartcut.server.state import ServerState
 
 router = APIRouter()
+
+MAX_BATCH_OPS = 50_000
+
+
+class BatchEditRequest(Model):
+    ops: list[EditOp] = Field(min_length=1, max_length=MAX_BATCH_OPS)
 
 
 @contextmanager
@@ -92,9 +100,6 @@ def patch_segment(segment_id: str, patch: SegmentPatch, state: State):
     with _locked(state):
         cues = state.try_load_cues()
         draft = state.draft()
-        edits.reject_null(patch, "locked", "note", "verdict")
-        if patch.user is not None:
-            edits.check_span(draft, patch.user)
         edits.apply_edit(draft, SegmentEditOp(target_id=segment_id, patch=patch))
         edits.refresh_cues(draft, cues)
         return _commit(state, draft, edits.find(draft.cutlist.segments, segment_id))
@@ -113,9 +118,6 @@ def patch_removal(removal_id: str, patch: RemovalPatch, state: State):
     with _locked(state):
         cues = state.try_load_cues()
         draft = state.draft()
-        edits.reject_null(patch, "decision", "span", "reason")
-        if patch.span is not None:
-            edits.check_span(draft, patch.span)
         edits.apply_edit(draft, RemovalEditOp(target_id=removal_id, patch=patch))
         edits.refresh_cues(draft, cues)
         return _commit(state, draft, edits.find(draft.cutlist.removals, removal_id))
@@ -127,12 +129,21 @@ def add_removal(create: RemovalCreate, state: State):
         cues = state.try_load_cues()
         draft = state.draft()
         before = {r.id for r in edits.require_cutlist(draft).removals}
-        edits.check_span(draft, create.span)
-        # 新增沒有目標 ID；apply_edit 回傳的清單裡多出來的那一筆就是它
-        draft.cutlist = cutlist_mod.apply_edit(draft.cutlist, RemovalAddOp(create=create))
+        # 新增沒有目標 ID；清單裡多出來的那一筆就是它
+        edits.apply_edit(draft, RemovalAddOp(create=create))
         edits.refresh_cues(draft, cues)
         removal = next(r for r in draft.cutlist.removals if r.id not in before)
         return _commit(state, draft, removal, status=201)
+
+
+@router.post("/api/cutlist/batch")
+def batch_edit(request: BatchEditRequest, state: State):
+    """一次套用多個操作（全有全無），回傳整份剪輯清單。"""
+    with _locked(state):
+        cues = state.try_load_cues()
+        draft = state.draft()
+        edits.apply_edits(draft, request.ops, cues)
+        return _commit(state, draft, draft.cutlist)
 
 
 # ---------------------------------------------------------------------------

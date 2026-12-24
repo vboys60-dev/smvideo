@@ -5,7 +5,16 @@
 import { h, clear } from "../../components/dom.js";
 import { emptyState } from "../../components/placeholder.js";
 import { confirmDialog } from "../../components/modal.js";
-import { EVENTS, PRODUCT_LABELS, effectiveSpan, removalApplies, isIncluded } from "../store.js";
+import { toast } from "../../components/toast.js";
+import {
+  EVENTS,
+  PRODUCT_LABELS,
+  effectiveSpan,
+  removalApplies,
+  isNodeChecked,
+  isAxisBlocked,
+  isSegmentIncluded,
+} from "../store.js";
 import { formatTime, formatDuration } from "../util/time.js";
 import { bindShortcuts } from "../util/keyboard.js";
 
@@ -16,6 +25,8 @@ const ROW_HEIGHT = 30; // 要和 cutlist_table.css 的列高一致
 const OVERSCAN = 8;
 const CONFIRM_OVER = 100; // 一次變更超過這個筆數先確認
 const SUMMARY_CHARS = 60;
+
+const nodeOf = (segment) => segment.item_id ?? segment.unit_id;
 
 const COLUMNS = [
   ["id", "編號"],
@@ -142,7 +153,7 @@ function rowAction(row, project, product) {
   const { obj } = row;
   if (row.type === "segment") {
     const title = `勾選對象：${PRODUCT_LABELS[product]}。以細項為單位，同細項的其他時間段會一起改變`;
-    if (!isIncluded(project, product, obj.item_id ?? obj.unit_id)) {
+    if (!isSegmentIncluded(project, product, obj)) {
       return { label: "刪除", tone: "delete", deleted: true, pending: false, title };
     }
     if (obj.flags.includes("PENDING_REVIEW")) {
@@ -418,11 +429,11 @@ export function mount(el, ctx) {
       const notes = Object.keys(FLAG_LABELS)
         .filter((flag) => obj.flags.includes(flag))
         .map((flag) => FLAG_LABELS[flag]);
-      if (action.deleted) notes.unshift(`未勾選（${PRODUCT_LABELS[product]}）`);
       const project = store.getState().project;
-      if (product === "axis_clips" && axes.length && axes.every((a) => !isIncluded(project, product, a.id))) {
-        notes.unshift("所屬主軸未勾選");
+      if (isAxisBlocked(project, product, obj)) {
+        notes.unshift(axes.length ? `所屬主軸未勾選（${PRODUCT_LABELS[product]}）` : "不屬於任何主軸");
       }
+      if (!isNodeChecked(project, product, nodeOf(obj))) notes.unshift(`未勾選（${PRODUCT_LABELS[product]}）`);
       if (obj.note) notes.push(obj.note);
       reason = notes.join("、") || "-";
       text = cueSummary(cues, span);
@@ -673,6 +684,8 @@ export function mount(el, ctx) {
     advance = { ids: rows.map((r) => r.id), index: indexById.get(rows[0].id) };
   }
 
+  const decisionOp = (row, decision) => ({ kind: row.type, target_id: row.id, patch: { decision } });
+
   /** K／D：依列的類型呼叫不同的寫入動作。 */
   async function decide(choice) {
     const rows = selectedRows();
@@ -685,10 +698,11 @@ export function mount(el, ctx) {
     const gapDecision = include ? "standalone" : "delete";
     const removalDecision = include ? "reject" : "apply";
 
+    if (include && rows.some((r) => r.type === "segment" && isAxisBlocked(state.project, product, r.obj))) {
+      toast(`有內容段不在「${PRODUCT_LABELS[product]}」勾選的主軸內，請到「大綱與選用」的主軸檢視勾選主軸`, { type: "warn" });
+    }
     const segments = rows.filter(
-      (r) =>
-        r.type === "segment" &&
-        (saving || isIncluded(state.project, product, r.obj.item_id ?? r.obj.unit_id) !== include),
+      (r) => r.type === "segment" && (saving || isNodeChecked(state.project, product, nodeOf(r.obj)) !== include),
     );
     const gaps = rows.filter(
       // K 不覆蓋已經決定併入上段／下段的空檔（那也是保留）
@@ -704,12 +718,14 @@ export function mount(el, ctx) {
 
     rememberPosition(rows);
     if (segments.length) {
-      const nodeIds = [...new Set(segments.map((r) => r.obj.item_id ?? r.obj.unit_id))];
+      const nodeIds = [...new Set(segments.map((r) => nodeOf(r.obj)))];
       const project = store.getState().project;
       store.setNodesIncluded(product, includeChanges(project, product, nodeIds, include));
     }
-    for (const row of gaps) store.patchGap(row.id, { decision: gapDecision });
-    for (const row of removals) store.patchRemoval(row.id, { decision: removalDecision });
+    store.applyEdits([
+      ...gaps.map((r) => decisionOp(r, gapDecision)),
+      ...removals.map((r) => decisionOp(r, removalDecision)),
+    ]);
   }
 
   /** 併入上段／下段（只有空檔）、重設待定（空檔與刪除候選）。 */
@@ -720,10 +736,7 @@ export function mount(el, ctx) {
     const label = { merge_prev: "併入上段", merge_next: "併入下段", pending: "待定" }[decision];
     if (!targets.length || !(await confirmed(targets.length, label))) return;
     rememberPosition(rows);
-    for (const row of targets) {
-      if (row.type === "gap") store.patchGap(row.id, { decision });
-      else store.patchRemoval(row.id, { decision });
-    }
+    store.applyEdits(targets.map((r) => decisionOp(r, decision)));
   }
 
   async function verify() {
@@ -731,7 +744,7 @@ export function mount(el, ctx) {
     const targets = rows.filter((r) => r.type === "segment" && r.obj.flags.includes("PENDING_REVIEW"));
     if (!targets.length || !(await confirmed(targets.length, "內容已確認"))) return;
     rememberPosition(rows);
-    for (const row of targets) store.patchSegment(row.id, { verdict: "match" });
+    store.applyEdits(targets.map((r) => ({ kind: "segment", target_id: r.id, patch: { verdict: "match" } })));
   }
 
   bindShortcuts(

@@ -20,6 +20,7 @@ from smartcut.core.models import (
     Decision,
     EditOp,
     Flag,
+    GapEditOp,
     HighlightCandidate,
     Issue,
     IssueSeverity,
@@ -30,9 +31,12 @@ from smartcut.core.models import (
     OutlineNodePatch,
     Project,
     Removal,
+    RemovalAddOp,
+    RemovalEditOp,
     RemovalKind,
     RemovalSource,
     Segment,
+    SegmentEditOp,
     Span,
     Suggestion,
     SuggestionSource,
@@ -173,12 +177,78 @@ def patch_outline_node(
 # ---------------------------------------------------------------------------
 
 
+def check_op(project: Project, op: EditOp) -> None:
+    """請求內容的檢查（``cutlist.apply_edit`` 不檢查的部分）。"""
+    if isinstance(op, SegmentEditOp):
+        reject_null(op.patch, "locked", "note", "verdict")
+        span = op.patch.user
+    elif isinstance(op, RemovalEditOp):
+        reject_null(op.patch, "decision", "span", "reason")
+        span = op.patch.span
+    elif isinstance(op, RemovalAddOp):
+        span = op.create.span
+    else:
+        span = None
+    if span is not None:
+        check_span(project, span)
+
+
 def apply_edit(project: Project, op: EditOp) -> None:
     cutlist = require_cutlist(project)
+    check_op(project, op)
     try:
         project.cutlist = cutlist_mod.apply_edit(cutlist, op)
     except KeyError as exc:
         raise api_error(404, "NOT_FOUND", f"找不到 {op.target_id}") from exc
+
+
+def apply_edits(project: Project, ops: Sequence[EditOp], cues: Sequence[Cue] | None) -> None:
+    """依序套用多個操作，結果和逐一 ``apply_edit`` 相同；任何一個失敗就丟例外（呼叫端不要 commit）。
+
+    ``cutlist.apply_edit`` 每次都複製整份清單，幾千筆會跑好幾分鐘，所以每次只給它相關的列：
+    目標本身、共用同一個 Issue 的段落（手動調整會連帶處理重疊的另一段），以及全部的 Issue。
+    """
+    cutlist = require_cutlist(project)
+    segments = {s.id: s for s in cutlist.segments}
+    gaps = {g.id: g for g in cutlist.gaps}
+    removals = {r.id: r for r in cutlist.removals}
+    issues = list(cutlist.issues)
+    refresh = False
+
+    for op in ops:
+        check_op(project, op)
+        if isinstance(op, RemovalAddOp):
+            whole = cutlist.model_copy(update={"segments": [], "gaps": [], "removals": list(removals.values()), "issues": []})
+            removals = {r.id: r for r in cutlist_mod.apply_edit(whole, op).removals}
+            refresh = True
+            continue
+        target = op.target_id
+        part: dict[str, list] = {"segments": [], "gaps": [], "removals": [], "issues": []}
+        if isinstance(op, SegmentEditOp):
+            linked = {ref for i in issues if target in i.refs for ref in i.refs} | {target}
+            part.update(segments=[segments[i] for i in linked if i in segments], issues=issues)
+            refresh = refresh or "user" in op.patch.model_fields_set
+        elif isinstance(op, GapEditOp):
+            part.update(gaps=[gaps[target]] if target in gaps else [], issues=issues)
+        else:
+            part.update(removals=[removals[target]] if target in removals else [])
+            refresh = refresh or op.patch.span is not None
+        try:
+            result = cutlist_mod.apply_edit(cutlist.model_copy(update=part), op)
+        except KeyError as exc:
+            raise api_error(404, "NOT_FOUND", f"找不到 {target}") from exc
+        segments.update((s.id, s) for s in result.segments)
+        gaps.update((g.id, g) for g in result.gaps)
+        removals.update((r.id, r) for r in result.removals)
+        if not isinstance(op, RemovalEditOp):
+            issues = result.issues
+
+    cutlist.segments = list(segments.values())
+    cutlist.gaps = list(gaps.values())
+    cutlist.removals = list(removals.values())
+    cutlist.issues = issues
+    if refresh:
+        refresh_cues(project, cues)
 
 
 def refresh_cues(project: Project, cues: Sequence[Cue] | None) -> None:

@@ -139,8 +139,7 @@ async function setSelected(id, selected) {
   setOverlay(id, { selected }, token);
   orderOverlay = { seq: next, token };
   render();
-  // 勾選與排序一起寫回；store 依序處理，所以順序一定在勾選之後
-  await Promise.all([store.patchHighlight(id, { selected }), store.setHighlightOrder(next)]);
+  await store.patchHighlight(id, { selected }); // 伺服器與 store 會一起更新排序（新勾選的排最後）
   clearOverlay(id, token);
   if (orderOverlay?.token === token) orderOverlay = null;
   render();

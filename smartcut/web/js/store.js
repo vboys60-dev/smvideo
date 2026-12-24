@@ -45,12 +45,34 @@ export function removalApplies(removal, settings) {
   return settings?.heuristics?.unreviewed_policy?.[removal.kind] === "apply";
 }
 
-/** 節點在某成品是否納入（不在表內視為 true；細項另外看所屬單元）。 */
-export function isIncluded(project, product, nodeId) {
+/** 勾選表上節點自己有沒有勾（不在表內視為 true；細項另外看所屬單元）。不看主軸，見 isIncluded。 */
+export function isNodeChecked(project, product, nodeId) {
   const map = project?.selections?.[product] ?? {};
   if (map[nodeId] === false) return false;
   const dash = nodeId.indexOf("-");
   return dash < 0 || map[nodeId.slice(0, dash)] !== false;
+}
+
+/**
+ * 內容段是不是被主軸的勾選排除（規則同 smartcut/core/plan.py）。
+ * 主軸短片只會出現在有勾選的主軸裡；其他成品在所屬主軸全部取消勾選時才排除，不屬於任何主軸的段落不受影響。
+ */
+export function isAxisBlocked(project, product, segment) {
+  const map = project?.selections?.[product] ?? {};
+  if (!segment.axis_ids.length) return product === "axis_clips";
+  return segment.axis_ids.every((id) => map[id] === false);
+}
+
+/** 內容段會不會出現在某成品：節點有勾選，而且沒有被主軸排除。 */
+export const isSegmentIncluded = (project, product, segment) =>
+  isNodeChecked(project, product, segment.item_id ?? segment.unit_id) && !isAxisBlocked(project, product, segment);
+
+/** 節點在某成品是否納入：自己有勾選，而且底下的內容段沒有全部被主軸排除。 */
+export function isIncluded(project, product, nodeId) {
+  if (!isNodeChecked(project, product, nodeId)) return false;
+  if (nodeId.startsWith("A")) return true;
+  const own = (project?.cutlist?.segments ?? []).filter((s) => s.item_id === nodeId || s.unit_id === nodeId);
+  return !own.length || own.some((s) => !isAxisBlocked(project, product, s));
 }
 
 /** 由 ID 前綴判斷種類。 */
@@ -108,9 +130,9 @@ const sameProject = (a, b) =>
 
 /**
  * @param {object} api createHttpApi() 或 createMockApi() 的回傳值。
- * @param {{pollMs?: number, syncDelayMs?: number}} [options]
+ * @param {{pollMs?: number, syncDelayMs?: number, uiDelayMs?: number}} [options]
  */
-export function createStore(api, { pollMs = 500, syncDelayMs = 300 } = {}) {
+export function createStore(api, { pollMs = 500, syncDelayMs = 300, uiDelayMs = 500 } = {}) {
   let state = initialState();
   const listeners = new Map();
   const tracking = new Map();
@@ -118,6 +140,7 @@ export function createStore(api, { pollMs = 500, syncDelayMs = 300 } = {}) {
   let pendingEdits = 0;
   let generation = 0;
   let syncTimer = null;
+  let uiTimer = null; // 不是 null＝project.ui 有還沒送出的變更
   let destroyed = false;
 
   // ---- 事件 ----------------------------------------------------------------
@@ -197,7 +220,7 @@ export function createStore(api, { pollMs = 500, syncDelayMs = 300 } = {}) {
       if (!state.project || destroyed) return;
       const started = generation;
       try {
-        const project = await api.getProject();
+        const project = keepUi(await api.getProject());
         if (started !== generation || sameProject(project, state.project)) return;
         set({ project });
         changed([{ type: "all" }], reason);
@@ -207,8 +230,47 @@ export function createStore(api, { pollMs = 500, syncDelayMs = 300 } = {}) {
     });
   }
 
+  // ---- project.ui（分頁、縮放等介面狀態） ----------------------------------
+
+  /** 本地的介面狀態還沒送出時，不要被伺服器的舊值蓋掉。 */
+  const keepUi = (project) =>
+    uiTimer !== null && project.id === state.project?.id ? { ...project, ui: state.project.ui } : project;
+
+  /**
+   * 修改介面狀態：mutate(draft) 直接改 project.ui 的複本。延遲後整份存進專案檔。
+   * 不發事件、不影響「已儲存」顯示；存不進去只記錄（不值得打斷使用者）。
+   */
+  function updateUi(mutate) {
+    if (!state.project) return;
+    const draft = structuredClone(state.project.ui ?? {});
+    const ui = mutate(draft) ?? draft;
+    if (JSON.stringify(ui) === JSON.stringify(state.project.ui)) return;
+    set({ project: { ...state.project, ui } });
+    clearTimeout(uiTimer);
+    uiTimer = setTimeout(saveUi, uiDelayMs);
+  }
+
+  function saveUi() {
+    clearTimeout(uiTimer);
+    const requestedFor = generation;
+    return enqueue(async () => {
+      if (destroyed || requestedFor !== generation || uiTimer === null) return;
+      uiTimer = null;
+      await api.putProjectUi(state.project.ui).catch((error) => console.warn("儲存介面狀態失敗", error));
+    });
+  }
+
+  /** 關閉頁面時用：直接送出，不排隊（pagehide 之後 Promise 的後續不會再執行）。 */
+  function saveUiNow() {
+    if (uiTimer === null || !state.project) return;
+    clearTimeout(uiTimer);
+    uiTimer = null;
+    api.putProjectUi(state.project.ui).catch(() => {});
+  }
+
   /** 等所有排隊中的編輯與同步完成。 */
   async function flush() {
+    if (uiTimer !== null) saveUi();
     await queue;
     if (syncTimer !== null) await sync();
     await queue;
@@ -218,7 +280,11 @@ export function createStore(api, { pollMs = 500, syncDelayMs = 300 } = {}) {
 
   async function setProject(project, { path = null, warnings = [], reason }) {
     const sameId = project && state.project?.id === project.id;
-    if (!sameId) generation += 1; // 換專案：還在排隊的舊編輯作廢
+    if (!sameId) {
+      generation += 1; // 換專案：還在排隊的舊編輯作廢
+      clearTimeout(uiTimer);
+      uiTimer = null;
+    }
     clearTimeout(syncTimer);
     syncTimer = null;
     let cues = [];
@@ -229,9 +295,16 @@ export function createStore(api, { pollMs = 500, syncDelayMs = 300 } = {}) {
         project.cutlist ? api.getEstimates().catch(() => null) : null,
       ]);
     }
-    set({ project, projectPath: path, warnings, cues, estimates });
+    set({ project: sameId ? keepUi(project) : project, projectPath: path, warnings, cues, estimates });
     if (!sameId) {
-      set({ reanalyzeNeeded: false, activeKey: null });
+      const { active_product: product } = project?.ui ?? {};
+      set({
+        reanalyzeNeeded: false,
+        activeProduct: PRODUCTS.includes(product) ? product : "condensed",
+        activeKey: null,
+        // 已結束的工作屬於上一個專案，留著會被當成這個專案的結果
+        jobs: Object.fromEntries(Object.entries(state.jobs).filter(([, j]) => !TERMINAL.has(j.status))),
+      });
       clearSelection("store");
       setPlayhead(0, { source: "store" });
     }
@@ -241,13 +314,15 @@ export function createStore(api, { pollMs = 500, syncDelayMs = 300 } = {}) {
 
   /** 讀取伺服器目前的專案；沒有專案時回傳 null。 */
   async function loadCurrent(reason = "startup") {
-    let project = null;
+    let current = { project: null, path: null };
     try {
-      project = await api.getProject();
+      current = await api.getOpenProject();
     } catch (error) {
       if (error.code !== "NO_PROJECT") throw error;
     }
-    await setProject(project, { path: state.projectPath, warnings: state.warnings, reason });
+    const { project, path } = current;
+    const warnings = project?.id === state.project?.id ? state.warnings : [];
+    await setProject(project, { path, warnings, reason });
     return project;
   }
 
@@ -350,6 +425,19 @@ export function createStore(api, { pollMs = 500, syncDelayMs = 300 } = {}) {
       { needsSync: true },
     );
 
+  /**
+   * 一次送出多個剪輯清單修改（批次決定）；全部成功或全部不變。
+   * @param {Array<object>} ops EditOp：{kind: "segment"|"gap"|"removal", target_id, patch}
+   */
+  function applyEdits(ops) {
+    if (!ops.length) return Promise.resolve(null);
+    return edit(
+      () => api.batchCutlist(ops),
+      (p, cutlist) => ({ ...p, cutlist }),
+      ops.map((op) => ({ type: op.kind, id: op.target_id })),
+    );
+  }
+
   function selectionsEdit(product, build) {
     return edit(
       () => api.putSelections(product, build(state.project.selections[product] ?? {})),
@@ -365,12 +453,25 @@ export function createStore(api, { pollMs = 500, syncDelayMs = 300 } = {}) {
   const setNodesIncluded = (product, changes) =>
     selectionsEdit(product, (current) => ({ ...current, ...changes }));
 
+  /** 勾選會接在排序最後、取消勾選會從排序移除（和伺服器的規則相同）。 */
+  function mergeHighlight(highlights, item) {
+    const { order } = highlights;
+    const listed = order.includes(item.id);
+    return {
+      ...highlights,
+      candidates: replaceById(highlights.candidates, item),
+      order: item.selected === listed ? order : listed ? order.filter((x) => x !== item.id) : [...order, item.id],
+    };
+  }
+
   const patchHighlight = (id, patch) =>
     edit(
       () => api.patchHighlight(id, patch),
       (p, item) => ({
         ...p,
-        highlights: { ...p.highlights, candidates: replaceById(p.highlights.candidates, item) },
+        highlights: "selected" in patch
+          ? mergeHighlight(p.highlights, item)
+          : { ...p.highlights, candidates: replaceById(p.highlights.candidates, item) },
       }),
       [{ type: "highlight", id }],
       { needsSync: true },
@@ -537,6 +638,9 @@ export function createStore(api, { pollMs = 500, syncDelayMs = 300 } = {}) {
     if (!PRODUCTS.includes(product)) throw new Error(`未知的成品：${product}`);
     if (product === state.activeProduct && key === state.activeKey) return;
     set({ activeProduct: product, activeKey: key });
+    updateUi((ui) => {
+      ui.active_product = product;
+    });
     emit(EVENTS.ACTIVE_PRODUCT_CHANGED, { product, key, source });
   }
 
@@ -580,6 +684,7 @@ export function createStore(api, { pollMs = 500, syncDelayMs = 300 } = {}) {
   function destroy() {
     destroyed = true;
     clearTimeout(syncTimer);
+    clearTimeout(uiTimer);
     listeners.clear();
   }
 
@@ -587,13 +692,14 @@ export function createStore(api, { pollMs = 500, syncDelayMs = 300 } = {}) {
     getState: () => state,
     on, off, once, emit,
     loadCurrent, reload, openProject, newProject, save, flush,
-    patchOutlineNode, patchSegment, patchGap, patchRemoval, addRemoval,
+    patchOutlineNode, patchSegment, patchGap, patchRemoval, addRemoval, applyEdits,
     setSelections, setNodesIncluded,
     patchHighlight, setHighlightOrder, regenerateHighlights,
     patchTypo, updateSettings, updateOutputs, updateStudent,
     acceptSuggestion, rejectSuggestion, confirm,
     startAnalyze, startRender, startLlm, trackJob, cancelJob, activeJob, resumeJobs,
-    select, clearSelection, isSelected, setPlayhead, setActiveProduct, sendPlayerCommand,
+    updateUi,
+    saveUiNow, select, clearSelection, isSelected, setPlayhead, setActiveProduct, sendPlayerCommand,
     find, destroy,
   };
 }

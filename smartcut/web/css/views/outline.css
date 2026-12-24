@@ -96,6 +96,8 @@
 .v-outline-excerpt summary { cursor: pointer; overflow-wrap: anywhere; }
 .v-outline-excerpt ol { max-height: 200px; margin: var(--space-1) 0 0; overflow: auto; padding-left: var(--space-5); }
 .v-outline-file { display: none; }
+.v-outline-direct { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); margin: var(--space-2) 0; }
+.v-outline-direct p { margin: 0; }
 .v-outline-report h4 { margin: var(--space-2) 0 0; }
 .v-outline-report p, .v-outline-report ul { margin: var(--space-1) 0; }
 .v-outline-report-errors h4 { color: var(--color-danger); }

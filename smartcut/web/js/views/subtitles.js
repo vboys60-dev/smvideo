@@ -231,7 +231,84 @@ function renderTypos(box, ctx) {
       h("span", { class: "grow" }),
       h("label", { class: "v-subtitles-key" }, "篩選 ", filter),
     ),
-    body,
+    ...[typoSuggestions(cueById, ctx, refresh), body].filter(Boolean),
+  );
+}
+
+/** LLM 分析提出、還沒處理的錯字建議（其他種類的建議在「大綱與選用」分頁）。 */
+function typoSuggestions(cueById, ctx, refresh) {
+  const { project } = ctx.store.getState();
+  const open = project.suggestions.filter((s) => s.task === "typo" && s.status === "open");
+  if (!open.length) return null;
+
+  const row = (s) => {
+    // 目標是既有的錯字候選（T…）時，位置可能只寫在候選上；否則目標是字幕（C…）
+    const typo = project.typos.find((t) => t.id === s.target_id);
+    const at = { ...typo, ...s.payload };
+    const cue = cueById.get(typo?.cue_id ?? s.target_id);
+    const isBusy = busy.has(s.id);
+    const act = (label, run, className = "") =>
+      h(
+        "button",
+        {
+          type: "button",
+          class: `btn btn-small ${className}`,
+          disabled: isBusy,
+          onclick: async () => {
+            busy.add(s.id);
+            refresh();
+            await run(s.id);
+            busy.delete(s.id);
+            if (!ctx.signal.aborted) refresh();
+          },
+        },
+        label,
+      );
+    return h(
+      "tr",
+      { class: "v-subtitles-suggestion", dataset: { suggestion: s.id } },
+      h("td", { class: "mono" }, cue?.id ?? s.target_id),
+      h("td", {}, cueTime(cue, ctx)),
+      h("td", {}, contextNode(cue, at)),
+      h("td", { class: "mono" }, at.suggestion ?? "（只標記，沒有建議字）"),
+      h("td", {}, s.payload.reason ?? ""),
+      h(
+        "td",
+        {},
+        h(
+          "div",
+          { class: "row v-subtitles-actions" },
+          act("接受", ctx.store.acceptSuggestion, "btn-primary"),
+          act("拒絕", ctx.store.rejectSuggestion),
+        ),
+      ),
+    );
+  };
+  return h(
+    "div",
+    { class: "v-subtitles-suggestions" },
+    h("h3", {}, `LLM 錯字建議（待處理 ${open.length}）`),
+    h(
+      "table",
+      { class: "table v-subtitles-table" },
+      h("thead", {}, h("tr", {}, ["句號", "時間", "原文片段", "建議", "理由", "動作"].map((t) => h("th", {}, t)))),
+      h("tbody", {}, open.map(row)),
+    ),
+  );
+}
+
+/** 時間欄：點了跳到時間軸看這句。 */
+function cueTime(cue, ctx) {
+  if (!cue) return h("span", { class: "muted" }, "--");
+  return h(
+    "button",
+    {
+      type: "button",
+      class: "v-subtitles-btn-link mono",
+      title: "在時間軸查看這句",
+      onclick: () => jumpToCue(cue, ctx),
+    },
+    formatTime(cue.start_ms, { digits: 0 }),
   );
 }
 
@@ -259,24 +336,11 @@ function typoRow(t, cue, ctx, refresh) {
       : null,
   );
 
-  const timeCell = cue
-    ? h(
-        "button",
-        {
-          type: "button",
-          class: "v-subtitles-btn-link mono",
-          title: "在時間軸查看這句",
-          onclick: () => jumpToCue(cue, ctx),
-        },
-        formatTime(cue.start_ms, { digits: 0 }),
-      )
-    : h("span", { class: "muted" }, "--");
-
   return h(
     "tr",
     { class: `v-subtitles-row v-subtitles-row-${t.decision}` },
     h("td", { class: "mono" }, t.cue_id),
-    h("td", {}, timeCell),
+    h("td", {}, cueTime(cue, ctx)),
     h("td", {}, contextNode(cue, t)),
     h("td", { class: "mono" }, t.suggestion ?? "—"),
     h("td", { title: t.reason }, SOURCE_LABELS[t.source] ?? t.source),

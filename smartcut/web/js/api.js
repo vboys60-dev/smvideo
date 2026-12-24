@@ -31,10 +31,11 @@ async function toError(response) {
 }
 
 const id = encodeURIComponent;
+const KEEPALIVE_CHARS = 20_000; // 瀏覽器限制 keepalive 請求最多 64KB（中文一字 3 bytes）
 
 export function createHttpApi({ baseUrl = "", fetchImpl } = {}) {
-  async function send(method, path, { json, body, headers = {} } = {}) {
-    const init = { method, headers, credentials: "same-origin" };
+  async function send(method, path, { json, body, headers = {}, keepalive = false } = {}) {
+    const init = { method, headers, credentials: "same-origin", keepalive };
     if (json !== undefined) {
       init.headers = { "Content-Type": "application/json", ...headers };
       init.body = JSON.stringify(json);
@@ -61,6 +62,18 @@ export function createHttpApi({ baseUrl = "", fetchImpl } = {}) {
     newProject: (request) => post("/api/project/new", request),
     openProject: (path) => post("/api/project/open", { path }),
     getProject: () => get("/api/project"),
+    /** 目前的專案與專案檔路徑（標頭 X-Project-Path）。 */
+    async getOpenProject() {
+      const response = await send("GET", "/api/project");
+      const path = response.headers.get("X-Project-Path");
+      return { path: path === null ? null : decodeURIComponent(path), project: await response.json() };
+    },
+    /** 整份取代 project.ui（介面狀態）。 */
+    putProjectUi: (ui) =>
+      call("PUT", "/api/project/ui", {
+        json: ui,
+        keepalive: JSON.stringify(ui).length < KEEPALIVE_CHARS, // 關閉頁面時也送得出去
+      }),
     saveProject: () => post("/api/project/save"),
     getRecent: () => get("/api/recent"),
     pick: (kind, startDir = null) => post("/api/pick", { kind, start_dir: startDir }),
@@ -93,6 +106,8 @@ export function createHttpApi({ baseUrl = "", fetchImpl } = {}) {
     patchGap: (gapId, body) => patch(`/api/gaps/${id(gapId)}`, body),
     patchRemoval: (removalId, body) => patch(`/api/removals/${id(removalId)}`, body),
     addRemoval: (create) => post("/api/removals", create),
+    /** 一次套用多個剪輯清單操作（EditOp[]），item 是整份 Cutlist。 */
+    batchCutlist: (ops) => post("/api/cutlist/batch", { ops }),
     putSelections: (product, map) => put(`/api/selections/${id(product)}`, map),
     patchHighlight: (highlightId, body) => patch(`/api/highlights/${id(highlightId)}`, body),
     putHighlightOrder: (order) => put("/api/highlights/order", { order }),

@@ -20,12 +20,13 @@
   <div id="sandbox"></div>
 
   <script type="module">
-    import { createStore, EVENTS, kindOfId, removalApplies, isIncluded, pendingCount } from "./js/store.js";
+    import { createStore, EVENTS, kindOfId, removalApplies, isIncluded, isNodeChecked, isSegmentIncluded, pendingCount } from "./js/store.js";
     import { createHttpApi, ApiError } from "./js/api.js";
     import { createMockApi } from "./js/mock_api.js";
     import { createRouter, TABS } from "./js/app.js";
     import { createHost, fileKind } from "./js/host.js";
     import { formatTime, formatDuration, formatSpan, parseTime } from "./js/util/time.js";
+    import { bindShortcuts } from "./js/util/keyboard.js";
     import { createCheckboxTree, computeStates, computeToggle } from "./components/checkbox_tree.js";
     import { openModal } from "./components/modal.js";
     import { toast } from "./components/toast.js";
@@ -247,6 +248,89 @@
         [false, false, true]);
     });
 
+    test("勾選判斷會考慮主軸，規則和 smartcut/core/plan.py 相同", async () => {
+      const seg = (axis_ids, item_id = "U01-01") => ({ unit_id: "U01", item_id, axis_ids });
+      const project = { selections: { condensed: { A01: false, "U01-02": false }, axis_clips: { A01: false } } };
+      const on = (product, ...args) => isSegmentIncluded(project, product, seg(...args));
+      equal([on("condensed", ["A01"]), on("condensed", ["A01", "A02"]), on("condensed", []), on("condensed", ["A02"], "U01-02")],
+        [false, true, true, false]);
+      equal([on("axis_clips", ["A01"]), on("axis_clips", ["A02"]), on("axis_clips", [])], [false, true, false]);
+      project.cutlist = { segments: [seg(["A01"]), seg(["A01", "A02"], "U01-03")] };
+      equal(["U01", "U01-01", "U01-03", "A01"].map((id) => isIncluded(project, "condensed", id)), [true, false, true, false]);
+      equal(isNodeChecked(project, "condensed", "U01-01"), true);
+    });
+
+    test("精華勾選後 order 立即更新（新勾選的排最後、取消的移除）", async () => {
+      const { api, store } = await setup();
+      const { order, candidates } = store.getState().project.highlights;
+      const added = candidates.find((c) => !c.selected).id;
+      await store.patchHighlight(added, { selected: true });
+      equal(store.getState().project.highlights.order, [...order, added]);
+      await store.patchHighlight(order[0], { selected: false });
+      await store.patchHighlight(added, { user: null });
+      const expected = [...order.slice(1), added];
+      equal(store.getState().project.highlights.order, expected);
+      equal((await api.getProject()).highlights.order, expected);
+      await store.flush();
+    });
+
+    test("applyEdits：批次修改只送一次，失敗時全部不變", async () => {
+      const { api, store, of } = await setup();
+      let calls = 0;
+      const original = api.batchCutlist;
+      api.batchCutlist = (ops) => ((calls += 1), original(ops));
+      const op = (kind, target_id, decision) => ({ kind, target_id, patch: { decision } });
+      await store.applyEdits([op("gap", "G001", "delete"), op("removal", "R0001", "reject"),
+        { kind: "segment", target_id: "S0017", patch: { verdict: "match" } }]);
+      equal([calls, store.find("G001").decision, store.find("R0001").decision, store.find("S0017").match.method],
+        [1, "delete", "reject", "user"]);
+      equal(of(EVENTS.PROJECT_CHANGED).at(-1).changes.map((c) => c.id), ["G001", "R0001", "S0017"]);
+      const before = store.getState().project.cutlist;
+      equal(await store.applyEdits([op("removal", "R0001", "apply"), op("gap", "G999", "delete")]), null);
+      assert(store.getState().project.cutlist === before);
+      equal((await api.getProject()).cutlist, before);
+      equal(await store.applyEdits([]), null);
+    });
+
+    test("updateUi：合併送出、同步不會蓋掉、重開專案還原", async () => {
+      const { api, store, of } = await setup();
+      let calls = 0;
+      const original = api.putProjectUi;
+      api.putProjectUi = (ui) => ((calls += 1), original(ui));
+      store.updateUi((ui) => { ui.last_tab = "render"; });
+      store.updateUi((ui) => { ui.outline_view = "axis"; });
+      store.setActiveProduct("unit_clips");
+      equal([store.getState().project.ui.last_tab, calls], ["render", 0]);
+      await store.patchGap("G001", { decision: "delete" });
+      await store.flush();
+      equal(calls, 1);
+      store.updateUi((ui) => { ui.outline_view = "axis"; }); // 沒有改變就不送
+      await store.flush();
+      equal(calls, 1);
+      equal(of(EVENTS.SAVE_CHANGED).at(-1).state, "saved");
+      store.updateUi((ui) => { ui.last_tab = "timeline"; });
+      store.saveUiNow(); // 關閉頁面：不等待，當下就要呼叫
+      equal(calls, 2);
+      store.updateUi((ui) => { ui.last_tab = "render"; });
+      await store.flush();
+      const saved = (await api.getProject()).ui;
+      equal([saved.last_tab, saved.outline_view, saved.active_product], ["render", "axis", "unit_clips"]);
+      const again = createStore(api);
+      await again.loadCurrent();
+      const state = again.getState();
+      equal([state.activeProduct, state.project.ui.last_tab, state.projectPath.endsWith("project.smartcut.json")],
+        ["unit_clips", "render", true]);
+      again.destroy();
+    });
+
+    test("換專案後，上一個專案已結束的工作不會留下", async () => {
+      const { store } = await setup({ jobMs: 50 });
+      await store.trackJob(await store.startAnalyze());
+      assert(Object.keys(store.getState().jobs).length === 1);
+      await store.newProject({ video: "/b.mp4", srt: "/b.srt", outline: "/b.docx" });
+      equal(Object.keys(store.getState().jobs), []);
+    });
+
     test("util/time", async () => {
       equal(formatTime(151400, { digits: 1 }), "00:02:31.4");
       equal(formatTime(3723004), "01:02:03.004");
@@ -312,6 +396,36 @@
       const error = await api.confirm("h").catch((e) => e);
       assert(error instanceof ApiError);
       equal([error.status, error.code, error.message], [409, "HASH_MISMATCH", "不一致"]);
+    });
+
+    test("api.js：專案檔路徑（X-Project-Path）", async () => {
+      const path = "/課程 1/a%b/project.smartcut.json";
+      const api = createHttpApi({ fetchImpl: async () =>
+        new Response('{"id":"p"}', { status: 200, headers: { "X-Project-Path": encodeURIComponent(path) } }) });
+      equal(await api.getOpenProject(), { path, project: { id: "p" } });
+    });
+
+    test("快捷鍵：滑鼠點過的按鈕按空白鍵只觸發快捷鍵；鍵盤焦點按 K 照常", async () => {
+      const controller = new AbortController();
+      let runs = 0;
+      let clicks = 0;
+      bindShortcuts({ space: { run: () => (runs += 1) } }, { signal: controller.signal });
+      const button = h("button", { type: "button", onclick: () => (clicks += 1) }, "x");
+      document.getElementById("sandbox").append(button);
+      const key = (type) => {
+        const event = new KeyboardEvent(type, { key: " ", code: "Space", bubbles: true, cancelable: true });
+        button.dispatchEvent(event);
+        return event.defaultPrevented;
+      };
+      button.focus(); // 鍵盤走到按鈕：保留原生點擊
+      equal([key("keydown"), key("keyup"), runs], [false, false, 0]);
+      button.blur();
+      window.dispatchEvent(new PointerEvent("pointerdown"));
+      button.focus();
+      window.dispatchEvent(new PointerEvent("pointerup"));
+      equal([key("keydown"), key("keyup"), runs, clicks], [true, true, 1, 0]);
+      controller.abort();
+      button.remove();
     });
 
     test("host：拖放與選檔", async () => {

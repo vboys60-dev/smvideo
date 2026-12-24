@@ -1,7 +1,7 @@
 // ?mock=1 用的假後端：以 contracts/examples/*.json 模擬 docs/api.md，方法名稱和 api.js 相同。
 // 只改記憶體裡的資料，重新整理就還原。檔案怎麼提供見 docs/frontend.md「mock 模式」。
 import { ApiError } from "./api.js";
-import { effectiveSpan, isIncluded, removalApplies, PRODUCTS } from "./store.js";
+import { effectiveSpan, isIncluded, isSegmentIncluded, removalApplies, PRODUCTS } from "./store.js";
 
 // smartcut/web/js/ → repo 根目錄的 contracts/examples/
 const EXAMPLES_URL = new URL("../../../contracts/examples/", import.meta.url);
@@ -203,7 +203,7 @@ export async function createMockApi({
     const out = Object.fromEntries(PRODUCTS.map((p) => [p, { count: 0, total_ms: 0 }]));
     const cl = project?.cutlist;
     if (!cl) return out;
-    const included = (product, s) => isIncluded(project, product, s.item_id ?? s.unit_id);
+    const included = (product, s) => isSegmentIncluded(project, product, s);
     for (const unit of project.outline.units) {
       const segs = cl.segments.filter((s) => s.unit_id === unit.id && included("unit_clips", s));
       if (!segs.length) continue;
@@ -247,6 +247,52 @@ export async function createMockApi({
         p.settings.title_track,
       ]),
     );
+  }
+
+  // ---- 剪輯清單的修改（單筆與批次共用） ------------------------------------
+
+  function editSegment(segId, body) {
+    const s = byId(cutlist().segments, segId);
+    if ("user" in body) {
+      s.user = clone(body.user);
+      s.locked = body.user !== null;
+      const bad = Boolean(s.user) && (midCue(s.user.start_ms) || midCue(s.user.end_ms));
+      s.flags = s.flags.filter((f) => f !== "MID_CUE_MANUAL");
+      if (bad) s.flags.push("MID_CUE_MANUAL");
+      setIssue("MID_CUE_MANUAL", segId, bad,
+        { severity: "warn", message: `${segId} 的切點被手動調整到句子中間` });
+    }
+    if ("locked" in body) s.locked = body.locked;
+    if ("note" in body) s.note = body.note;
+    if ("verdict" in body) {
+      s.match = { ...s.match, verdict: body.verdict, method: "user" };
+      if (body.verdict === "match") {
+        s.flags = s.flags.filter((f) => f !== "PENDING_REVIEW" && f !== "MISMATCH_SUSPECT");
+        setIssue("MISMATCH_SUSPECT", segId, false);
+      }
+    }
+    return s;
+  }
+
+  function editGap(gapId, body) {
+    const gap = byId(cutlist().gaps, gapId);
+    gap.decision = body.decision;
+    setIssue("GAP_PENDING", gapId, body.decision === "pending",
+      { severity: "pending", message: `空檔 ${gapId} 尚未決定併入或刪除` });
+    return gap;
+  }
+
+  function editRemoval(removalId, body) {
+    const r = byId(cutlist().removals, removalId);
+    if (body.decision) r.decision = body.decision;
+    if (body.reason !== undefined && body.reason !== null) r.reason = body.reason;
+    if (body.span) {
+      r.span = clone(body.span);
+      const inside = cuesIn(r.span);
+      r.cue_ids = inside.map((c) => c.id);
+      r.removed_text = inside.map((c) => c.text).join("\n");
+    }
+    return r;
   }
 
   function reviewStatus() {
@@ -365,7 +411,7 @@ export async function createMockApi({
       return {
         ffmpeg: ok("/opt/homebrew/bin/ffmpeg"), ffprobe: ok("/opt/homebrew/bin/ffprobe"),
         encoders: { h264_videotoolbox: true, libx264: true, aac: true }, videotoolbox_ok: true,
-        platform: "darwin", python: "3.13", llm_sdk_installed: false, llm_key_present: false,
+        platform: "darwin", can_reveal: true, python: "3.13", llm_sdk_installed: true, llm_key_present: true,
         install_hint: null,
       };
     },
@@ -399,6 +445,15 @@ export async function createMockApi({
     async getProject() {
       await step();
       return clone(need());
+    },
+    async getOpenProject() {
+      await step();
+      return { path: projectPath, project: clone(need()) };
+    },
+    async putProjectUi(ui) {
+      await step();
+      need().ui = clone(ui);
+      return { item: clone(ui), estimates: estimates(), reanalyze_needed: false };
     },
     async saveProject() {
       await step();
@@ -489,51 +544,20 @@ export async function createMockApi({
         return node;
       }),
 
-    patchSegment: (segId, body) =>
+    patchSegment: (segId, body) => edit(() => editSegment(segId, body)),
+    patchGap: (gapId, body) => edit(() => editGap(gapId, body)),
+    patchRemoval: (removalId, body) => edit(() => editRemoval(removalId, body)),
+    batchCutlist: (ops) =>
       edit(() => {
-        const s = byId(cutlist().segments, segId);
-        if ("user" in body) {
-          s.user = clone(body.user);
-          s.locked = body.user !== null;
-          const bad = Boolean(s.user) && (midCue(s.user.start_ms) || midCue(s.user.end_ms));
-          s.flags = s.flags.filter((f) => f !== "MID_CUE_MANUAL");
-          if (bad) s.flags.push("MID_CUE_MANUAL");
-          setIssue("MID_CUE_MANUAL", segId, bad,
-            { severity: "warn", message: `${segId} 的切點被手動調整到句子中間` });
+        const run = { segment: editSegment, gap: editGap, removal: editRemoval };
+        const before = clone(cutlist());
+        try {
+          for (const op of ops) run[op.kind](op.target_id, op.patch);
+        } catch (error) {
+          project.cutlist = before;
+          throw error;
         }
-        if ("locked" in body) s.locked = body.locked;
-        if ("note" in body) s.note = body.note;
-        if ("verdict" in body) {
-          s.match = { ...s.match, verdict: body.verdict, method: "user" };
-          if (body.verdict === "match") {
-            s.flags = s.flags.filter((f) => f !== "PENDING_REVIEW" && f !== "MISMATCH_SUSPECT");
-            setIssue("MISMATCH_SUSPECT", segId, false);
-          }
-        }
-        return s;
-      }),
-
-    patchGap: (gapId, body) =>
-      edit(() => {
-        const gap = byId(cutlist().gaps, gapId);
-        gap.decision = body.decision;
-        setIssue("GAP_PENDING", gapId, body.decision === "pending",
-          { severity: "pending", message: `空檔 ${gapId} 尚未決定併入或刪除` });
-        return gap;
-      }),
-
-    patchRemoval: (removalId, body) =>
-      edit(() => {
-        const r = byId(cutlist().removals, removalId);
-        if (body.decision) r.decision = body.decision;
-        if (body.reason !== undefined && body.reason !== null) r.reason = body.reason;
-        if (body.span) {
-          r.span = clone(body.span);
-          const inside = cuesIn(r.span);
-          r.cue_ids = inside.map((c) => c.id);
-          r.removed_text = inside.map((c) => c.text).join("\n");
-        }
-        return r;
+        return project.cutlist;
       }),
 
     addRemoval: (create) =>
@@ -564,8 +588,8 @@ export async function createMockApi({
         const c = byId(state.candidates, highlightId);
         if ("selected" in body) {
           c.selected = body.selected;
-          state.order = state.order.filter((x) => x !== highlightId);
-          if (body.selected) state.order.push(highlightId);
+          if (!body.selected) state.order = state.order.filter((x) => x !== highlightId);
+          else if (!state.order.includes(highlightId)) state.order.push(highlightId);
         }
         if ("user" in body) c.user = clone(body.user);
         return c;
