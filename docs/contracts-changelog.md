@@ -4,6 +4,15 @@
 > 每次變更新增一節（最新的在最上面），寫明變更內容、原因、影響的任務。由協調者（Opus）審核並遞增 `CONTRACT_VERSION`。
 > 版本規則：新增欄位或端點＝minor；改名、刪除、改語意＝major；只改說明＝patch。
 
+## 2.0.0（2026-12-24，Wave 0 合併，使用者決定）
+
+使用者決定**不把字軌封裝進 mp4**。字幕一律輸出外掛檔（`….標題.srt`、`….逐字.srt`，可選 `.ass`），輸出影片只含影音。刪除欄位，所以是 major。
+
+- 刪除 `Outputs.embed_mov_text`、`Outputs.container`（影片一律 mp4）、`Outputs.subtitle_default_track`。
+- 刪除 `SubtitleSpec.embed`。
+- Q8、Q14 取消；T02 的 (c) 取消；T23 不做 mov_text 封裝，ffmpeg 只 map 影像與聲音。
+- 影響任務：T23（渲染器）、T25（匯出）、T36（字幕設定畫面）、T37（輸出畫面）、T41、T50。
+
 ## 1.0.0（2026-12-24，T00，Wave 0 凍結）
 
 初版。依 PLAN v0.2 第 2 節建立全部型別；使用者已確認 FastAPI＋本機網頁，以及 Q1–Q14 全部照預設（見 `docs/contracts.md` 第 5 節）。

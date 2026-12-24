@@ -1,4 +1,6 @@
-# smartcut 課程影片智能剪片工具：實作計畫（草案 v0.2，待確認）
+# smartcut 課程影片智能剪片工具：實作計畫（v0.3）
+
+> v0.3 變更：使用者決定**不把字軌封裝進 mp4**。字幕只輸出外掛檔（`….標題.srt`、`….逐字.srt`，可選 `.ass`），輸出影片只含影音。T02 (c)、Q8、Q14、R3 取消；T23 的指令改依 `docs/spike-ffmpeg.md` 第 10 節；契約升到 2.0.0。
 
 > v0.2 變更：新增第 6.0 節「模型分配」，每個任務標上 Opus／Sonnet／Haiku（effort 皆為 high），第 7.1 節的分波表加上模型。
 
@@ -21,7 +23,7 @@ Python 核心套件 `smartcut.core`（解析、對齊、剪輯清單、ffmpeg �
 |---|---|---|---|
 | U1 | **範例大綱** `2026-12-21小法課程內容_心智圖修訂版-未審核.docx` | 驗收 1、2；確認心智圖是真表格還是文字方塊／SmartArt，有沒有「追蹤修訂」、自動編號 | 先用合成 docx（T01） |
 | U2 | 同一堂課的**剪映 SRT** | 確認編碼、換行、句長、台語錯字樣態；調整啟發式門檻 | 合成 SRT（T01） |
-| U3 | **5 到 10 分鐘的測試影片**，從原檔用 copy 切出，保留原始關鍵影格結構：`ffmpeg -ss 0 -t 600 -i 原檔.mp4 -c copy sample.mp4` | 驗證 copy 模式誤差、A/V 同步、mov_text 在 QuickTime 的顯示 | lavfi 合成影片 |
+| U3 | **5 到 10 分鐘的測試影片**，從原檔用 copy 切出，保留原始關鍵影格結構：`ffmpeg -ss 0 -t 600 -i 原檔.mp4 -c copy sample.mp4` | 驗證 copy 模式誤差、A/V 同步 | lavfi 合成影片 |
 | U4 | 原始 2 小時檔的 `ffprobe -hide_banner 原檔.mp4` 輸出（文字即可） | 確認編碼、GOP、音訊格式（PCM 或 AAC）、是否 VFR | 假設 h264/AAC/30fps |
 | U5 | 回答第 12 節的待確認問題 | 定義行為 | 照文中「預設」實作 |
 
@@ -204,7 +206,7 @@ Project {
   student: { mode:"mark"|"cut"|"per_item", per_item:{ item_id:"keep"|"cut" } },
   outputs: { products:{ unit_clips:{enabled,encode}, axis_clips:{enabled,encode},
                         condensed:{enabled,encode}, highlights:{enabled,encode} },
-             student_variant:bool, sidecar_srt:true, embed_mov_text:bool, ass:bool,
+             student_variant:bool, sidecar_srt:true, ass:bool,
              filename_overrides:{ render_key:str } },
   suggestions: Suggestion[],      # LLM／啟發式建議，接受前不生效
   review: { confirmed_at:str|null, confirmed_hash:str|null },
@@ -240,7 +242,7 @@ RenderSpec {
   encode:"copy"|"reencode",
   pieces: Piece[],
   expected_duration_ms:int, est_seconds:float|null,
-  subtitle:{ sidecar_srt:bool, embed:bool, ass:bool, title_levels:[...], title_mode, first_n_ms },
+  subtitle:{ sidecar_srt:bool, ass:bool, title_levels:[...], title_mode, first_n_ms },
   warnings:[str]       # 例如「copy 模式下有 12 處刪除因關鍵影格間距無法生效」
 }
 Piece { src_start_ms:int, src_end_ms:int,     # 規劃的切點（已依 copy 模式調整到關鍵影格）
@@ -371,17 +373,13 @@ ffmpeg -nostdin -hide_banner -i SRC -map 0:a:0 -vn \
     -c:a aac -b:a 192k -ar 48000 -ac 2 work/p001.mp4
   ```
   失敗時改用 `-c:v libx264 -preset veryfast -crf 20`。所有片段參數相同，之後才能用 copy 串接。
-- **串接＋封裝字幕**（一次完成）：
+- **串接**（不封裝字軌，只 map 影像與聲音；詳細參數與重新計時公式見 `docs/spike-ffmpeg.md` 第 10 節）：
   ```
-  ffmpeg -f concat -safe 0 -i work/list.txt -i work/title.srt -i work/speech.srt \
-    -map 0:v -map 0:a -map 1:0 -map 2:0 -c:v copy -c:a copy -c:s mov_text \
-    -metadata:s:s:0 language=zho -metadata:s:s:0 handler_name=課程標題 -metadata:s:s:0 title=課程標題 \
-    -metadata:s:s:1 language=zho -metadata:s:s:1 handler_name=口語逐字稿 -metadata:s:s:1 title=口語逐字稿 \
-    -disposition:s:0 0 -disposition:s:1 0 -movflags +faststart OUT.mp4
+  ffmpeg -f concat -safe 0 -i work/list.txt -map 0:v -map 0:a -c copy \
+    -use_editlist 0 -movflags +faststart OUT.mp4
   ```
   只有一個 piece 時跳過 concat。
-- **語言標籤（已在容器內實測）**：ffmpeg 的 mp4 muxer 只接受 ISO-639-2 三碼。`language=zho` 會正確寫入，`language=zh-Hant` 會**被丟掉，變成 und**。mp4 的 `elng`（BCP-47）延伸語言框 ffmpeg 不會寫。字軌名稱實際寫在 `handler_name`，ffprobe 可以讀到「課程標題」「口語逐字稿」；`title` 在 mp4 模式不會另外存。所以兩條字軌都標 `zho`，以 handler_name 區分。QuickTime 實際怎麼顯示，由 T02 和 T50 在 Mac 上確認（見第 12 節的 R3）。
-- **外掛字幕**：`<stem>.標題.srt`、`<stem>.逐字.srt`，UTF-8，`\r\n` 換行。是否加 BOM 依剪映匯入測試的結果決定，可以設定。
+- **外掛字幕**（唯一的字幕輸出，使用者決定不封裝進 mp4）：`<stem>.標題.srt`、`<stem>.逐字.srt`，UTF-8，`\r\n` 換行。是否加 BOM 依剪映匯入測試的結果決定，可以設定。
 - **ASS**：`<stem>.ass`，一個檔案內有兩種樣式：Title（Alignment 8，在上方）、Speech（Alignment 2，在下方），字型 PingFang TC，PlayRes 等於影片解析度。換行轉成 `\N`，跳脫 `{}`。
 - **進度**：解析 `out_time_us`。總進度 = 已完成片段的長度加上目前片段的 out_time，再除以總長度。ETA 用滑動平均的 speed 計算。
 - **時間預估**：每支來源影片用重新編碼跑一次 10 秒的基準測試並快取，得到 speed 倍數。預估 = 總長度 / speed ＋ 每段固定成本，在開始前顯示。
@@ -572,8 +570,8 @@ smartcut llm-import project.smartcut.json llm/match_result.json
 │   句號   時間       原文片段            建議      來源       動作                              │
 │   C0112  00:07:15  …穿上「法符」之後…   法服      大綱近似   [改成建議] [自行輸入…] [略過]      │
 │   C0480  00:21:02  …「跋貝」的時候…     跋杯      詞庫       [改成建議] [自行輸入…] [略過] [x]加入詞庫│
-│ ■ 輸出格式  [x] 外掛 SRT（必選）  [x] 封裝進 mp4（mov_text，zho）  [ ] ASS（標題在上、逐字在下） │
-│ ■ 預覽  輸出 [第一單元 ▾]  片段 [U01-01 ▾]  [▶ 在播放器預覽兩條字軌]                           │
+│ ■ 輸出格式  [x] 外掛 SRT（必選）  [ ] ASS（標題在上、逐字在下）                              │
+│ ■ 預覽  輸出 [第一單元 ▾]  片段 [U01-01 ▾]  [▶ 預覽兩份字幕]                                      │
 └──────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -642,7 +640,7 @@ smartcut llm-import project.smartcut.json llm/match_result.json
 | 2 | T20 | 剪輯清單建構器 | L | **Opus（high）** | L 級、整合多個模組，含重新分析合併與 locked 邏輯 |
 | 2 | T21 | 輸出規劃器 | M | **Sonnet（high）** | 關鍵影格調整有細節，但規則已在第 3.7 節定好 |
 | 2 | T22 | 精華候選產生 | S | **Sonnet（high）** | 評分與窗格演算法，規模小但需要判斷 |
-| 2 | T23 | 渲染器 | L | **Opus（high）** | L 級、位於關鍵路徑、A/V 同步與封裝最容易出錯 |
+| 2 | T23 | 渲染器 | L | **Opus（high）** | L 級、位於關鍵路徑、A/V 同步與重新計時最容易出錯 |
 | 2 | T24 | 後端伺服器 | M | **Sonnet（high）** | FastAPI 端點、Range、Job，模式常見 |
 | 2 | T25 | 匯出與報告 | S | **Haiku（high）** | 欄位固定的匯出與報告 |
 | 2 | T31 | GUI：專案頁 | S | **Haiku（high）** | 表單與進度條，S 級 |
@@ -677,8 +675,8 @@ smartcut llm-import project.smartcut.json llm/match_result.json
 - **驗收**：`python tests/fixtures/gen/make_all.py` 在 Linux 和 macOS 都能產生全部檔案；用 Word 或 LibreOffice 開 docx 正常；ffprobe 確認 GOP 符合設定；expected 與產生內容一致（產生器自己檢查）。
 
 #### T02 ffmpeg 技術驗證（spike）　［M，一部分需要你的 Mac］　【Opus（high）】
-- **目標**：在寫 renderer 之前，確認 copy 切點、串接、字幕封裝與硬體編碼的實際行為。
-- **範圍內**：`spikes/*.py` 和 `docs/spike-ffmpeg.md`，記錄下列結論：(a) `-ss` 放在輸入前＋`-c copy` 時，實際起點是否等於不大於指定時間的最大關鍵影格，`-avoid_negative_ts make_zero` 與 edit list 的影響，A/V 起點差；(b) concat demuxer：比較「逐段切出檔案再串接」和「直接在原檔用 inpoint/outpoint」兩種做法的音畫同步與誤差，選定一種；(c) 兩條 mov_text 加上 `language=zho` 和 handler_name，在 **QuickTime 與 VLC** 的顯示和切換（Mac 上做，附 5 分鐘的檢查清單給你）；(d) `h264_videotoolbox` 的可用參數（位元率或品質模式）與失敗時的退回偵測；(e) `-progress` 解析；(f) silencedetect 和峰值單次 pass 的效能；(g) 外掛 SRT 匯入剪映（UTF-8 有無 BOM、CRLF）。
+- **目標**：在寫 renderer 之前，確認 copy 切點、串接與硬體編碼的實際行為。
+- **範圍內**：`spikes/*.py` 和 `docs/spike-ffmpeg.md`，記錄下列結論：(a) `-ss` 放在輸入前＋`-c copy` 時，實際起點是否等於不大於指定時間的最大關鍵影格，`-avoid_negative_ts make_zero` 與 edit list 的影響，A/V 起點差；(b) concat demuxer：比較「逐段切出檔案再串接」和「直接在原檔用 inpoint/outpoint」兩種做法的音畫同步與誤差，選定一種；(c) ~~字軌封裝~~（使用者決定不封裝字軌，本項取消）；(d) `h264_videotoolbox` 的可用參數（位元率或品質模式）與失敗時的退回偵測；(e) `-progress` 解析；(f) silencedetect 和峰值單次 pass 的效能；(g) 外掛 SRT 匯入剪映（UTF-8 有無 BOM、CRLF）。
 - **範圍外**：正式程式碼。
 - **擁有檔案**：`spikes/**`、`docs/spike-ffmpeg.md`。
 - **依賴**：T01 的影片產生器（可以先自己用 lavfi 指令代替）。
@@ -788,12 +786,12 @@ smartcut llm-import project.smartcut.json llm/match_result.json
 
 #### T23 渲染器　［L，位於關鍵路徑］　【Opus（high）】
 - **目標**：執行 RenderSpec，產出影片、字幕與封裝（第 3.10 節）。
-- **範圍內**：`render.py`：建立暫存目錄、切出各片段（copy 或重新編碼）、量測實際長度、串接、重新計時逐字字軌（T11）、產生標題字軌（T13）、外掛 SRT 和 ASS、mov_text 封裝、輸出後驗證長度、清理、進度與 ETA、取消；編碼器選擇（auto → videotoolbox → libx264）；基準測試預估；來源音訊不相容時的處理。
+- **範圍內**：`render.py`：建立暫存目錄、切出各片段（copy 或重新編碼）、量測實際長度、串接、重新計時逐字字軌（T11）、產生標題字軌（T13）、外掛 SRT 和 ASS（不封裝字軌）、輸出後驗證長度、清理、進度與 ETA、取消；編碼器選擇（auto → videotoolbox → libx264）；基準測試預估；來源音訊不相容時的處理。
 - **範圍外**：規劃（T21）、Job 管理（T24）。
 - **擁有檔案**：`smartcut/core/render.py`、`tests/integration/test_render.py`。
 - **介面**：`render(spec, ctx:RenderContext, on_progress, cancel) -> RenderResult`；`estimate_render_seconds(spec, ctx) -> float`；`select_encoder(env) -> EncoderChoice`。
 - **依賴**：T02（採用其結論）、T11、T12、T13。
-- **驗收**：合成影片在 copy 與重新編碼兩種模式下長度誤差符合 ±2 秒／±1 影格；用 ffprobe 看得到兩條 mov_text、`language=zho`、handler_name 正確；被刪的區段沒有殘留字幕；同步測試通過（第 8 節驗收 5 的方法）；取消後不留下未完成的檔案。
+- **驗收**：合成影片在 copy 與重新編碼兩種模式下長度誤差符合 ±2 秒／±1 影格；ffprobe 確認輸出只有影像與聲音兩條串流；外掛 SRT 的時間碼和輸出影片同步；被刪的區段沒有殘留字幕；同步測試通過（第 8 節驗收 5 的方法）；取消後不留下未完成的檔案。
 
 #### T24 後端伺服器　［M］　【Sonnet（high）】
 - **目標**：第 2.8、3.12–3.14 節。
@@ -865,7 +863,7 @@ smartcut llm-import project.smartcut.json llm/match_result.json
 ### Wave 4：實機驗收
 
 #### T50 Mac 實機驗收與校正（需要你參與）　［M］　【Opus（high）】
-- **範圍內**：用 U1–U4 的真實樣本跑驗收 1–8；校正啟發式門檻和詞庫；QuickTime／VLC 字軌切換；剪映匯入外掛 SRT；videotoolbox 速度與畫質；2 小時、1GB 檔案的記憶體與流暢度量測（Activity Monitor：伺服器和瀏覽器分頁）；根據真實 docx 修正解析器（修改會回到 T10 的檔案，由本任務負責修補）。
+- **範圍內**：用 U1–U4 的真實樣本跑驗收 1–8；校正啟發式門檻和詞庫；QuickTime／VLC 播放接點檢查、VLC 載入外掛 SRT；剪映匯入外掛 SRT；videotoolbox 速度與畫質；2 小時、1GB 檔案的記憶體與流暢度量測（Activity Monitor：伺服器和瀏覽器分頁）；根據真實 docx 修正解析器（修改會回到 T10 的檔案，由本任務負責修補）。
 - **依賴**：T40、T41（解析器部分在拿到 U1 後就可以提前做）。
 - **驗收**：第 8 節的所有項目都通過，或列出明確的例外並經你同意。
 
@@ -924,7 +922,7 @@ flowchart LR
 | 3 | 所有切點都在 SRT 字幕邊界上 | T11、T20、T21、T41 | `assert_no_mid_cue` 套用到所有 Segment、Removal、Highlight 與 RenderSpec 的規劃切點（自動）；property test；copy 模式的帶入片段另外以 `COPY_LEADIN_SPEECH` 列出（說明見 R1） |
 | 4 | 輸出長度與剪輯清單一致（copy ±2 秒、重新編碼 ±1 影格） | T23、T41 | 用 ffprobe 量輸出長度和 expected 比較；重新編碼另外取輸出影格的 framemd5，和來源對應時間前後一格比對（自動） |
 | 5 | 字幕和畫面、語音同步；被剪掉的段落沒有殘留字幕 | T11、T23、T41 | 合成影片的每一句都對應一段音頻：在輸出上跑 silencedetect 取得聲音開始的時間，和重新計時後的 cue 起點比較，誤差 ≤ 100ms（自動）。檢查逐字 SRT 中沒有任何 cue 落在刪除區（自動） |
-| 6 | QuickTime／VLC 可以看到並切換兩條字軌；外掛 SRT 能匯入剪映 | T02、T23、T50 | ffprobe 檢查字軌數、語言、handler_name（自動）；QuickTime、VLC、剪映實際操作（手動，附檢查清單） |
+| 6 | 兩份外掛 SRT 能匯入剪映、VLC 能載入（不封裝字軌，使用者決定） | T02、T23、T50 | SRT 格式與時間碼檢查（自動）；剪映、VLC 實際操作（手動，附檢查清單） |
 | 7 | GUI 修改後重新輸出有反映修改；關掉再開，修改仍在 | T17、T24、T40、T41 | API 層級：修改 → 存檔 → 重新載入 → 重新規劃，檢查 RenderSpec 有反映修改（自動）；GUI 流程照手動測試清單 |
 | 8 | 1GB 以上、2 小時的影片 GUI 操作流暢、記憶體合理 | T12、T24、T33、T34、T50 | 自動：Range 回應確實是分段傳送；峰值檔約 720KB；伺服器 RSS 小於 300MB。手動（Mac）：2 小時檔案的縮放、捲動、拖曳，Activity Monitor 中瀏覽器分頁小於 1GB |
 
@@ -945,7 +943,7 @@ flowchart LR
 |---|---|---|---|
 | R1 | copy 模式起點只能落在關鍵影格。GOP 長的時候，片頭會帶到上一句的尾巴，精簡版的很多刪除也會因為找不到關鍵影格而失效 | 驗收 3、4 的實際觀感 | 起點選擇不大於規劃起點的最大關鍵影格；失效的刪除合併並在 GUI／報告中明白列出；GUI 建議精簡版改用重新編碼（Q5） |
 | R2 | copy 片段的音訊和視訊起點不同（A/V 偏移），串接後累積誤差 | 驗收 5 | T02 實測並選定做法；渲染後逐段量測，以實測值計時；E2E 同步測試 |
-| R3 | mp4 的語言標籤無法寫 `zh-Hant`（已實測會被丟掉），QuickTime 可能把兩條都顯示成「中文」，不一定顯示 handler_name | 驗收 6 | 都標 `zho` 並寫 handler_name；T02／T50 在 Mac 上確認；不行時的替代方案：(a) 輸出 .mov（mov 模式會寫字軌名稱），(b) 只依賴外掛 SRT。需要你決定（Q8） |
+| R3 | ~~mp4 字軌語言標籤~~ | — | 已取消：使用者決定不封裝字軌 |
 | R4 | 剪映匯入 SRT 對 BOM、換行、空白行可能很挑 | 驗收 6 | 輸出選項可調；T50 實測後決定預設值 |
 | R5 | 台語同音字錯字偵測能力有限（不做語音辨識、沒有語音特徵） | 錯字清單召回率低 | 明確告知；用錯字詞庫累積、大綱詞彙近似比對、選用 LLM 補強；永遠不自動修改 |
 | R6 | 範例 docx 的實際結構未知（SmartArt 或圖片心智圖、追蹤修訂、自動編號） | 驗收 1 | 已預先處理追蹤修訂（實測 python-docx 會漏掉插入文字）、自動編號、文字方塊；如果心智圖是圖片，主軸資料要改從其他區塊取得，或在 GUI 手動輸入 → 需要 U1 |
@@ -968,13 +966,13 @@ flowchart LR
 | Q5 | 精簡版預設 copy（需求寫的）。但刪除點很多，GOP 長時許多刪除會失效。要不要改成預設重新編碼？ | 依需求維持 copy，但當失效的刪除超過 10% 時 GUI 會提示 |
 | Q6 | 學生版「剪掉」模式：另外輸出一套加上 `_學生版` 的檔案，還是取代一般版？ | 另外輸出到 `學生版/` 子資料夾 |
 | Q7 | 是否允許把字幕文字送到 Claude（路徑 B 或 C）？要不要預設停用 C？ | B 可用；C 預設停用，需要手動開啟並設定金鑰 |
-| Q8 | 如果 QuickTime 無法區分兩條字軌的名稱，可以接受改輸出 .mov，或只依賴外掛 SRT 嗎？ | 先確認 mp4 的顯示結果再決定 |
+| Q8 | ~~mp4 或 mov~~ | 已取消：不封裝字軌，影片一律 mp4 |
 | Q9 | 輸出要分子資料夾（單元／主軸／學生版），還是全部放在同一層？主軸短片檔名用 `主軸01_法服與派別規範.mp4` 可以嗎？ | 分子資料夾；主軸檔名如上 |
 | Q10 | 精華預設目標長度：7 分鐘（範圍 5–10 分鐘）？ | 7 分鐘 |
 | Q11 | 主要使用哪個瀏覽器？（Chrome 對 HEVC 與 mkv 的支援較好，Safari 也可以） | Chrome |
 | Q12 | 標題字軌預設顯示的層級：單元＋細項、只在段落開始顯示 5 秒？ | 是 |
 | Q13 | SRT 是繁體還是簡體？（如果是簡體，大綱比對需要繁簡轉換，可能要多一個依賴） | 繁體，不做轉換 |
-| Q14 | 嵌入字軌時不要設為預設顯示，避免播放器自動顯示字幕？ | 是 |
+| Q14 | ~~嵌入字軌是否預設顯示~~ | 已取消：不封裝字軌 |
 
 ---
 
@@ -1011,5 +1009,5 @@ T30 完成後，`smartcut check` 會自動做上面這些檢查，並在缺少�
 - smartcut/smartcut/core/outline_parser.py（以及 docx_blocks.py、timeparse.py；驗收 1、2）
 - smartcut/smartcut/core/cutlist.py（吸附、重疊、空檔、刪除彙整；驗收 3）
 - smartcut/smartcut/core/plan.py（RenderSpec 與 copy 模式關鍵影格調整）
-- smartcut/smartcut/core/render.py（ffmpeg 輸出、字幕重新計時與 mov_text 封裝；位於關鍵路徑，驗收 4、5、6）
+- smartcut/smartcut/core/render.py（ffmpeg 輸出、字幕重新計時；位於關鍵路徑，驗收 4、5、6）
 

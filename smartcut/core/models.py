@@ -21,7 +21,7 @@ from typing import Annotated, Any, Literal, Union
 
 from pydantic import BaseModel, ConfigDict, Field, NonNegativeInt, model_validator
 
-CONTRACT_VERSION = "1.0.0"
+CONTRACT_VERSION = "2.0.0"
 """資料契約版本（semver）。契約有任何變更就遞增，記錄在 docs/contracts-changelog.md。"""
 
 PROJECT_SCHEMA = "smartcut/project"
@@ -711,11 +711,8 @@ def _default_products() -> dict[Product, ProductOutput]:
 class Outputs(Model):
     products: dict[Product, ProductOutput] = Field(default_factory=_default_products)
     student_variant: bool = False  # 是否另外輸出學生版（StudentSettings.mode 為 cut/per_item 時由 GUI 設為 true）
-    sidecar_srt: Literal[True] = True  # 外掛 SRT 一定要有
-    embed_mov_text: bool = True  # 兩條字軌以 mov_text 封裝進 mp4（預設開啟）
+    sidecar_srt: Literal[True] = True  # 外掛 SRT 一定要有（使用者決定不把字軌封裝進 mp4，影片一律 mp4、只含影音）
     ass: bool = False
-    container: Literal["mp4", "mov"] = "mp4"  # Q8：先用 mp4，Mac 實測後再決定是否改 mov
-    subtitle_default_track: bool = False  # Q14：嵌入字軌不設為預設顯示
     srt_bom: bool = False  # 依剪映匯入實測（T02/T50）調整
     srt_crlf: bool = True
     use_subdirs: bool = True  # Q9：分 單元／主軸／學生版 子資料夾
@@ -798,7 +795,6 @@ class Piece(Model):
 
 class SubtitleSpec(Model):
     sidecar_srt: bool = True
-    embed: bool = True
     ass: bool = False
     title_levels: list[TitleLevel] = Field(default_factory=lambda: [TitleLevel.UNIT, TitleLevel.ITEM])
     title_mode: TitleMode = TitleMode.FIRST_N

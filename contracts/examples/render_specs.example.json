@@ -42,7 +42,6 @@
     "est_seconds": 5.0,
     "subtitle": {
       "sidecar_srt": true,
-      "embed": true,
       "ass": false,
       "title_levels": [
         "unit",
@@ -81,7 +80,6 @@
     "est_seconds": 3.5,
     "subtitle": {
       "sidecar_srt": true,
-      "embed": true,
       "ass": false,
       "title_levels": [
         "unit",
@@ -120,7 +118,6 @@
     "est_seconds": 3.5,
     "subtitle": {
       "sidecar_srt": true,
-      "embed": true,
       "ass": false,
       "title_levels": [
         "unit",
@@ -184,7 +181,6 @@
     "est_seconds": 6.0,
     "subtitle": {
       "sidecar_srt": true,
-      "embed": true,
       "ass": false,
       "title_levels": [
         "axis",
@@ -222,7 +218,6 @@
     "est_seconds": 6.0,
     "subtitle": {
       "sidecar_srt": true,
-      "embed": true,
       "ass": false,
       "title_levels": [
         "axis",
@@ -325,7 +320,6 @@
     "est_seconds": 25.0,
     "subtitle": {
       "sidecar_srt": true,
-      "embed": true,
       "ass": false,
       "title_levels": [
         "unit",
@@ -454,7 +448,6 @@
     "est_seconds": 92.5,
     "subtitle": {
       "sidecar_srt": true,
-      "embed": true,
       "ass": false,
       "title_levels": [
         "unit",

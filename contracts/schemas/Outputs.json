@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://smartcut.local/contracts/schemas/Outputs.json",
-  "x-contract-version": "1.0.0",
+  "x-contract-version": "2.0.0",
   "$defs": {
     "EncodeMode": {
       "enum": [
@@ -61,28 +61,9 @@
       "title": "Sidecar Srt",
       "type": "boolean"
     },
-    "embed_mov_text": {
-      "default": true,
-      "title": "Embed Mov Text",
-      "type": "boolean"
-    },
     "ass": {
       "default": false,
       "title": "Ass",
-      "type": "boolean"
-    },
-    "container": {
-      "default": "mp4",
-      "enum": [
-        "mp4",
-        "mov"
-      ],
-      "title": "Container",
-      "type": "string"
-    },
-    "subtitle_default_track": {
-      "default": false,
-      "title": "Subtitle Default Track",
       "type": "boolean"
     },
     "srt_bom": {

@@ -1,6 +1,6 @@
 # smartcut 資料契約
 
-> 契約版本：**1.0.0**（`smartcut.core.models.CONTRACT_VERSION`）；專案檔結構版本：**1**（`PROJECT_SCHEMA_VERSION`）。
+> 契約版本：**2.0.0**（`smartcut.core.models.CONTRACT_VERSION`）；專案檔結構版本：**1**（`PROJECT_SCHEMA_VERSION`）。
 > 權威來源是 `smartcut/core/models.py`；本文件說明語意與共同規則。JSON Schema 在 `contracts/schemas/`，
 > 由 `python contracts/generate_schemas.py` 產生。變更紀錄見 `docs/contracts-changelog.md`，REST API 見 `docs/api.md`。
 
@@ -143,13 +143,13 @@
 | Q5 | 精簡版維持 copy；失效刪除 > 10% 時提示 | `Outputs.products.condensed.encode = copy`、`EncodeSettings.copy_ineffective_warn_ratio = 0.10` |
 | Q6 | 學生版另外輸出到 `學生版/` | `StudentSettings.variant_subdir = "學生版"` |
 | Q7 | 路徑 B 可用；C 預設停用 | `LlmSettings.api_enabled = false` |
-| Q8 | 先用 mp4，Mac 實測後再決定 | `Outputs.container = "mp4"` |
+| Q8 | 已取消：不封裝字軌，影片一律 mp4 | 無 |
 | Q9 | 分子資料夾；主軸檔名 `主軸01_…` | `Outputs.use_subdirs = true`；`naming.default_filename` |
 | Q10 | 精華目標 7 分鐘（5–10） | `HighlightSettings` 420000／300000／600000 |
 | Q11 | 主要瀏覽器 Chrome | 無（前端測試基準） |
 | Q12 | 標題：單元＋細項，開始時顯示 5 秒 | `TitleTrackSettings` levels=[unit,item]、mode=first_n、first_n_ms=5000 |
 | Q13 | SRT 為繁體，不做轉換 | 無（不引入轉換依賴） |
-| Q14 | 嵌入字軌不設為預設顯示 | `Outputs.subtitle_default_track = false` |
+| Q14 | 已取消：不封裝字軌 | 無 |
 
 ## 6. 模組與介面
 

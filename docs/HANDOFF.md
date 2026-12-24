@@ -44,8 +44,8 @@
 
 ## 5. 環境備註
 - 開發容器：Linux、Python 3.13、ffmpeg 在 `/usr/local/bin/ffmpeg`。
-- Linux 沒有 `h264_videotoolbox`，硬體編碼與 QuickTime 字軌顯示都要在使用者的 Mac 上驗證（T02、T50）。
-- 已知限制（PLAN R3）：mp4 的字幕語言寫不進 `zh-Hant`，改標 `zho` 並寫入 handler_name。
+- Linux 沒有 `h264_videotoolbox`，硬體編碼與剪映匯入 SRT 都要在使用者的 Mac 上驗證（T02、T50）。
+- 使用者決定**不把字軌封裝進 mp4**：字幕只輸出外掛 SRT（可選 ASS），契約 2.0.0 已刪除相關欄位。
 
 ## 6. 給新 session 的開場 prompt（可直接貼上）
 ```

@@ -1,6 +1,6 @@
 # smartcut 本機 REST API
 
-> 契約版本 **1.0.0**。型別名稱都是 `smartcut/core/models.py` 的模型，JSON Schema 在 `contracts/schemas/<型別>.json`。
+> 契約版本 **2.0.0**。型別名稱都是 `smartcut/core/models.py` 的模型，JSON Schema 在 `contracts/schemas/<型別>.json`。
 > 伺服器（T24）照本文件實作；前端（T16 的 `web/js/api.js` 與 `mock_api.js`）照本文件呼叫。修改規則見 `docs/contracts.md` 第 1 節。
 
 ## 1. 共同規則

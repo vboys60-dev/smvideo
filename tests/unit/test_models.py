@@ -203,9 +203,8 @@ def test_outputs_and_student_defaults() -> None:
     assert o.products[m.Product.CONDENSED].encode == m.EncodeMode.COPY  # Q5
     assert o.products[m.Product.HIGHLIGHTS].encode == m.EncodeMode.REENCODE
     assert all(p.enabled for p in o.products.values())
-    assert o.sidecar_srt is True and o.embed_mov_text is True and o.ass is False
-    assert o.container == "mp4"  # Q8
-    assert o.subtitle_default_track is False  # Q14
+    assert o.sidecar_srt is True and o.ass is False
+    assert not hasattr(o, "embed_mov_text")  # 使用者決定不封裝字軌
     assert o.use_subdirs is True  # Q9
     st = m.StudentSettings()
     assert st.mode == m.StudentMode.MARK and st.variant_subdir == "學生版"  # Q6

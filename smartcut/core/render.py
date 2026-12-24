@@ -49,7 +49,7 @@ def render(
     cancel: CancelToken | None = None,
 ) -> RenderResult:
     """切片段（copy／重新編碼）→ 量測實際長度 → 串接 → 重新計時逐字字軌（套用錯字修正）→ 標題字軌 →
-    外掛 SRT／ASS → mov_text 封裝（``language=zho``、handler_name「課程標題」「口語逐字稿」、不設預設顯示）→
+    外掛 SRT／ASS（不封裝字軌，輸出影片只含影音）→
     驗證長度（copy ±2 秒、重新編碼 ±1 影格）→ 清理 ``work_dir``。
 
     取消時刪除未完成的輸出並回傳 ``status=cancelled``；失敗回傳 ``status=failed`` 與 ``error``（不丟例外）。
