@@ -1,8 +1,286 @@
-# smvideo
+# smartcut：課程影片智能剪片工具
 
-課程影片智能剪片工具 **smartcut**：輸入影片、逐字稿（SRT）和課程大綱（.docx），自動產生剪輯清單，在 GUI 上確認後輸出章節短片、精簡版和重點精華。每支影片都附兩條字幕軌。
+輸入一堂課的**影片**、**逐字稿（SRT）**和**課程大綱（.docx）**，程式會先產生剪輯清單。你在介面上檢查並確認後，才會輸出：
 
-目前處於**規劃階段**，還沒有程式碼。
+- **章節短片**：依單元切，或依學習主軸切（一個主軸對應多段時間時，會依時間順序串接）
+- **精簡版**：整堂課去掉空檔、重複、離題和口誤重說的部分
+- **重點精華**：從各單元挑出核心段落，串成一支
+
+每支影片旁邊會有外掛字幕檔（SRT）。字幕**不燒進畫面**，也**不封裝進 mp4**。mp4 只含影像和聲音。
+
+流程分兩階段：先分析、產生剪輯清單，確認後才輸出影片。沒有確認的剪輯清單不會輸出影片。
+
+## 使用前須知
+
+- 下面的指令都已在 Linux 環境，用合成的測試影片實際執行過。**還沒有在 Mac 實機（Apple Silicon）上驗證**。包括 Homebrew 的安裝、硬體編碼（`h264_videotoolbox`）、瀏覽器自動開啟。遇到 Mac 上的差異，請回報。
+- 硬體編碼：測試環境沒有 `videotoolbox`，程式會退回 `libx264`。在 Mac 上會不會用硬體編碼，請以 `smartcut check` 最後的「硬體編碼（videotoolbox）試跑」為準。
+
+## 1. 安裝
+
+### 1.1 安裝 ffmpeg
+
+如果還沒有 Homebrew，先到 https://brew.sh 依指示安裝，然後執行：
+
+```
+brew install ffmpeg
+```
+
+smartcut 需要 ffmpeg 6 以上。版本太舊時用 `brew upgrade ffmpeg` 升級。Apple Silicon 的 Homebrew 安裝在 `/opt/homebrew/bin`，smartcut 會自動去那裡找，不一定要把它加入 PATH。
+
+### 1.2 Python 版本
+
+smartcut 需要 **Python 3.11 以上**（以專案的 `pyproject.toml` 為準）。用下面的 uv 安裝時，uv 可以替你準備合適的 Python。若用 pipx，請先確認 `python3 --version` 是 3.11 以上。
+
+### 1.3 安裝 smartcut
+
+smartcut 目前還沒有發佈到 PyPI。請先取得原始碼資料夾（含 `pyproject.toml` 的那一層），下面的 `/路徑/smvideo` 請換成你的資料夾位置。
+
+**方式 A：uv（建議）**
+
+```
+brew install uv
+uv tool install /路徑/smvideo
+```
+
+**方式 B：pipx**
+
+```
+brew install pipx
+pipx ensurepath
+pipx install /路徑/smvideo
+```
+
+`pipx ensurepath` 之後要重新開啟終端機。
+
+需要 Claude API 選用功能時，安裝時加上 `[llm]`（見第 4 節）：
+
+```
+uv tool install "/路徑/smvideo[llm]"
+```
+
+用 pipx 加 `[llm]` 的寫法尚未測試，失敗時請改用 uv。
+
+### 1.4 確認安裝
+
+```
+smartcut --version
+smartcut check
+```
+
+`smartcut check` 會列出 ffmpeg、ffprobe、可用的編碼器、Python 版本，以及 Claude API 選用功能的狀態。看到「環境檢查通過。」就可以開始用了。沒有安裝 `[llm]` 或沒有 API 金鑰，不影響一般流程。
+
+### 1.5 更新
+
+```
+uv tool install --force /路徑/smvideo
+```
+
+## 2. 工作流程
+
+### 事前準備三個檔案
+
+1. **影片**：mp4、mov、mkv 等常見格式
+2. **逐字稿**：SRT 格式（通常由剪映匯出）。程式直接使用字幕的時間碼，不會重新做語音辨識
+3. **課程大綱**：.docx，含學習主軸、單元、細項和它們的時間範圍
+
+### 步驟 1：分析
+
+```
+smartcut analyze "/路徑/影片.mp4" --srt "/路徑/逐字稿.srt" --outline "/路徑/大綱.docx"
+```
+
+- 預設輸出資料夾是影片旁邊的 `<影片名>_剪輯輸出/`。想換位置時加上 `--out "/路徑/輸出資料夾"`。
+- 分析完成後，輸出資料夾裡會有 `project.smartcut.json`，這就是**專案檔**，之後的步驟都用它。
+- 測試用的 35 分鐘合成影片，在 Linux 容器上約 10 秒。真實影片和 Mac 上的時間會不同。
+- 同一個輸出資料夾，用同一組檔案重新分析時，會**保留你先前在 GUI 做的修改**。資料夾裡如果是別的專案，舊的專案檔會改名保留，不會被覆蓋。
+
+分析結束時會列出還需要處理的項目數量，例如待確認的問題、未決定的空檔、未審核的刪除候選。
+
+### 步驟 2：在 GUI 檢查與確認
+
+```
+smartcut gui "/路徑/輸出資料夾/project.smartcut.json"
+```
+
+這個指令會在你的電腦上啟動本機伺服器，並在瀏覽器開啟介面。終端機會顯示 `http://127.0.0.1:<埠號>/?token=…` 的網址。瀏覽器沒有自動開啟時，請把這個網址貼到瀏覽器。工作時請保持終端機開著，按 Ctrl-C 結束。
+
+GUI 的分頁如下：
+
+| 分頁 | 用途 |
+|---|---|
+| 專案 | 建立新專案（選影片、逐字稿、大綱），或開啟既有的專案檔 |
+| 大綱與選用 | 檢視大綱樹狀結構，檢查內容比對；查看和匯入 LLM 建議 |
+| 時間軸 | 剪輯清單。逐段決定保留或刪除，處理待確認的問題與空檔 |
+| 精華 | 挑選重點精華的段落 |
+| 字幕 | 字幕標題的顯示方式、錯字候選 |
+| 輸出 | 選擇要輸出的成品與編碼方式，勾選確認後開始輸出 |
+
+### 步驟 3：輸出
+
+在 GUI 的「輸出」分頁勾選確認，再按「確認並開始輸出」。
+
+也可以用命令列：
+
+```
+smartcut render "/路徑/輸出資料夾/project.smartcut.json"
+```
+
+如果剪輯清單還沒確認，命令列會先列出將輸出的項目，再問 `確認以上內容並開始輸出？ [y/N]`。只有輸入 `y` 才會開始。
+
+`--yes` 會略過這個問題，並直接記錄為已確認。只有在你已經在 GUI 檢查過，或要批次處理時才使用。
+
+沒有處理完的項目會依照預設規則輸出。命令列在開始前會列出這些項目。
+
+### 步驟 4：查看結果
+
+輸出資料夾的內容類似下面這樣（以下是測試時的實際檔案）：
+
+```
+輸出資料夾/
+├── 單元/
+│   ├── 02_第二單元_拜師禮儀與師承倫理.mp4
+│   ├── 02_第二單元_拜師禮儀與師承倫理.標題.srt
+│   └── 02_第二單元_拜師禮儀與師承倫理.逐字.srt
+├── 主軸/                          （學習主軸短片，檔名如「主軸02_…」）
+├── lesson_gop1_精簡版.mp4         （精簡版，連同它的兩份 SRT）
+├── lesson_gop1_重點精華.mp4       （重點精華，連同它的兩份 SRT）
+├── chapters.txt                   （YouTube 章節格式的時間軸）
+├── report.md                      （本次處理的摘要）
+├── cutlist.json                   （完整剪輯清單）
+├── cutlist.csv                    （剪輯清單，可用 Excel 修改後匯回）
+└── project.smartcut.json          （專案檔）
+```
+
+- **`.標題.srt`**：課程標題字幕（課程名稱、主軸、單元、細項）
+- **`.逐字.srt`**：口語逐字稿字幕，依剪輯結果重新計時
+- **`.ass`**：只有在 GUI 的輸出設定中勾選後才會產生。方便之後用其他軟體燒錄，指定字幕位置
+- **章節短片與精簡版**預設用「不重新編碼」（copy）輸出，速度快。切點落在關鍵影格，可能和設定的位置差一兩秒。輸出時會在「注意」中列出受影響的片段
+- **重點精華**預設重新編碼，切點精準到影格，速度較慢。在測試環境中，約 7 分鐘的重點精華用 libx264 花了約 26 秒
+- 學生版（若在 GUI 啟用）會放在 `學生版/` 子資料夾，不會取代一般版
+
+## 3. CLI 指令參考
+
+所有子命令都可以加 `--help` 看完整說明。
+
+```
+smartcut --version
+smartcut <子命令> --help
+```
+
+| 子命令 | 用途 | 主要參數 |
+|---|---|---|
+| `gui` | 開啟 GUI（啟動本機伺服器並開啟瀏覽器） | `[專案檔]`（選用）、`--port`（埠號，預設 0 表示自動選擇） |
+| `serve` | 只啟動本機伺服器，給其他程式使用 | `--port`、`--no-browser`（不開瀏覽器）、`--project`（啟動時開啟的專案檔） |
+| `analyze` | 分析影片、逐字稿和大綱，產生專案檔 | `影片`（必填）、`--srt`（必填）、`--outline`（必填）、`--out`（輸出資料夾） |
+| `render` | 依專案設定輸出影片與字幕，需要先確認 | `專案檔`（必填）、`--only KEY [KEY …]`（只輸出指定項目）、`--yes`（略過確認詢問） |
+| `check` | 檢查 ffmpeg、ffprobe、編碼器與 Claude API 選用功能 | 無 |
+| `export-csv` | 匯出剪輯清單 CSV | `專案檔`（必填）、`--out`（CSV 路徑，預設為輸出資料夾內的 `cutlist.csv`） |
+| `import-csv` | 匯回修改過的 CSV，並列出差異 | `專案檔`、`CSV 檔`（皆必填）、`--dry-run`（只列出差異，不寫回） |
+| `llm-export` | 匯出給 Claude Code 等 AI 分析用的提示與資料（路徑 B） | `專案檔`、`--task`（必填）、`--out`（預設 `llm`） |
+| `llm-import` | 匯入 AI 分析結果 JSON，成為待接受的建議 | `專案檔`、`結果 JSON 檔`（皆必填） |
+| `llm-run` | 直接呼叫 Claude API 分析（路徑 C） | `專案檔`、`--task`（必填）、`--model`、`--yes` |
+
+範例：
+
+```
+# 只輸出第二單元和精簡版
+smartcut render "/路徑/輸出資料夾/project.smartcut.json" --only unit:U02 condensed
+
+# 匯出 CSV，用 Excel 修改後先預覽差異，再寫回專案
+smartcut export-csv "/路徑/輸出資料夾/project.smartcut.json" --out "/路徑/cutlist.csv"
+smartcut import-csv "/路徑/輸出資料夾/project.smartcut.json" "/路徑/cutlist.csv" --dry-run
+```
+
+`--only` 可用的輸出代號：
+
+- `unit:U01`、`unit:U02`…：單元短片
+- `axis:A01`、`axis:A02`…：學習主軸短片
+- `condensed`：精簡版
+- `highlights`：重點精華
+- 代號後面加 `:student`（例如 `unit:U01:student`）：學生版。只有在 GUI 啟用學生版輸出後才會出現在清單中
+
+不知道代號時，執行 `smartcut render 專案檔`（不加 `--only`），會列出所有項目，之後直接按 Enter 取消。輸入錯誤的代號時，錯誤訊息也會列出可用的代號。
+
+**結束代碼**：`0` 成功；`1` 一般錯誤（包括沒有確認）；`2` 指令用法錯誤；`130` 被取消。
+
+## 4. LLM 選用功能
+
+smartcut 不需要 LLM 也能完整運作。LLM 只提供額外建議：內容比對、字幕錯字、口誤與離題、重點精華候選。**所有 LLM 結果都只是「待接受的建議」，在 GUI 接受後才會生效。**
+
+| 任務（`--task`） | 用途 |
+|---|---|
+| `match` | 內容比對：確認大綱細項的時間範圍內，字幕是否真的在講這個細項 |
+| `typos` | 字幕錯字：找出語音辨識錯誤，特別是科儀名詞與同音字 |
+| `disfluency` | 口誤、重複、離題：可以從精簡版刪掉的部分 |
+| `highlights` | 重點精華的候選段落 |
+
+### 路徑 B：用 Claude Code 或其他 AI 手動分析（不需要 API 金鑰）
+
+1. 匯出分析用的提示與資料：
+
+   ```
+   smartcut llm-export "/路徑/輸出資料夾/project.smartcut.json" --task match --out "/路徑/llm"
+   ```
+
+   `--out` 沒有指定時，會寫到目前所在資料夾底下的 `llm/`，建議每次都指定。會產生 `match_prompt.md`（指示與輸出格式）和 `match_input.json`（依單元分塊的字幕與大綱）。
+
+2. 在 Claude Code 中要求它讀取這兩個檔案，依指示分析，並把結果寫成 `match_result.json`。
+
+3. 匯入結果：
+
+   ```
+   smartcut llm-import "/路徑/輸出資料夾/project.smartcut.json" "/路徑/llm/match_result.json"
+   ```
+
+   匯入後會列出共幾筆、幾筆成為待接受的建議、幾筆被拒絕或未判斷。在 GUI 的「大綱與選用」分頁接受或拒絕。
+
+### 路徑 C：直接呼叫 Claude API（預設停用，會產生費用）
+
+1. 安裝時要加上 `[llm]`（見 1.3）。
+2. 在終端機設定金鑰（不要把金鑰寫進檔案或這份說明）：
+
+   ```
+   export ANTHROPIC_API_KEY=你的金鑰
+   ```
+
+3. 啟用專案的 API 分析：用文字編輯器打開專案檔，把 `settings` 底下 `llm` 的 `api_enabled` 改成 `true`，存檔。**修改前請先備份專案檔。** 目前 GUI 沒有對應的開關，只能改專案檔。
+4. 執行：
+
+   ```
+   smartcut llm-run "/路徑/輸出資料夾/project.smartcut.json" --task match
+   ```
+
+執行前會顯示將送出的字元數，你確認後才會送出。送出的內容包括字幕與大綱。模型預設由專案檔的 `settings.llm.model` 決定，可以用 `--model` 暫時改用其他模型。
+
+## 5. 疑難排解
+
+| 現象 | 原因與處理 |
+|---|---|
+| 執行 `smartcut` 時出現 `command not found` | 工具的安裝路徑還沒加入 PATH。uv 執行 `uv tool update-shell`；pipx 執行 `pipx ensurepath`。然後重新開啟終端機 |
+| `smartcut check` 顯示 ffmpeg 找不到 | 執行 `brew install ffmpeg`。如果你設定過環境變數 `SMARTCUT_FFMPEG` 或 `SMARTCUT_FFPROBE`，程式只會使用它指定的檔案，路徑錯了就找不到，不會改用其他版本。確認變數指向正確的檔案，或取消設定 |
+| `smartcut check` 顯示版本過舊 | 執行 `brew upgrade ffmpeg`，需要 6 以上 |
+| 硬體編碼「無法使用」 | 程式會自動改用 libx264，輸出結果不受影響，只是速度可能不同。Mac 上的實際狀況尚未驗證 |
+| 「找不到影片檔／字幕檔／大綱檔」 | 檢查路徑是否正確。路徑含空格時要用引號包起來 |
+| 「專案還沒有分析過，沒有剪輯清單」 | 先執行 `smartcut analyze`，或在 GUI 按「分析」 |
+| 「剪輯清單尚未確認」 | 在 GUI 的「輸出」分頁勾選確認；或在命令列按 `y` |
+| 「確認後又有修改」 | 修改過的內容需要重新確認。在 GUI 再確認一次，或重新執行 `render` 並按 `y` |
+| 「沒有這些輸出項目」 | `--only` 的代號拼錯了。錯誤訊息會列出可用的代號 |
+| 命令列出現「CSV 寫不出來」之類的警告 | 通常是 `cutlist.csv` 正被 Excel 開著。關閉 Excel 後重新輸出，或重新執行 `export-csv` |
+| 按 Ctrl-C | 第一次會取消，停止 ffmpeg 並清除暫存檔；再按一次會強制結束 |
+| 輸出的檔名有 `_2` | 同一資料夾內有同名檔案，程式會自動加上號碼，不會覆蓋 |
+| `report.md` 列出大綱的「時間疑點」 | 大綱本身有時間重疊或未涵蓋的空檔是正常的，可以參考但不必全部修正 |
+| 瀏覽器沒有自動開啟 | 複製終端機顯示的 `http://127.0.0.1:…` 網址，貼到瀏覽器 |
+| 「這個專案沒有啟用 Claude API 分析」 | 依第 4 節路徑 C 第 3 點，把 `settings.llm.api_enabled` 改成 `true`。錯誤訊息提到「GUI 的設定」，但目前 GUI 沒有該開關 |
+| 「找不到 Claude API 金鑰」 | 在終端機設定 `ANTHROPIC_API_KEY`，見第 4 節 |
+| 「anthropic 套件版本過舊」或「未安裝」 | 用 `uv tool install --force "/路徑/smvideo[llm]"` 重新安裝 |
+
+## 6. 檔案位置
+
+- **專案檔與輸出**：都在輸出資料夾裡。輸出時會用到輸出資料夾裡的 `.work` 暫存資料夾
+- **快取**（macOS）：`~/Library/Caches/smartcut`
+- **自訂詞庫**（macOS）：`~/Library/Application Support/smartcut/`，可放 `glossary.tsv`（同義詞）與 `typo_dict.tsv`（錯字詞庫）
+
+## 開發文件
 
 - 需求：[docs/requirements.md](docs/requirements.md)
 - 實作計畫：[docs/PLAN.md](docs/PLAN.md)
