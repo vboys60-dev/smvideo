@@ -76,7 +76,9 @@ def test_hand_written_result_file_with_bad_items(project, example_cues, tmp_path
     assert report.task is LlmTask.MATCH and report.total == len(items)
     assert [(s.id, s.target_id, s.status, s.source) for s in report.accepted] == [("SG001", segment.id, "open", "llm")]
     assert report.skipped_locked == [locked.id]
-    reasons = {r.index: r.reason for r in report.rejected}
+    reasons = {r.index: r.reason for r in report.rejected + report.undetermined}
+    assert all(r.reason.startswith(UNDETERMINED) for r in report.undetermined)
+    assert not any(r.reason.startswith(UNDETERMINED) for r in report.rejected)
     assert set(reasons) == {1, 2, 3, 4, 5, 6, 7, 9, 10}
     assert "不認得的段落" in reasons[1]
     assert "缺少證據" in reasons[2] and "缺少證據" in reasons[3]
@@ -140,7 +142,9 @@ def test_typos(project, example_cues):
     payload = report.accepted[1].payload
     assert cue.text[payload["char_start"] : payload["char_end"]] == word
     assert report.skipped_locked == ["T001"]
-    reasons = {r.index: r.reason for r in report.rejected}
+    reasons = {r.index: r.reason for r in report.rejected + report.undetermined}
+    assert all(r.reason.startswith(UNDETERMINED) for r in report.undetermined)
+    assert not any(r.reason.startswith(UNDETERMINED) for r in report.rejected)
     assert set(reasons) == {3, 4, 5, 6, 7, 8, 9}
     assert "找不到" in reasons[3]
     assert "改寫" in reasons[4]
@@ -189,7 +193,9 @@ def test_disfluency(project, example_cues):
     assert [(s.task, s.target_id) for s in report.accepted] == [("disfluency", first.id)]
     assert report.accepted[0].payload["span"] == {"start_ms": first.start_ms, "end_ms": second.end_ms}
     assert report.skipped_locked == [decided.id]
-    reasons = {r.index: r.reason for r in report.rejected}
+    reasons = {r.index: r.reason for r in report.rejected + report.undetermined}
+    assert all(r.reason.startswith(UNDETERMINED) for r in report.undetermined)
+    assert not any(r.reason.startswith(UNDETERMINED) for r in report.rejected)
     assert set(reasons) == {1, 2, 3, 4, 6, 7}
     assert "句子中間" in reasons[1]
     assert "超出影片長度" in reasons[2]
@@ -221,7 +227,9 @@ def test_highlights(project, example_cues):
     )
     assert [(s.task, s.target_id, s.confidence) for s in report.accepted] == [("highlight", unit.id, 0.9)]
     assert report.skipped_locked == [chosen.id]
-    reasons = {r.index: r.reason for r in report.rejected}
+    reasons = {r.index: r.reason for r in report.rejected + report.undetermined}
+    assert all(r.reason.startswith(UNDETERMINED) for r in report.undetermined)
+    assert not any(r.reason.startswith(UNDETERMINED) for r in report.rejected)
     assert set(reasons) == {1, 2, 3, 5}
     assert "超出單元" in reasons[2]
     assert "上限" in reasons[3]

@@ -18,7 +18,7 @@ dependencies = [
 
 [project.optional-dependencies]
 # 選用：路徑 C（Claude API）。只有使用者主動啟用時才會 import。
-llm = ["anthropic>=0.40"]
+llm = ["anthropic>=0.108"]  # 0.77 起支援 output_config，0.108 起支援 fallbacks
 dev = [
   "pytest>=8",
   "hypothesis>=6.100",

@@ -1,7 +1,7 @@
 """LLM 結果匯入與驗證（T15 擁有，PLAN 4.3）。
 
 原則：工具不自己猜。任何對不上的項目都拒絕並說明原因；回傳 "unknown" 的項目列為「未判斷」
-（放在 ``ImportReport.rejected``，原因以 ``UNDETERMINED`` 開頭），不產生建議。
+（放在 ``ImportReport.undetermined``，原因以 ``UNDETERMINED`` 開頭），不產生建議。
 
 字幕不存在專案檔裡，公開函式會用 ``srt.read_srt(project.inputs.srt.path)`` 讀回來驗證 cue id。
 """
@@ -87,6 +87,7 @@ class Importer:
         self.total = 0
         self.accepted: list[Suggestion] = []
         self.rejected: list[RejectedItem] = []
+        self.undetermined_items: list[RejectedItem] = []
         self.skipped_locked: list[str] = []
 
     def report(self) -> ImportReport:
@@ -95,11 +96,12 @@ class Importer:
             total=self.total,
             accepted=self.accepted,
             rejected=self.rejected,
+            undetermined=self.undetermined_items,
             skipped_locked=list(dict.fromkeys(self.skipped_locked)),
         )
 
     def undetermined(self, target_id: str | None, detail: str, index: int = -1) -> None:
-        self.rejected.append(RejectedItem(index=index, id=target_id, reason=f"{UNDETERMINED}：{detail}"))
+        self.undetermined_items.append(RejectedItem(index=index, id=target_id, reason=f"{UNDETERMINED}：{detail}"))
 
     def add(self, item: Any, scope: Scope | None = None) -> None:
         index = self.total

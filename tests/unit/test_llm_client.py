@@ -173,8 +173,9 @@ def test_failures_become_undetermined_without_retry(fake_sdk, project, example_c
 
     targets = _segment_ids(fake_sdk.calls)
     assert not report.accepted
-    assert [r.id for r in report.rejected] == targets
-    assert all(r.reason.startswith(UNDETERMINED) for r in report.rejected)
+    assert not report.rejected
+    assert [r.id for r in report.undetermined] == targets
+    assert all(r.reason.startswith(UNDETERMINED) for r in report.undetermined)
     assert len(fake_sdk.calls) == len({_chunk(k)["unit_id"] for _, k in fake_sdk.calls})
 
 
@@ -187,7 +188,7 @@ def test_one_failed_unit_does_not_stop_others(fake_sdk, project, example_cues):
     fake_sdk.reply = reply
     report = llm.run_task(project, example_cues, LlmTask.MATCH)
     assert report.accepted
-    assert report.rejected and all("連線中斷" in r.reason for r in report.rejected)
+    assert report.undetermined and all("連線中斷" in r.reason for r in report.undetermined)
 
 
 def test_ids_outside_the_request_are_rejected(fake_sdk, project, example_cues):

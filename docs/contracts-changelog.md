@@ -4,6 +4,23 @@
 > 每次變更新增一節（最新的在最上面），寫明變更內容、原因、影響的任務。由協調者（Opus）審核並遞增 `CONTRACT_VERSION`。
 > 版本規則：新增欄位或端點＝minor；改名、刪除、改語意＝major；只改說明＝patch。
 
+## 2.1.0（2026-12-24，Wave 1 合併，協調者審核）
+
+新增欄位與說明，沒有刪改既有欄位，所以是 minor。
+
+- **`ImportReport.undetermined`**（T15 請求）：「未判斷」的項目（模型拒答、輸出被截斷、格式不符、單一單元連線失敗）
+  另外列在這裡，不再混在 `rejected`。`rejected` 只放資料錯誤。GUI 要分開顯示。
+- **`compute_confirm_hash` 納入輸入檔內容**（T17 提出、協調者決定）：影片大小、SRT 與大綱的 sha1。
+  確認後換掉輸入檔就要重新確認；路徑與 mtime 不納入，搬家或複製資料夾不會讓確認失效。
+- **檔案指紋只有一個定義**：`project_io` 改用 `cache.fingerprint`（T12），兩邊原本的公式有細微差異。
+- **`MeasuredPiece` 填法**（T11、T13 提出）寫進 docstring：`out_offset_ms = O_i + Δ_i`、`out_dur_ms = D_i − Δ_i`，O_i 用實測長度加總。
+  一個 Piece 橫跨多個單元時，**由渲染器（T23）把 MeasuredPiece 依段落邊界細分**，不在 Piece 加欄位。
+- **`docs/contracts.md` 4.4**：typo 建議的 payload 是 `{suggestion, char_start, char_end, original, reason}`。
+- **`pyproject.toml`**：`[llm]` 的 anthropic 下限改為 `>=0.108`（舊版不支援 `output_config`、`fallbacks`）。
+- **前端共用契約第一版**（T16）：`smartcut/web/js/store.js`、`api.js`，說明在 `docs/frontend.md`。
+  事件除了 PLAN 列的 6 個，另有 `estimates:changed`、`save:changed`、`player:command`。
+- **已知缺口，Wave 2 處理**：`GET /api/project` 沒有回傳專案檔路徑（重新整理後前端拿不到）；沒有端點儲存 `project.ui`（T24、T31）。
+
 ## 2.0.0（2026-12-24，Wave 0 合併，使用者決定）
 
 使用者決定**不把字軌封裝進 mp4**。字幕一律輸出外掛檔（`….標題.srt`、`….逐字.srt`，可選 `.ass`），輸出影片只含影音。刪除欄位，所以是 major。

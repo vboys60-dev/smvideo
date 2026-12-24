@@ -638,3 +638,27 @@ def test_hash_ignores_ui_even_with_big_change(base: Project) -> None:
     changed = base.model_copy(deep=True)
     changed.ui = {"anything": list(range(1000))}
     assert pio.compute_confirm_hash(changed) == before
+
+
+def test_input_content_change_changes_hash_but_path_does_not() -> None:
+    """契約 2.1.0：換掉輸入檔內容要重新確認；路徑改變（搬家）不影響。"""
+    import json as _json
+    from pathlib import Path as _Path
+
+    from smartcut.core.models import Project as _Project
+    from smartcut.core.project_io import compute_confirm_hash as _hash
+
+    root = _Path(__file__).resolve().parents[2]
+    base = _Project.model_validate(_json.loads((root / "contracts/examples/project.example.json").read_text(encoding="utf-8")))
+    h0 = _hash(base)
+    moved = base.model_copy(deep=True)
+    moved.inputs.video.path = "/elsewhere/" + _Path(moved.inputs.video.path).name
+    assert _hash(moved) == h0
+    for mutate in (
+        lambda p: setattr(p.inputs.srt, "sha1", "0" * 40),
+        lambda p: setattr(p.inputs.outline, "sha1", "1" * 40),
+        lambda p: setattr(p.inputs.video, "size", (p.inputs.video.size or 0) + 1),
+    ):
+        changed = base.model_copy(deep=True)
+        mutate(changed)
+        assert _hash(changed) != h0

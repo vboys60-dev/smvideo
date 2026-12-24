@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://smartcut.local/contracts/schemas/ProjectOpened.json",
-  "x-contract-version": "2.0.0",
+  "x-contract-version": "2.1.0",
   "$defs": {
     "Axis": {
       "additionalProperties": false,
@@ -732,7 +732,7 @@
     },
     "MeasuredPiece": {
       "additionalProperties": false,
-      "description": "渲染後實測的片段對應：來源 ``[src_start_ms, src_end_ms)`` → 輸出 ``out_offset_ms`` 起、長 ``out_dur_ms``。\n\n``labels`` 由渲染器從 Piece 帶過來，供標題字軌與章節使用（v1.0.0 新增）。",
+      "description": "渲染後實測的片段對應：來源 ``[src_start_ms, src_end_ms)`` → 輸出 ``out_offset_ms`` 起、長 ``out_dur_ms``。\n\n``labels`` 由渲染器從 Piece 帶過來，供標題字軌與章節使用（v1.0.0 新增）。\n\n填法（T11 retime 與 T13 標題／章節依此計算，見 ``docs/spike-ffmpeg.md`` 第 10 節）：\n``src_start_ms`` = 片段實際起點 s_i（copy 是關鍵影格，重新編碼是對齊後的影格）；\n``out_offset_ms`` = O_i + Δ_i，O_i 是前面各段實測 ``format.duration`` 的總和（不可用規劃長度推算），\nΔ_i 是片段的視訊 start_time；``out_dur_ms`` = D_i − Δ_i。\n一個 Piece 若橫跨多個單元／細項，渲染器要依剪輯清單的段落邊界把 MeasuredPiece 再細分成多筆（只分對應關係，不切影片），\n每筆帶正確的 labels，再交給 ``build_title_cues`` 與 ``build_chapters``。",
       "properties": {
         "src_start_ms": {
           "minimum": 0,

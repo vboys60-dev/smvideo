@@ -197,16 +197,10 @@ def _video_changed(found: Path, recorded_fingerprint: str | None, recorded_size:
 
 
 def _file_fingerprint(path: Path) -> str:
-    """指紋 = sha1(檔案大小 ＋ mtime_ns ＋ 前 1MB ＋ 後 1MB)。與 ``cache.fingerprint`` 的定義相同。"""
-    st = path.stat()
-    digest = hashlib.sha1()
-    digest.update(f"{st.st_size}:{st.st_mtime_ns}".encode("ascii"))
-    with path.open("rb") as fh:
-        digest.update(fh.read(FINGERPRINT_CHUNK))
-        if st.st_size > FINGERPRINT_CHUNK:
-            fh.seek(st.st_size - FINGERPRINT_CHUNK)
-            digest.update(fh.read(FINGERPRINT_CHUNK))
-    return digest.hexdigest()
+    """指紋與快取共用同一個定義（``cache.fingerprint``）。"""
+    from smartcut.core.cache import fingerprint
+
+    return fingerprint(path)
 
 
 def _file_sha1(path: Path) -> str:
@@ -265,7 +259,8 @@ def compute_confirm_hash(project: Project) -> str:
     包含：cutlist 各項的實際生效範圍與決定（Segment.effective、Gap.decision、Removal.span／decision）、
     selections、highlights（selected、effective、order）、student、outputs、typos 的修正
     （decision、fixed_text）、settings 中影響輸出的部分（snap、silence、title_track、encode、heuristics.unreviewed_policy）、
-    outline 中使用者改過的標題與時間。**不包含** ui、review、last_render、updated_at、suggestions。
+    outline 中使用者改過的標題與時間，以及輸入檔內容（影片大小、SRT 與大綱的 sha1；換掉輸入檔要重新確認）。
+    **不包含** ui、review、last_render、updated_at、suggestions、輸入檔路徑與 mtime（搬家或複製不會讓確認失效）。
 
     正規化：``selections`` 中等於 true 的項目與未列入者等價（都是包含），只保留 false；
     ``student.per_item`` 同理只保留 cut。
@@ -296,6 +291,11 @@ def compute_confirm_hash(project: Project) -> str:
             "unreviewed_policy": project.settings.heuristics.unreviewed_policy.model_dump(mode="json"),
         },
         "outline": _outline_part(project),
+        "inputs": {
+            "video_size": project.inputs.video.size,
+            "srt_sha1": project.inputs.srt.sha1,
+            "outline_sha1": project.inputs.outline.sha1,
+        },
     }
     text = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     return hashlib.sha1(text.encode("utf-8")).hexdigest()
