@@ -1,0 +1,122 @@
+/* 大綱樹／內容選用（T32）。 */
+
+.v-outline { height: 100%; }
+.v-outline-root {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  height: 100%;
+}
+
+.v-outline-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-5); }
+.v-outline-group { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.v-outline-course { margin-left: auto; }
+.v-outline-notice {
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius);
+  background: var(--color-warn-soft);
+  color: var(--color-warn);
+}
+
+.v-outline-main {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 3fr) minmax(300px, 2fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: var(--space-3);
+  min-height: 0;
+}
+.v-outline-left { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; min-height: 0; }
+.v-outline-treebox,
+.v-outline-gaps,
+.v-outline-right {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+}
+.v-outline-treebox { flex: 1; min-height: 160px; overflow: auto; padding: 0 var(--space-2) var(--space-2); }
+.v-outline-gaps { flex: 0 1 auto; max-height: 36%; overflow: auto; padding: var(--space-2) var(--space-3); }
+.v-outline-right { min-height: 0; overflow: auto; padding: var(--space-3); }
+
+.v-outline-label-time { margin-left: var(--space-2); color: var(--color-muted); font-size: 12px; }
+.v-outline-filter-empty { padding: var(--space-3); }
+
+.v-outline-gaprow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 2px var(--space-1);
+  border-radius: var(--radius);
+}
+.v-outline-gaprow.is-selected { background: var(--color-primary-soft); }
+.v-outline-gaptext {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.v-outline-gaps ul { margin: 0; padding-left: var(--space-4); }
+.v-outline-link {
+  margin-right: var(--space-1);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-primary);
+  text-align: left;
+  cursor: pointer;
+}
+.v-outline-link:hover { text-decoration: underline; }
+
+.v-outline-detail-title { overflow-wrap: anywhere; }
+.v-outline-included { margin: var(--space-2) 0; }
+.v-outline-off { color: var(--color-muted); text-decoration: line-through; }
+.v-outline-form { display: flex; flex-direction: column; gap: var(--space-2); }
+.v-outline-field { display: flex; flex-direction: column; gap: 2px; }
+.v-outline-field textarea { resize: vertical; }
+.v-outline-times { display: flex; flex-direction: column; gap: var(--space-1); }
+.v-outline-times p { margin: 0; }
+.v-outline-time { width: 13ch; }
+.v-outline-row-length { min-width: 5ch; }
+.v-outline-error { color: var(--color-danger); font-size: 12px; }
+.v-outline-error:empty { display: none; }
+
+.v-outline-section { margin-top: var(--space-4); border-top: 1px solid var(--color-border); padding-top: var(--space-2); }
+.v-outline-llm > .v-outline-section:first-child { margin-top: var(--space-4); }
+.v-outline-raw { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.v-outline-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-bottom: var(--space-2);
+  padding: var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+.v-outline-excerpt summary { cursor: pointer; overflow-wrap: anywhere; }
+.v-outline-excerpt ol { max-height: 200px; margin: var(--space-1) 0 0; overflow: auto; padding-left: var(--space-5); }
+.v-outline-file { display: none; }
+.v-outline-report h4 { margin: var(--space-2) 0 0; }
+.v-outline-report p, .v-outline-report ul { margin: var(--space-1) 0; }
+.v-outline-report-errors h4 { color: var(--color-danger); }
+.v-outline-report-undetermined h4 { color: var(--color-warn); }
+
+.v-outline-estimates {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-5);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 900px) {
+  .v-outline, .v-outline-root { height: auto; }
+  .v-outline-main { display: flex; flex-direction: column; }
+  .v-outline-treebox { max-height: 70vh; }
+  .v-outline-gaps { max-height: 40vh; }
+  .v-outline-estimates { position: sticky; bottom: 0; }
+}
