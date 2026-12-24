@@ -1,0 +1,119 @@
+/* 專案畫面（T31）。所有選擇器都以 .v-project 開頭。 */
+
+.v-project-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(280px, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+@media (max-width: 960px) {
+  .v-project-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+.v-project-form { display: flex; flex-direction: column; gap: var(--space-3); }
+.v-project-current { margin: 0; }
+
+/* 欄位：標籤 | 輸入框 | 選擇鈕；摘要列跨到輸入框與按鈕下方 */
+.v-project-fields { display: flex; flex-direction: column; gap: var(--space-2); }
+.v-project-field {
+  display: grid;
+  grid-template-columns: 4.5em minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+.v-project-label { color: var(--color-muted); }
+.v-project-info {
+  grid-column: 2 / 4;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.v-project-info:empty { display: none; }
+
+.v-project-drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-4);
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface-alt);
+  text-align: center;
+}
+.v-project-drop p { margin: 0; }
+.v-project-drop.is-over {
+  border-color: var(--color-primary);
+  background: var(--color-primary-soft);
+}
+.v-project-drop-status { min-height: 1em; color: var(--color-primary); font-size: 12px; }
+
+.v-project-hint { margin: 0; font-size: 12px; }
+.v-project-actions { gap: var(--space-2); }
+
+.v-project-progress {
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface-alt);
+}
+
+/* 右欄 */
+.v-project-side { display: flex; flex-direction: column; gap: var(--space-3); }
+.v-project-side h2 { margin-bottom: var(--space-3); }
+.v-project-recent {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.v-project-recent-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+}
+.v-project-recent-main {
+  display: flex;
+  flex: 1 1 160px;
+  flex-direction: column;
+  min-width: 0;
+}
+.v-project-path {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.v-project-open { margin-top: var(--space-3); }
+.v-project-open > label { display: block; margin-bottom: var(--space-1); font-size: 12px; }
+
+.v-project-env {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.v-project-env-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+.v-project-env-hint { color: var(--color-warn); }
+
+.v-project-warn > summary { margin-bottom: var(--space-2); font-weight: 600; cursor: pointer; }
+.v-project-warnings { margin: 0; padding-left: 1.2em; }
+.v-project-warnings li { margin: var(--space-1) 0; overflow-wrap: anywhere; }
+.v-project-warn-raw {
+  display: block;
+  color: var(--color-muted);
+  font-size: 12px;
+}
