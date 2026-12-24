@@ -6,6 +6,27 @@ import { effectiveSpan, isIncluded, isSegmentIncluded, removalApplies, PRODUCTS 
 // smartcut/web/js/ → repo 根目錄的 contracts/examples/
 const EXAMPLES_URL = new URL("../../../contracts/examples/", import.meta.url);
 const TERMINAL = new Set(["done", "failed", "cancelled"]);
+const mockTool = (name, provider, extra) => ({
+  name, provider, installed: true, path: `/usr/local/bin/${name}`, version: "1.0 (mock)", auto: true, reason: "",
+  models: [], models_note: "", efforts: ["low", "medium", "high"], default_model: null, default_effort: "medium",
+  ...extra,
+});
+const mockModel = (name, note = "", efforts = []) => ({ name, note, efforts });
+/** 模擬的 CLI 偵測結果：claude、codex 可用，agy 不支援。 */
+const MOCK_TOOLS = [
+  mockTool("claude", "Anthropic", {
+    models: [mockModel("sonnet", "預設"), mockModel("haiku", "較快、用量較小"), mockModel("opus", "高階，用量大")],
+    default_model: "sonnet",
+  }),
+  mockTool("codex", "OpenAI", {
+    models: [mockModel("mock-large", "高階", ["medium", "high"]), mockModel("mock-mini", "平價", ["low", "medium"])],
+    default_model: "mock-mini",
+  }),
+  mockTool("agy", "Google", {
+    auto: false, default_effort: null,
+    reason: "官方文件沒有提供停用工具的參數，smartcut 不會自動執行它（mock）。",
+  }),
+];
 const ANALYZE_STEPS = [
   [0.02, "讀取影片資訊"],
   [0.05, "解析大綱"],
@@ -749,6 +770,33 @@ export async function createMockApi({
       await step();
       if (!need().settings.llm.api_enabled) fail(403, "LLM_DISABLED", "尚未啟用 Claude API 分析");
       return addJob("llm", jobMs, { onDone: () => ({ task, total: 0, accepted: [], rejected: [], skipped_locked: [] }) });
+    },
+    async llmTools() {
+      await step();
+      return { tools: clone(MOCK_TOOLS) };
+    },
+    async llmRescanTools() {
+      await step();
+      return { tools: clone(MOCK_TOOLS) };
+    },
+    async llmCliEstimate(task, { tool, model, effort }) {
+      await step();
+      need();
+      const info = MOCK_TOOLS.find((t) => t.name === tool && t.auto);
+      if (!info) fail(412, "LLM_UNAVAILABLE", `無法用 ${tool} 自動分析`);
+      if (model && !/^[A-Za-z0-9][A-Za-z0-9._:/[\]-]{0,99}$/.test(model)) fail(400, "BAD_REQUEST", `模型名稱不合法：'${model}'`);
+      return {
+        tool, provider: info.provider, model: model || info.default_model, effort: effort ?? info.default_effort,
+        calls: 3, chars: sum(cues, (c) => c.text.length),
+      };
+    },
+    async llmCliRun(task, { tool }) {
+      await step();
+      if (!need().settings.llm.cli_enabled) fail(403, "LLM_DISABLED", "尚未啟用訂閱版 CLI 分析");
+      return addJob("llm", jobMs, {
+        message: `${tool} 分析（模擬）`,
+        onDone: () => ({ task, total: 0, accepted: [], rejected: [], skipped_locked: [], undetermined: [] }),
+      });
     },
   };
 }

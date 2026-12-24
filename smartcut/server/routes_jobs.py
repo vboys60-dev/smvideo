@@ -67,6 +67,8 @@ def analyze(state: State, request: AnalyzeRequest | None = None):
         state.require()
         if state.has_active_job(JobKind.ANALYZE):
             raise api_error(409, "JOB_RUNNING", "分析工作已在執行")
+        if state.has_active_job(JobKind.LLM):  # 分析結果會整份蓋掉這段期間加入的建議
+            raise api_error(409, "JOB_RUNNING", "AI 分析還在執行，請等它完成或取消後再重新分析")
         _require_inputs(state.require(), "video", "srt", "outline")
         snapshot = state.draft()
         if not keep_edits:  # 全部重來；勾選、設定與輸出選項保留

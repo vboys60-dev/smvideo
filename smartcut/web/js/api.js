@@ -31,6 +31,9 @@ async function toError(response) {
 }
 
 const id = encodeURIComponent;
+/** 省略 null／undefined／空字串的查詢字串。 */
+const query = (params) =>
+  new URLSearchParams(Object.entries(params).filter(([, v]) => v !== null && v !== undefined && v !== "")).toString();
 const KEEPALIVE_CHARS = 20_000; // 瀏覽器限制 keepalive 請求最多 64KB（中文一字 3 bytes）
 
 export function createHttpApi({ baseUrl = "", fetchImpl } = {}) {
@@ -145,5 +148,11 @@ export function createHttpApi({ baseUrl = "", fetchImpl } = {}) {
       }),
     llmEstimate: (task) => get(`/api/llm/estimate?task=${id(task)}`),
     llmRun: (task) => post(`/api/llm/run?task=${id(task)}`),
+    /** 本機偵測到的訂閱版 CLI（伺服器有快取）。 */
+    llmTools: () => get("/api/llm/tools"),
+    llmRescanTools: () => post("/api/llm/tools/rescan"),
+    llmCliEstimate: (task, { tool, model, effort }) =>
+      get(`/api/llm/cli/estimate?${query({ task, tool, model, effort })}`),
+    llmCliRun: (task, { tool, model, effort }) => post(`/api/llm/cli/run?${query({ task, tool, model, effort })}`),
   };
 }

@@ -1,6 +1,6 @@
 # smartcut 本機 REST API
 
-> 契約版本 **2.3.0**。型別名稱都是 `smartcut/core/models.py` 的模型，JSON Schema 在 `contracts/schemas/<型別>.json`。
+> 契約版本 **2.4.0**。型別名稱都是 `smartcut/core/models.py` 的模型，JSON Schema 在 `contracts/schemas/<型別>.json`。
 > 伺服器（T24）照本文件實作；前端（T16 的 `web/js/api.js` 與 `mock_api.js`）照本文件呼叫。修改規則見 `docs/contracts.md` 第 1 節。
 
 ## 1. 共同規則
@@ -27,13 +27,13 @@
   | 400 | `INPUT_NOT_FOUND` | 新專案的輸入檔不存在 |
   | 401 | `TOKEN_REQUIRED` | 缺少或錯誤的 token |
   | 403 | `PATH_NOT_ALLOWED` | 路徑未登記 |
-  | 403 | `LLM_DISABLED` | `settings.llm.api_enabled=false` |
+  | 403 | `LLM_DISABLED` | `settings.llm.api_enabled=false`，或訂閱版 CLI 的 `cli_enabled=false` |
   | 404 | `NO_PROJECT` | 還沒有開啟專案 |
   | 404 | `NOT_FOUND` | ID 或檔案不存在 |
   | 409 | `CONFIRM_REQUIRED` | 尚未確認，或確認後又有修改（hash 不一致） |
   | 409 | `HASH_MISMATCH` | `POST /api/confirm` 送的 hash 不是目前的 hash |
   | 409 | `JOB_RUNNING` | 已有同類工作在執行（分析中不能編輯剪輯清單、渲染中不能再開渲染） |
-  | 412 | `LLM_UNAVAILABLE` | 沒有安裝 `smartcut[llm]` 或沒有金鑰 |
+  | 412 | `LLM_UNAVAILABLE` | 沒有安裝 `smartcut[llm]` 或沒有金鑰；或指定的 CLI 未安裝、不支援自動執行 |
   | 416 | — | Range 超出檔案範圍 |
   | 421 | — | Host 不合法 |
   | 422 | `INVALID_PROJECT` | 專案檔格式錯誤或版本過新 |
@@ -113,7 +113,7 @@ index.html 一律用相對路徑引用。
 
 | 方法 | 路徑 | 請求 | 回應 | 說明 |
 |---|---|---|---|---|
-| POST | `/api/analyze` | `AnalyzeRequest` | `Job`（202） | 步驟權重：probe 2%、大綱 3%、SRT 2%、關鍵影格 20%、音訊掃描 60%、剪輯清單 13%。完成後專案已更新，`review` 清空 |
+| POST | `/api/analyze` | `AnalyzeRequest` | `Job`（202） | 步驟權重：probe 2%、大綱 3%、SRT 2%、關鍵影格 20%、音訊掃描 60%、剪輯清單 13%。完成後專案已更新，`review` 清空。分析或 LLM 工作執行中回 `409 JOB_RUNNING`（LLM 部分 v2.4.0） |
 | POST | `/api/render` | `RenderRequest` | `Job`（202） | 先檢查確認 hash，不一致回 `409 CONFIRM_REQUIRED`。`children` 是各 RenderSpec.key。完成後 `result.results` 是 `RenderResult[]`，也寫入 `project.last_render` |
 | GET | `/api/jobs` | — | `Job[]` | 新到舊 |
 | GET | `/api/jobs/{id}` | — | `Job` | 每 500ms 輪詢 |
@@ -129,6 +129,15 @@ index.html 一律用相對路徑引用。
 | POST | `/api/llm/import` | 結果 JSON 原始內容 | `ImportReport` | 通過驗證的項目加入 `project.suggestions`（status=open） |
 | GET | `/api/llm/estimate?task=…` | — | `{"chars": int, "model": str}` | 路徑 C 送出前顯示資料量讓使用者確認 |
 | POST | `/api/llm/run?task=…` | — | `Job`（202，kind=llm） | 路徑 C；`api_enabled=false` 回 403、沒有 SDK 或金鑰回 412。完成後 `result` 是 `ImportReport` |
+| GET | `/api/llm/tools` | — | `{"tools": CliTool[]}` | 路徑 D：本機的訂閱版 CLI。第一次呼叫時偵測（只跑版本、說明、清單子命令），之後用快取（v2.4.0） |
+| POST | `/api/llm/tools/rescan` | — | `{"tools": CliTool[]}` | 重新偵測（v2.4.0） |
+| GET | `/api/llm/cli/estimate?task=…&tool=…&model=…&effort=…` | — | `{"tool", "provider", "model", "effort", "calls", "chars"}` | 送出前確認用；`model`、`effort` 省略時用該工具的預設值，回傳實際會用的值（`effort` 可能是 null）。不送出任何內容（v2.4.0） |
+| POST | `/api/llm/cli/run?task=…&tool=…&model=…&effort=…` | — | `Job`（202，kind=llm） | 依單元逐次呼叫 CLI。`cli_enabled=false` 回 403；CLI 未安裝或不支援回 412；模型名稱或檔位不合法回 400；已有 LLM 工作回 409。可用 `/api/jobs/{id}/cancel` 取消（不會新增任何建議）。完成後 `result` 是 `ImportReport`，建議已加入專案（v2.4.0） |
+
+`CliTool`：`{"name": "claude"|"codex"|"agy", "provider": str, "installed": bool, "path": str|null, "version": str|null,
+"auto": bool, "reason": str, "models": [{"name", "note", "efforts": str[]}], "models_note": str, "efforts": str[],
+"default_model": str|null, "default_effort": str|null}`。`auto=false` 時 `reason` 說明原因。
+路徑 D 的端點只接受工具名稱、模型與檔位；執行檔路徑一律由伺服器偵測，模型與檔位一律經 `local_cli.resolve_choice` 驗證。
 
 ## 7. 前端 mock 對照
 

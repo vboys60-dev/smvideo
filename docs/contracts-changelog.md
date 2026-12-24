@@ -4,6 +4,28 @@
 > 每次變更新增一節（最新的在最上面），寫明變更內容、原因、影響的任務。由協調者（Opus）審核並遞增 `CONTRACT_VERSION`。
 > 版本規則：新增欄位或端點＝minor；改名、刪除、改語意＝major；只改說明＝patch。
 
+## 2.4.0（2026-12-24，T60b 訂閱版 CLI 一鍵分析）
+
+新增欄位與端點，沒有刪改既有欄位，所以是 minor。
+
+**`models.py`**
+
+- `LlmSettings` 新增 `cli_enabled=false`、`cli_tool=null`、`cli_model=null`、`cli_effort=null`。舊專案檔可以直接開啟。
+  這幾個欄位不影響確認 hash。注意：用 2.4.0 存過的專案檔，舊版程式打不開（模型禁止未知欄位）。
+- `contracts/examples/project.example.json` 的 `settings.llm` 補上這四個預設值。
+
+**端點**（`docs/api.md` 第 6 節）
+
+- `GET /api/llm/tools`、`POST /api/llm/tools/rescan`：本機偵測到的 CLI（伺服器快取）。
+- `GET /api/llm/cli/estimate`、`POST /api/llm/cli/run`：估算呼叫次數與字元數、以背景工作（kind=llm）執行。
+  只接受工具名稱、模型、檔位，不接受執行檔路徑。`cli_enabled=false` 時 run 回 403 `LLM_DISABLED`。
+- **行為改變**：`POST /api/analyze` 在 LLM 工作執行中回 409 `JOB_RUNNING`（原本會讓分析結果蓋掉剛加入的建議）。
+
+**`web/js/api.js`**（`mock_api.js` 同步）：`llmTools()`、`llmRescanTools()`、`llmCliEstimate(task, choice)`、`llmCliRun(task, choice)`，
+`choice = {tool, model, effort}`。
+
+**`web/js/store.js`**：`startLlmCli(task, choice)`。`project.ui.llm_report` 多一個 `via`（用什麼跑的）。
+
 ## 2.3.0（2026-12-24，T40 合併，協調者審核）
 
 新增一個端點、數個前端方法；`models.py` 沒有欄位變更。`isIncluded` 的行為改成和規劃器一致，
