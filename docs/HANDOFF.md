@@ -70,6 +70,44 @@ Wave 0–3 與聲音修正已合併到 main。下一步是 T50，先向我要 HA
 - **大綱（待決定）**：原稿解析出 10 單元、7 主軸，有 O001–O007 的重疊與空檔（例如第一單元細項 1 與 3 重疊 28 秒、00:35:18 之後沒有涵蓋），另有主軸 06 的時間警告。要決定是修原稿，還是讓程式照原樣處理。「原稿複查」表格的時間備註還沒讀到。
 - **還沒做**：QuickTime／VLC 播放接點與 VLC 載入外掛 SRT；videotoolbox 與 libx264 的畫質比較；2 小時、1GB 的記憶體與流暢度量測（Activity Monitor）。
 
+## 9. 交接（2026-12-25 晚）
+
+### 分支與 PR
+- `claude/handoff-t50-mac`：本節與第 8 節。**PR #9**，等使用者確認是否合併。
+- `claude/pywebview-window`（從 main 切出）：`gui --window` 用 pywebview 開原生視窗，選用套件 `smartcut[desktop]`，沒裝時退回瀏覽器。**PR #10**，等使用者確認是否合併。
+- repo 根目錄的 `啟動smartcut.command` 是未追蹤檔，**不要 commit**。它會在 `.venv` 安裝 `smartcut[desktop]`，然後執行 `smartcut gui --window`。使用者已確認可以執行。
+
+### 測試狀態
+- 在使用者的 Mac 上跑 `tests/unit tests/integration`：1232 通過、15 失敗、22 略過。改動前（main）與 PR #10 的失敗清單相同，所以和 pywebview 改動無關。失敗項目還沒有逐一查原因，主要是 render 與 env 相關。
+- 「`pytest -q` 1248 passed」是 Linux 容器的舊紀錄，不適用於 Mac。
+
+### 外部審查（只看了部分程式）
+- **Gemini（`agy --model gemini-4-neon-high`）**：輸入被截斷，`smartcut/core/llm/bundle.py` 之後全部沒有看到。結論「目前不能簽核」。
+- **Opus（`agy --model claude-opus-5-5-high`）**：逐項檢查了 Gemini 的報告，結論如下：
+  - #2 分界點不在重疊區內：照設計做的，不是缺陷。Gemini 建議的修法會違反設計。
+  - #1 空檔用 `snapped`：設計文件就是這樣寫的，問題是沒考慮鎖定段落重新分析的情境。「靜默遺失」是誇大。
+  - #5 `gui --window`：大致不成立，報告建議的 `open_browser=not args.window` 會破壞退回瀏覽器的流程。
+  - #4 keyframes：GUI 無法取消、沒有逾時是真的；CLI 第二次 Ctrl-C 可以中止。
+  - #3、#6–#9：片段中沒有程式碼，只能當作待驗證。
+- **Opus 指出、報告沒提的三點（都還沒驗證）**：
+  1. 不相鄰段落的重疊可能沒被處理（例如 a 包含 b，c 與 a 重疊，只檢查相鄰配對）。
+  2. 裁切後可能出現沒有字幕或長度為零的段落；橫跨 `r_lo`／`r_hi` 的句子群組會被當成「沒有字幕」。
+  3. 關鍵影格時間四捨五入到毫秒（`keys.add(round(us / 1000))`），copy 切點可能早到前一個關鍵影格。需要 29.97fps 實測。
+
+### agy 使用注意
+- headless 模式遇到工具權限要求會自動拒絕，產生空輸出。`--sandbox`、`--settings` 的 allow 規則都沒有解決。
+- 有效做法：把原始碼用 stdin 傳入（`cat bundle | agy --model … --mode plan --print-timeout 0 --output-format text`），提示開頭寫「不要使用任何工具，下方已提供完整原始碼」。注意不要在管線後面加 `</dev/null`，否則 stdin 會被蓋掉。
+- 單一 argv 有大小限制，大型 bundle 要用 stdin。
+
+### 下一步（依優先順序）
+1. 為 `_resolve_pair` 與不相鄰重疊寫屬性測試（hypothesis），檢查排序、互不重疊、聯集不變、分界點不落在句子內部。
+2. 用 29.97fps 影片實測 copy 切點的 pts 是否對準關鍵影格。
+3. 第二批審查：送出剩餘模組（`server/`、`render.py`、`pipeline.py`、`runner.py`、`project_io.py`、`llm/`、`srt.py`、`outline`）。不要照 Gemini 的修法改 #2 與 #5。
+4. 與使用者決定 #1（空檔用 `snapped` 還是 `effective`）的產品行為。
+5. 查 Mac 上 15 個失敗測試的原因。
+6. `keyframes._scan_packets` 加逾時與取消（審查 #4）。
+7. T50 剩下的項目：QuickTime／VLC 播放與 VLC 載入外掛 SRT、大綱 O001–O007 的處理方式、videotoolbox 與 libx264 的畫質比較、2 小時 1GB 記憶體量測、copy 版 0.067 秒影音偏移是否會被察覺。
+
 ## Wave 1 完成後給 Wave 2 的注意事項（協調者整理）
 
 Wave 1（T10–T17）已合併，契約 2.1.0（見 `docs/contracts-changelog.md`）。開工前請先讀這節。
