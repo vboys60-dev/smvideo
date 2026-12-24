@@ -70,7 +70,6 @@ MIN_CUE_MS = 300  # SnapSettings.min_cue_keep_ms 的預設值
 SYNC_S = 0.100  # 驗收 5
 COPY_TOLERANCE_MS = 2000  # 驗收 4
 COPY_TAIL_FRAMES = 6  # copy 片段在規劃終點後最多多帶的影格（B-frame 重排）
-COPY_TAIL_SOUND_S = 0.5  # copy 片段在規劃終點後最多多帶的聲音（見 test_…_no_sound_after_cut）
 
 
 # ---------------------------------------------------------------------------
@@ -464,10 +463,10 @@ def check_subtitles(course: Course, key: str, output: Output) -> float:
 
 
 def sounds(path: Path, duration_s: float) -> list[tuple[float, float]]:
-    """有聲音的區間（檔案時間軸）。"""
+    """有聲音的區間（檔案時間軸）。時間戳的空隙與比畫面短的尾端先補成靜音，否則會被算成有聲音。"""
     log = subprocess.run(
         ["ffmpeg", "-nostdin", "-hide_banner", "-copyts", "-i", str(path), "-map", "0:a:0", "-vn",
-         "-af", "silencedetect=noise=-40dB:d=0.1", "-f", "null", "-"],
+         "-af", f"aresample=async=1:min_hard_comp=0.01,apad=whole_dur={duration_s},silencedetect=noise=-40dB:d=0.1", "-f", "null", "-"],
         check=True, capture_output=True, text=True,
     ).stderr  # fmt: skip
     result, start = [], 0.0
@@ -483,15 +482,12 @@ def sounds(path: Path, duration_s: float) -> list[tuple[float, float]]:
     return result
 
 
-def check_no_stray_sound(course: Course, key: str, output: Output, tail_s: float) -> None:
+def check_no_stray_sound(course: Course, key: str, output: Output) -> None:
     """成品裡的聲音都要有字幕對應：被剪掉的句子不可以殘留聲音。
-    例外是 copy 模式提早到關鍵影格帶進來的部分（規劃階段會警告），以及每段規劃終點後 ``tail_s`` 秒。"""
+    例外是 copy 模式提早到關鍵影格帶進來的部分（規劃階段會警告）。"""
     allowed: list[tuple[float, float]] = []
     for piece in output.pieces:
         allowed.append((piece.offset_s, piece.offset_s + (piece.planned_ms - piece.first_ms) / 1000))
-        if tail_s:
-            end = piece.offset_s + (piece.end_ms - piece.first_ms) / 1000
-            allowed.append((end, end + tail_s))
     for number, cue in kept_cues(course, course.specs[key]):
         piece = output.pieces[number]
         a = max(cue.start_ms, piece.planned_ms) - piece.first_ms
