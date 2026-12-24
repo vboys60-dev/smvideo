@@ -1,0 +1,141 @@
+/* 字幕畫面（T36）。所有選擇器都以 .v-subtitles 開頭。 */
+
+.v-subtitles-body {
+  padding: var(--space-4);
+  max-width: 1100px;
+}
+
+.v-subtitles-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.v-subtitles-heading {
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.v-subtitles-key {
+  color: var(--color-muted);
+  min-width: 4em;
+}
+
+.v-subtitles-check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  cursor: pointer;
+}
+
+.v-subtitles-check:has(input:disabled) {
+  color: var(--color-muted);
+  cursor: default;
+}
+
+.v-subtitles-seconds {
+  width: 72px;
+  margin: 0 var(--space-1);
+  text-align: right;
+}
+
+.v-subtitles-seconds:disabled {
+  opacity: 0.5;
+}
+
+.v-subtitles-hint {
+  margin: 0;
+  font-size: 13px;
+}
+
+.v-subtitles-typo-head {
+  justify-content: space-between;
+}
+
+.v-subtitles-table {
+  font-size: 13px;
+}
+
+.v-subtitles-table th,
+.v-subtitles-table td {
+  padding: var(--space-2);
+}
+
+.v-subtitles-ctx {
+  line-height: 1.6;
+  max-width: 420px;
+}
+
+.v-subtitles-hit {
+  background: var(--color-warn-soft);
+  color: var(--color-text);
+  border-bottom: 2px solid var(--color-warn);
+  padding: 0 2px;
+}
+
+.v-subtitles-ctx .badge {
+  display: inline-block;
+  margin-top: var(--space-1);
+}
+
+.v-subtitles-actions {
+  flex-wrap: nowrap;
+  gap: var(--space-1);
+  white-space: nowrap;
+}
+
+.v-subtitles-row-ignored td {
+  color: var(--color-muted);
+}
+
+.v-subtitles-btn-link {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--color-primary);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.v-subtitles-btn-link:hover {
+  color: var(--color-primary-hover);
+}
+
+.v-subtitles-formats {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.v-subtitles-formats p {
+  margin: var(--space-1) 0 0 var(--space-4);
+  font-size: 13px;
+}
+
+.v-subtitles-advanced {
+  border-top: 1px solid var(--color-border);
+  padding-top: var(--space-2);
+}
+
+.v-subtitles-advanced summary {
+  cursor: pointer;
+  color: var(--color-muted);
+  margin-bottom: var(--space-2);
+}
+
+.v-subtitles-advanced .v-subtitles-check {
+  display: flex;
+  margin: var(--space-1) 0 0 var(--space-4);
+}
+
+.v-subtitles-error {
+  margin: 0;
+  color: var(--color-danger);
+  font-size: 13px;
+}

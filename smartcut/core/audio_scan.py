@@ -205,6 +205,11 @@ def _peaks_name(pps: int) -> str:
     return f"peaks-{pps}.bin"
 
 
+def load_silence(cache: Cache | None, params: SilenceSettings) -> list[Span] | None:
+    """只讀快取的靜音區間（原始結果，未扣 ``keep_ms``）；沒有快取時回傳 None，不解碼。"""
+    return _load_silence(cache, params)
+
+
 def _load_silence(cache: Cache | None, params: SilenceSettings) -> list[Span] | None:
     data: Any = cache.get_json(_silence_name(params)) if cache else None
     if data is None:

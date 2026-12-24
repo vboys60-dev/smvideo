@@ -1,0 +1,117 @@
+/* 輸出畫面（T37）。 */
+
+.v-render-root {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding-bottom: var(--space-4);
+}
+.v-render-section:empty { display: none; }
+.v-render-note { margin: var(--space-2) 0 0; }
+.v-render-error { color: var(--color-danger); }
+
+/* ---- 成品 ---------------------------------------------------------------- */
+
+.v-render-table .v-render-num { text-align: right; white-space: nowrap; }
+.v-render-table td { vertical-align: middle; }
+.v-render-product { display: inline-flex; align-items: center; gap: var(--space-2); font-weight: 600; }
+.v-render-off td { color: var(--color-muted); }
+.v-render-encoder { margin-left: var(--space-2); font-size: 12px; }
+.v-render-warnrow td { padding-left: var(--space-5); }
+.v-render-warning {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-1) 0;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius);
+  background: var(--color-warn-soft);
+  color: var(--color-warn);
+}
+.v-render-warning.is-over { border: 1px solid var(--color-warn); font-weight: 600; }
+.v-render-root details.v-render-warning { display: block; }
+.v-render-warning ul { margin: var(--space-1) 0 0; }
+
+/* ---- 學生版、參數 -------------------------------------------------------- */
+
+.v-render-modes { display: flex; flex-direction: column; gap: var(--space-2); }
+.v-render-mode { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.v-render-mode label { min-width: 11em; }
+.v-render-dialog-item {
+  margin: 0 0 var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+.v-render-dialog-item p { margin: var(--space-2) 0; }
+.v-render-params-row { align-items: flex-end; gap: var(--space-4); }
+.v-render-params-row label { display: flex; flex-direction: column; font-size: 12px; }
+.v-render-param { width: 9em; font-size: 14px; }
+.v-render-analyze:not(:empty) { margin-top: var(--space-3); }
+
+/* ---- 檔名預覽 ------------------------------------------------------------ */
+
+.v-render-filelist,
+.v-render-joblist,
+.v-render-resultlist {
+  margin: var(--space-2) 0;
+  padding: 0;
+  list-style: none;
+}
+.v-render-file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) 0;
+  border-bottom: 1px solid var(--color-border);
+}
+.v-render-dir { min-width: 3.5em; text-align: right; }
+.v-render-name { flex: 0 1 32em; min-width: 14em; }
+.v-render-sidecars { font-size: 12px; }
+.v-render-duration { margin-left: auto; }
+
+/* ---- 確認 ---------------------------------------------------------------- */
+
+.v-render-summary { margin: 0 0 var(--space-2); }
+.v-render-details { margin-bottom: var(--space-3); }
+.v-render-details li { margin: var(--space-1) 0; }
+.v-render-details li .btn { margin-left: var(--space-2); }
+.v-render-notice {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius);
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+  font-weight: 600;
+}
+.v-render-confirmbox {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: var(--space-3) 0;
+  font-weight: 600;
+}
+
+/* ---- 進度與結果 ---------------------------------------------------------- */
+
+.v-render-overall { display: flex; align-items: center; gap: var(--space-3); }
+.v-render-overall .c-progress { flex: 1; }
+.v-render-joblist li { padding: var(--space-1) 0; }
+.v-render-joblist .c-progress-label {
+  flex: 0 0 24em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.v-render-joblist .c-progress-detail { min-width: 9em; }
+.v-render-result {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) 0;
+  border-bottom: 1px solid var(--color-border);
+}
+.v-render-result-name { flex: 1 1 20em; overflow-wrap: anywhere; }
+.v-render-result .v-render-error,
+.v-render-result-warn { flex-basis: 100%; }
+.v-render-result-warn { color: var(--color-warn); }

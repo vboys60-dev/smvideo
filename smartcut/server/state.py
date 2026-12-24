@@ -1,0 +1,183 @@
+"""伺服器的記憶體狀態與自動存檔（T24 擁有）。
+
+規則：
+- ``_project`` 只整份替換，不在外面原地修改。編輯端點先 ``draft()`` 複本、改完再 ``commit()``，
+  失敗時原本的專案不受影響；背景工作拿到的快照也不會被編輯改到。
+- 讀寫專案一律持有 ``lock``（FastAPI 的同步端點在多個執行緒上跑）。
+"""
+
+from __future__ import annotations
+
+import logging
+import threading
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from fastapi import HTTPException
+
+from smartcut.core.models import (
+    Cue,
+    JobKind,
+    JobStatus,
+    LengthEstimates,
+    Product,
+    ProductEstimate,
+    Project,
+)
+from smartcut.core.project_io import save_project
+
+if TYPE_CHECKING:
+    from smartcut.core.audio_scan import PeaksFile
+    from smartcut.core.pipeline import PipelineFacade
+    from smartcut.server.jobs import JobManager
+
+log = logging.getLogger("smartcut.server")
+
+AUTOSAVE_DELAY_S = 1.0
+_ACTIVE = (JobStatus.QUEUED, JobStatus.RUNNING)
+
+
+def _error(status: int, code: str, message: str) -> HTTPException:
+    return HTTPException(status_code=status, detail={"code": code, "message": message})
+
+
+class ServerState:
+    """目前開啟的專案、背景工作與自動存檔。"""
+
+    def __init__(self, facade: "PipelineFacade", jobs: "JobManager", autosave_delay: float = AUTOSAVE_DELAY_S) -> None:
+        self.facade = facade
+        self.jobs = jobs
+        self.autosave_delay = autosave_delay
+        self.lock = threading.RLock()
+        self.generation = 0
+        """換專案（新建／開啟）時遞增；背景工作完成時用它判斷結果還能不能寫回。"""
+        self.peaks_memo: dict[str, "PeaksFile"] = {}
+        self.peaks_jobs: dict[str, str] = {}
+        self._project: Project | None = None
+        self._path: Path | None = None
+        self._dirty = False
+        self._timer: threading.Timer | None = None
+
+    # -- 讀取 --------------------------------------------------------------
+
+    @property
+    def has_project(self) -> bool:
+        return self._project is not None
+
+    def require(self) -> Project:
+        """目前的專案（只讀，不要原地修改）；沒有時 404 ``NO_PROJECT``。"""
+        with self.lock:
+            if self._project is None:
+                raise _error(404, "NO_PROJECT", "還沒有開啟專案")
+            return self._project
+
+    def require_path(self) -> Path:
+        with self.lock:
+            self.require()
+            assert self._path is not None
+            return self._path
+
+    def draft(self) -> Project:
+        """可以自由修改的完整複本。"""
+        return self.require().model_copy(deep=True)
+
+    def has_active_job(self, *kinds: JobKind) -> bool:
+        return any(j.kind in kinds and j.status in _ACTIVE for j in self.jobs.list())
+
+    def ensure_not_analyzing(self) -> None:
+        if self.has_active_job(JobKind.ANALYZE):
+            raise _error(409, "JOB_RUNNING", "分析工作執行中，暫時不能使用這個功能")
+
+    def ensure_switchable(self) -> None:
+        """分析／輸出／LLM 工作的結果要寫回目前的專案，執行中不能換專案。"""
+        if self.has_active_job(JobKind.ANALYZE, JobKind.RENDER, JobKind.LLM):
+            raise _error(409, "JOB_RUNNING", "還有背景工作在執行，請等它完成或取消後再開啟其他專案")
+
+    def load_cues(self) -> list[Cue]:
+        """``facade.load_cues``。SRT 內容變了時 facade 會更新 ``inputs.srt``，這裡把它寫回專案
+        （確認 hash 隨之改變，需要重新確認）。"""
+        with self.lock:
+            project = self.require()
+            probe = project.model_copy(update={"inputs": project.inputs.model_copy(deep=True)})
+            cues = self.facade.load_cues(probe)
+            if probe.inputs.srt != project.inputs.srt:
+                self.commit(project.model_copy(update={"inputs": probe.inputs}))
+            return cues
+
+    def try_load_cues(self) -> list[Cue] | None:
+        """讀得到字幕就回傳；SRT 不見或壞掉時回傳 None（不影響和字幕無關的操作）。"""
+        try:
+            return self.load_cues()
+        except (OSError, ValueError):
+            log.warning("讀取字幕失敗", exc_info=True)
+            return None
+
+    def estimates(self) -> LengthEstimates:
+        """目前專案的長度預估；尚未分析時全部是 0。估算失敗只記錄，不讓已成功的編輯變成錯誤。"""
+        project = self.require()
+        if project.cutlist is None:
+            return {product: ProductEstimate() for product in Product}
+        try:
+            return self.facade.estimate(project)
+        except Exception:
+            log.warning("長度預估失敗", exc_info=True)
+            return {}
+
+    # -- 寫入與存檔 --------------------------------------------------------
+
+    def open(self, project: Project, path: Path) -> None:
+        """換成另一個專案（呼叫端先 ``flush()``）。"""
+        with self.lock:
+            self._cancel_timer()
+            self._project, self._path, self._dirty = project, path, False
+            self.generation += 1
+
+    def commit(self, project: Project, *, save_now: bool = False) -> None:
+        """換上修改後的專案並排定自動存檔（debounce）。"""
+        with self.lock:
+            self._project = project
+            self._dirty = True
+            self._cancel_timer()
+            if save_now:
+                self._autosave()
+            else:
+                self._timer = threading.Timer(self.autosave_delay, self._autosave)
+                self._timer.daemon = True
+                self._timer.start()
+
+    def save_now(self) -> str:
+        """立即存檔，回傳 ``updated_at``。失敗時丟 OSError。"""
+        with self.lock:
+            project = self.require()
+            assert self._path is not None
+            self._cancel_timer()
+            save_project(project, self._path)
+            self._dirty = False
+            return project.updated_at
+
+    def flush(self) -> None:
+        """有還沒寫出的修改就立刻寫。"""
+        with self.lock:
+            if self._dirty:
+                self._cancel_timer()
+                self._autosave()
+
+    def _autosave(self) -> None:
+        with self.lock:
+            if not self._dirty or self._project is None or self._path is None:
+                return
+            try:
+                save_project(self._project, self._path)
+                self._dirty = False
+            except OSError:
+                log.error("自動存檔失敗：%s", self._path, exc_info=True)
+
+    def _cancel_timer(self) -> None:
+        if self._timer is not None:
+            self._timer.cancel()
+            self._timer = None
+
+    def close(self) -> None:
+        """伺服器結束：取消背景工作並寫出尚未存的修改。"""
+        self.jobs.shutdown()
+        self.flush()

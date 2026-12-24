@@ -1,6 +1,6 @@
 # smartcut 資料契約
 
-> 契約版本：**2.1.0**（`smartcut.core.models.CONTRACT_VERSION`）；專案檔結構版本：**1**（`PROJECT_SCHEMA_VERSION`）。
+> 契約版本：**2.2.1**（`smartcut.core.models.CONTRACT_VERSION`）；專案檔結構版本：**1**（`PROJECT_SCHEMA_VERSION`）。
 > 權威來源是 `smartcut/core/models.py`；本文件說明語意與共同規則。JSON Schema 在 `contracts/schemas/`，
 > 由 `python contracts/generate_schemas.py` 產生。變更紀錄見 `docs/contracts-changelog.md`，REST API 見 `docs/api.md`。
 
@@ -127,7 +127,7 @@
 - `expected_duration_ms = Σ(src_end_ms - src_start_ms)`。
 - `RenderResult.measured` 是渲染後實測的對應（`MeasuredPiece`，帶 `labels`），字幕重新計時與章節都用它。
   原始影片版章節用恆等映射（`out_offset_ms = src_start_ms`）。
-- `duration_error_ms` = 實際長度 − expected（可為負）。copy 容許 ±2000、重新編碼容許 ±1 影格。
+- `duration_error_ms` = 實際長度 − expected（可為負），僅供參考。copy 的判準是和各段實測長度總和比 ±2000（copy 每段固定多出 B-frame 延遲與片尾 2～3 格，片段多時和規劃長度的差一定超過 2 秒）；重新編碼以影格數 ±1 判定。
 
 ### 4.6 背景工作 Job（2.7）
 `progress` 0–1；`children` 是多支輸出時各 RenderSpec 的進度；`result` 在完成後放摘要（analyze：`{"project_updated": true}`；render：`{"results": RenderResult[]}`；llm：ImportReport）。前端每 500ms 輪詢。
