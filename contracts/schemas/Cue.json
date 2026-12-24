@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://smartcut.local/contracts/schemas/Cue.json",
-  "x-contract-version": "2.0.0",
+  "x-contract-version": "2.1.0",
   "additionalProperties": false,
   "description": "一則字幕。ID 格式 ``C0001``（依讀入順序，從 1 起，至少 4 位數）。\n\n``text`` 保留原文；多行字幕以 ``\\n`` 串接。錯字修正的 ``char_start/char_end`` 指向這個字串。\n重新計時後的輸出 cue 沿用來源 cue 的 ``id``；標題字軌的 cue 使用 ``T`` 開頭的 ID。",
   "properties": {

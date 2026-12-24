@@ -718,7 +718,7 @@ smartcut llm-import project.smartcut.json llm/match_result.json
 - **擁有檔案**：上述 4 個檔案與對應的測試。
 - **介面**：`build_title_cues(measured_pieces, outline, settings, product) -> list[Cue]`；`write_ass(title_cues, speech_cues, path, width, height)`；`sanitize(name) -> str`；`default_filename(spec_key, outline, video_stem) -> (subdir, stem)`；`build_chapters(measured_pieces|spans, outline) -> str`。
 - **依賴**：T00。
-- **驗收**：檔名淨化有 30 組以上的測試案例，含需求 7.6 的範例；persist 與 first_n 兩種模式、多層級換行合併、主軸短片強制兩行都有測試；ASS 檔可以被 `ffmpeg -i x.ass -f null -` 正常讀取。
+- **驗收**：檔名淨化有 30 組以上的測試案例，含需求 7.6 的範例；persist 與 first_n 兩種模式、多層級換行合併、主軸短片強制兩行都有測試；ASS 檔可以被 `ffmpeg -i x.ass -c:s ass -f null -` 正常讀取（ffmpeg 6.1 的 null muxer 沒有預設字幕編碼器，要加 `-c:s ass`）。
 
 #### T14 文字啟發式（比對、口誤、離題、錯字）　［M］　【Opus（high）】
 - **目標**：第 4.2 節的所有本機判斷。

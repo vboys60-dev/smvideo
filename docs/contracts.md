@@ -1,6 +1,6 @@
 # smartcut 資料契約
 
-> 契約版本：**2.0.0**（`smartcut.core.models.CONTRACT_VERSION`）；專案檔結構版本：**1**（`PROJECT_SCHEMA_VERSION`）。
+> 契約版本：**2.1.0**（`smartcut.core.models.CONTRACT_VERSION`）；專案檔結構版本：**1**（`PROJECT_SCHEMA_VERSION`）。
 > 權威來源是 `smartcut/core/models.py`；本文件說明語意與共同規則。JSON Schema 在 `contracts/schemas/`，
 > 由 `python contracts/generate_schemas.py` 產生。變更紀錄見 `docs/contracts-changelog.md`，REST API 見 `docs/api.md`。
 
@@ -114,7 +114,7 @@
   `filename_overrides` 的 key 是 RenderSpec.key，值是檔名主幹（不含副檔名，仍會經過 `naming.sanitize`）。
 - **Suggestion.payload**（依 `task`）：
   - `match`：`{verdict, best_span?:Span, reason}`，target 是 Segment ID。接受後把 Segment.match 改成該結果（`method=llm`）。
-  - `typo`：`{suggestion, char_start?, char_end?}`，target 是 TypoCandidate ID（或 `cue_id` 新增候選時為 cue ID）。
+  - `typo`：`{suggestion, char_start, char_end, original, reason}`（位置一定有填），target 是 TypoCandidate ID（或 `cue_id` 新增候選時為 cue ID）。
   - `disfluency`：`{kind, span, reason}`，target 是 Removal ID 或 cue ID；接受後新增或更新 Removal。
   - `highlight`：`{span, reason, score}`，target 是單元 ID；接受後新增 HighlightCandidate（`source=llm`）。
   - LLM task 名稱（CLI `--task`）與 Suggestion.task 的對應：`match→match`、`typos→typo`、`disfluency→disfluency`、`highlights→highlight`（`llm/schema.py: TASK_TO_SUGGESTION`）。

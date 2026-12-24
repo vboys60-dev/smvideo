@@ -1,0 +1,94 @@
+"""T15：匯出 bundle 與結果 schema。"""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from smartcut.core.llm.bundle import build_input, export_bundle
+from smartcut.core.llm.schema import TASK_TO_SUGGESTION, result_schema, schema_errors
+from smartcut.core.models import LlmTask
+
+TASKS = list(LlmTask)
+
+
+def _walk(schema):
+    yield schema
+    for value in schema.values():
+        for child in value if isinstance(value, list) else [value]:
+            if isinstance(child, dict):
+                yield from _walk(child)
+
+
+@pytest.mark.parametrize("task", TASKS)
+def test_schema_is_structured_output_compatible(task):
+    schema = result_schema(task)
+    unsupported = {"minimum", "maximum", "multipleOf", "minLength", "maxLength", "minItems", "maxItems", "nullable"}
+    for node in _walk(schema):
+        assert not unsupported & set(node)
+        if node.get("type") == "object":
+            assert node["additionalProperties"] is False
+            assert node["required"] == list(node["properties"])
+    assert schema["properties"]["task"]["enum"] == [task.value]
+    assert task in TASK_TO_SUGGESTION
+
+
+def test_schema_errors_reports_paths():
+    schema = result_schema(LlmTask.MATCH)
+    bad = {"task": "match", "items": [{"segment_id": 3, "verdict": "maybe", "oops": 1}]}
+    fields = {field for field, _ in schema_errors(bad, schema)}
+    assert {"items[0].segment_id", "items[0].verdict", "items[0].oops", "items[0].evidence_cue_ids"} <= fields
+    assert "items[0].best_span" not in fields  # 可為 null 的欄位可以省略
+
+
+@pytest.mark.parametrize("task", TASKS)
+def test_export_bundle_writes_two_files_without_changing_project(task, example_project, example_cues, tmp_path):
+    before = example_project.model_dump(mode="json")
+    paths = export_bundle(example_project, example_cues, task, tmp_path / "llm")
+    assert [p.name for p in paths] == [f"{task.value}_prompt.md", f"{task.value}_input.json"]
+    assert example_project.model_dump(mode="json") == before
+
+    prompt = paths[0].read_text(encoding="utf-8")
+    assert f"{task.value}_result.json" in prompt
+    assert "evidence_cue_ids" in prompt and "unknown" in prompt
+    assert json.dumps(result_schema(task), ensure_ascii=False, indent=2) in prompt
+
+    raw = paths[1].read_text(encoding="utf-8")
+    assert example_project.inputs.srt.path not in raw
+    assert example_project.inputs.video.path not in raw
+    data = json.loads(raw)
+    assert data["task"] == task.value
+    unit_ids = [c["unit_id"] for c in data["chunks"]]
+    assert unit_ids and len(unit_ids) == len(set(unit_ids))
+
+
+@pytest.mark.parametrize("task", [LlmTask.TYPOS, LlmTask.DISFLUENCY])
+def test_text_tasks_cover_every_cue_exactly_once(task, example_project, example_cues):
+    data = build_input(example_project, example_cues, task)
+    ids = [c["id"] for chunk in data["chunks"] for c in chunk["cues"]]
+    assert sorted(ids) == sorted(c.id for c in example_cues)
+
+
+def test_match_skips_locked_segments(example_project, example_cues):
+    data = build_input(example_project, example_cues, LlmTask.MATCH)
+    sent = {s["segment_id"] for chunk in data["chunks"] for s in chunk["segments"]}
+    locked = {s.id for s in example_project.cutlist.segments if s.locked or s.match.method == "user"}
+    assert locked and not locked & sent
+    assert sent == {s.id for s in example_project.cutlist.segments} - locked
+
+
+def test_highlights_respects_selections(example_project, example_cues):
+    example_project.selections.highlights = {"U02": False}
+    data = build_input(example_project, example_cues, LlmTask.HIGHLIGHTS)
+    assert "U02" not in [c["unit_id"] for c in data["chunks"]]
+    assert data["limits"]["target_ms"] == example_project.settings.highlights.target_ms
+
+
+def test_export_needs_analysis(example_project, example_cues, tmp_path):
+    example_project.cutlist = None
+    with pytest.raises(ValueError, match="剪輯清單"):
+        export_bundle(example_project, example_cues, LlmTask.MATCH, tmp_path)
+    example_project.outline = None
+    with pytest.raises(ValueError, match="大綱"):
+        export_bundle(example_project, example_cues, LlmTask.TYPOS, tmp_path)
