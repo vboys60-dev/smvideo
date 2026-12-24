@@ -46,6 +46,16 @@ export function bindShortcuts(bindings, { signal }) {
     options,
   );
 
+  let handledKey = null; // 已當作快捷鍵處理、還沒放開的鍵
+  // 按鈕的原生點擊在部分瀏覽器是放開空白鍵才觸發，只擋 keydown 不夠
+  window.addEventListener(
+    "keyup",
+    (event) => {
+      if (event.code === handledKey) event.preventDefault();
+      handledKey = null;
+    },
+    options,
+  );
   window.addEventListener(
     "keydown",
     (event) => {
@@ -61,6 +71,7 @@ export function bindShortcuts(bindings, { signal }) {
       }
       event.preventDefault();
       event.stopPropagation();
+      handledKey = event.code;
       if (event.repeat && !binding.repeat) return;
       binding.run(event);
     },

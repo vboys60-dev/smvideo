@@ -18,7 +18,7 @@ import {
   PRODUCTS,
   PRODUCT_LABELS,
   effectiveSpan,
-  isIncluded,
+  isSegmentIncluded,
   removalApplies,
   kindOfId,
 } from "../store.js";
@@ -41,8 +41,24 @@ const DECISION_LABELS = { pending: "未審核", apply: "刪除", reject: "保留
 const PENDING_FLAGS = ["PENDING_REVIEW", "MISMATCH_SUSPECT"];
 const CN = ["〇", "一", "二", "三", "四", "五", "六", "七", "八", "九"];
 
-// 切換分頁後要保留的介面狀態
-const memory = { projectId: null, pxPerS: null, scrollLeft: null, snap: null, selectionKey: null };
+// 切換分頁後要保留的介面狀態；縮放、捲動、吸附與播放位置另外存進 project.ui.timeline，下次開啟時還原
+const memory = {};
+const REMEMBER_MS = 400;
+
+/** 換專案：從專案檔記住的介面狀態開始。 */
+function resetMemory(project) {
+  const saved = project.ui?.timeline ?? {};
+  const number = (value) => (Number.isFinite(value) && value >= 0 ? value : null);
+  Object.assign(memory, {
+    projectId: project.id,
+    pxPerS: number(saved.zoom_pps) || null,
+    scrollLeft: null,
+    scrollMs: number(saved.scroll_ms),
+    playheadMs: number(saved.playhead_ms),
+    snap: typeof saved.snap === "boolean" ? saved.snap : project.settings.snap.snap_drag,
+    selectionKey: null,
+  });
+}
 
 let instance = null;
 
@@ -139,9 +155,7 @@ function buildModel(state, names, durationMs, overrides) {
 
   for (const s of cutlist.segments) {
     const span = spanOf(s.id, effectiveSpan(s));
-    const node = s.item_id ?? s.unit_id;
-    let included = isIncluded(project, product, node);
-    if (product === "axis_clips") included &&= s.axis_ids.some((a) => isIncluded(project, product, a));
+    const included = isSegmentIncluded(project, product, s);
     const pending = s.flags.some((f) => PENDING_FLAGS.includes(f));
     const label = (s.item_id && names.items.get(s.item_id)) || names.units.get(s.unit_id) || s.id;
     const item = make("segment", s.id, span, {
@@ -185,7 +199,7 @@ function buildModel(state, names, durationMs, overrides) {
       else pieces.push({ start: item.start, end: item.end, labels: {} });
     } else if (clips && merged) {
       const neighbor = segmentById.get(gap.decision === "merge_prev" ? gap.prev_seg : gap.next_seg);
-      if (neighbor && inKey(neighbor)) {
+      if (neighbor && inKey(neighbor) && isSegmentIncluded(project, product, neighbor)) {
         kept.push(item);
         pieces.push({ start: item.start, end: item.end, labels: { axis: neighbor.axis_ids[0], unit: neighbor.unit_id } });
       }
@@ -305,10 +319,7 @@ function createTimeline(root, ctx, params) {
     root.append(emptyState("尚未分析", "分析完成後，這裡會顯示播放器、波形與剪輯區段。"));
     return handle;
   }
-  if (memory.projectId !== project.id) {
-    Object.assign(memory, { projectId: project.id, pxPerS: null, scrollLeft: null, snap: null, selectionKey: null });
-  }
-  memory.snap ??= project.settings.snap.snap_drag;
+  if (memory.projectId !== project.id) resetMemory(project);
 
   let durationMs = project.media.duration_ms;
   const overrides = new Map();
@@ -330,6 +341,7 @@ function createTimeline(root, ctx, params) {
       store.setPlayhead(ms, { playing, source: "timeline" });
       updatePlayhead(ms);
       updateSubtitles(ms);
+      if (!playing) remember();
     },
   });
 
@@ -397,7 +409,8 @@ function createTimeline(root, ctx, params) {
 
   // ---- 播放器與波形 --------------------------------------------------------
 
-  const resumeMs = store.getState().playhead.ms;
+  const resumeMs = store.getState().playhead.ms || memory.playheadMs || 0;
+  memory.playheadMs = null;
   player.load(api.mediaVideoUrl());
 
   const ws = WaveSurfer.create({
@@ -456,8 +469,34 @@ function createTimeline(root, ctx, params) {
     onCancel: () => renderDetail(),
   });
 
+  let rememberTimer = null;
+  /** 把縮放、捲動、播放位置存進專案（捲動與播放時很頻繁，合併成一次）。 */
+  function remember() {
+    rememberTimer ??= setTimeout(saveView, REMEMBER_MS);
+  }
+  function saveView() {
+    clearTimeout(rememberTimer);
+    rememberTimer = null;
+    if (firstReady || store.getState().project?.id !== memory.projectId) return; // 還沒還原完，或已換專案
+    const { scrollLeft, pxPerMs } = getView();
+    if (!(pxPerMs > 0)) return;
+    const view = {
+      zoom_pps: Math.round(pxPerS * 100) / 100,
+      scroll_ms: Math.round(scrollLeft / pxPerMs),
+      playhead_ms: player.currentMs(),
+      snap: memory.snap,
+    };
+    store.updateUi((ui) => {
+      ui.timeline = view;
+    });
+  }
+
+  // 播放中關閉分頁也要記下最後的位置。app.js 的 pagehide 先註冊、先執行，所以這裡要自己再送一次
+  window.addEventListener("pagehide", () => (saveView(), store.saveUiNow()), { signal });
+
   const offScroll = () => {
     memory.scrollLeft = scroller.scrollLeft;
+    remember();
     layer.requestDraw();
     updatePlayhead();
   };
@@ -474,6 +513,7 @@ function createTimeline(root, ctx, params) {
     requestAnimationFrame(() => {
       if (signal.aborted) return;
       if (memory.scrollLeft !== null) setScroll(memory.scrollLeft);
+      else if (memory.scrollMs !== null) setScroll(memory.scrollMs * getView().pxPerMs);
       reveal(player.currentMs());
       layer.draw();
       syncZoomControls();
@@ -553,6 +593,7 @@ function createTimeline(root, ctx, params) {
     layer.draw();
     updatePlayhead();
     syncZoomControls();
+    remember();
   }
 
   track.addEventListener(
@@ -750,7 +791,7 @@ function createTimeline(root, ctx, params) {
     const snapToggle = h(
       "label",
       { class: "v-timeline-snap", title: "按住 Alt 拖曳可暫時切換" },
-      h("input", { type: "checkbox", checked: memory.snap, onchange: (e) => (memory.snap = e.target.checked) }),
+      h("input", { type: "checkbox", checked: memory.snap, onchange: (e) => ((memory.snap = e.target.checked), remember()) }),
       "拖曳時吸附到句子邊界",
     );
     if (!item) {
@@ -924,6 +965,7 @@ function createTimeline(root, ctx, params) {
 
   signal.addEventListener("abort", () => {
     const ms = player.currentMs();
+    saveView();
     memory.scrollLeft = scroller.scrollLeft;
     memory.selectionKey = store.getState().selection.items.map((x) => x.id).join();
     resizeObserver.disconnect();

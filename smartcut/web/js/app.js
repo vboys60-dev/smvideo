@@ -233,6 +233,8 @@ async function boot() {
   }
 
   const store = createStore(api);
+  // 關閉或重新整理前，把還在等待的介面狀態送出去
+  window.addEventListener("pagehide", () => store.saveUiNow());
   const host = createHost(api);
 
   nav.append(...TABS.map((t) => h("a", { class: "app-tab", href: `#/${t.id}`, dataset: { tab: t.id } }, t.label)));
@@ -245,6 +247,9 @@ async function boot() {
         if (link.dataset.tab === tabId) link.setAttribute("aria-current", "page");
         else link.removeAttribute("aria-current");
       }
+      store.updateUi((ui) => {
+        ui.last_tab = tabId;
+      });
     },
   });
 
@@ -269,6 +274,11 @@ async function boot() {
     toastError(error, mock ? "讀取專案失敗" : "讀取專案失敗（沒有後端時請在網址加 ?mock=1）");
   }
   refresh();
+  // 網址沒有指定分頁時，回到這個專案上次使用的分頁
+  const lastTab = store.getState().project?.ui?.last_tab;
+  if (!location.hash && TABS.some((t) => t.id === lastTab)) {
+    history.replaceState(history.state, "", `#/${lastTab}`);
+  }
   await router.start();
   store.resumeJobs().catch((error) => console.warn("讀取工作清單失敗", error));
   // 給手動除錯與自動化測試用

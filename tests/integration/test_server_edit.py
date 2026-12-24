@@ -165,6 +165,57 @@ def test_add_removal(opened):  # noqa: F811
     assert opened.post("/api/removals", json={"span": span, "kind": "silence"}).status_code == 422
 
 
+def _batch_ops(project: dict) -> list[dict]:
+    segments, removals = project["cutlist"]["segments"], project["cutlist"]["removals"]
+    start = segments[2]["snapped"]["start_ms"]
+    user = {"start_ms": start + 700, "end_ms": segments[2]["snapped"]["end_ms"]}
+    return [
+        *({"kind": "gap", "target_id": g["id"], "patch": {"decision": "delete"}} for g in project["cutlist"]["gaps"]),
+        *({"kind": "removal", "target_id": r["id"], "patch": {"decision": "apply"}} for r in removals),
+        *({"kind": "segment", "target_id": s["id"], "patch": {"verdict": "match"}} for s in segments),
+        {"kind": "segment", "target_id": segments[2]["id"], "patch": {"user": user}},
+        {"kind": "removal_add", "create": {"span": {"start_ms": 1000, "end_ms": 5000}}},
+        {"kind": "removal", "target_id": removals[0]["id"], "patch": {"span": removals[0]["span"], "reason": "改過"}},
+    ]
+
+
+def test_batch_edit_equals_single_edits(opened):  # noqa: F811
+    before = _project(opened)
+    ops = _batch_ops(before)
+    body = _ok(opened.post("/api/cutlist/batch", json={"ops": ops}))
+    batched = _project(opened)["cutlist"]
+    assert body["item"] == batched != before["cutlist"]
+
+    # 還原後逐一送出，結果要完全相同
+    server = opened.app.state.server
+    with server.lock:
+        server.commit(type(server.require()).model_validate(before))
+    paths = {"gap": "gaps", "removal": "removals", "segment": "segments"}
+    for op in ops:
+        if op["kind"] == "removal_add":
+            _ok(opened.post("/api/removals", json=op["create"]), 201)
+        else:
+            _ok(opened.patch(f"/api/{paths[op['kind']]}/{op['target_id']}", json=op["patch"]))
+    assert _project(opened)["cutlist"] == batched
+
+
+@pytest.mark.parametrize(
+    ("bad", "status"),
+    [
+        ({"kind": "gap", "target_id": "G999", "patch": {"decision": "delete"}}, 404),
+        ({"kind": "removal", "target_id": "R0001", "patch": {"decision": None}}, 400),
+        ({"kind": "segment", "target_id": "S0001", "patch": {"user": {"start_ms": 5, "end_ms": 5}}}, 400),
+        ({"kind": "unknown", "target_id": "S0001", "patch": {}}, 422),
+    ],
+)
+def test_batch_edit_is_all_or_nothing(opened, bad, status):  # noqa: F811
+    before = _project(opened)
+    good = {"kind": "gap", "target_id": before["cutlist"]["gaps"][0]["id"], "patch": {"decision": "delete"}}
+    assert opened.post("/api/cutlist/batch", json={"ops": [good, bad]}).status_code == status
+    assert opened.post("/api/cutlist/batch", json={"ops": []}).status_code == 422
+    assert _project(opened)["cutlist"] == before["cutlist"]
+
+
 # ---------------------------------------------------------------------------
 # 勾選、精華、錯字
 # ---------------------------------------------------------------------------
