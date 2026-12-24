@@ -1,0 +1,357 @@
+"""編輯端點對 Project 草稿做的修改（T24 擁有）。
+
+這裡的函式都原地修改傳進來的**複本**。剪輯清單的規則屬於 T20：PATCH／POST 走 ``cutlist.apply_edit``，
+需要字幕才能判斷的欄位接著走 ``cutlist.refresh_with_cues``。
+"""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Sequence
+
+from smartcut.core import audio_scan, outline_parser
+from smartcut.core import cutlist as cutlist_mod
+from smartcut.core import highlights as highlights_mod
+from smartcut.core.cache import cache_for
+from smartcut.core.models import (
+    Axis,
+    CandidateSource,
+    Cue,
+    Cutlist,
+    Decision,
+    EditOp,
+    Flag,
+    HighlightCandidate,
+    Issue,
+    IssueSeverity,
+    Item,
+    MatchMethod,
+    MatchResult,
+    MatchVerdict,
+    OutlineNodePatch,
+    Project,
+    Removal,
+    RemovalKind,
+    RemovalSource,
+    Segment,
+    Span,
+    Suggestion,
+    SuggestionSource,
+    SuggestionTask,
+    TypoCandidate,
+    TypoDecision,
+    TypoSource,
+    Unit,
+)
+from smartcut.server.common import api_error
+
+_NODE_FIELDS: dict[type, frozenset[str]] = {
+    Axis: frozenset({"title", "ranges", "unit_nos"}),
+    Unit: frozenset({"title", "range", "core"}),
+    Item: frozenset({"title", "ranges", "desc", "student_note"}),
+}
+_NOT_NULL = ("title", "ranges", "unit_nos", "desc")
+_TIME_FIELDS = frozenset({"range", "ranges", "student_note"})  # 改了要重建剪輯清單
+
+
+# ---------------------------------------------------------------------------
+# 小工具
+# ---------------------------------------------------------------------------
+
+
+def find(items: Sequence, item_id: str):
+    for item in items:
+        if item.id == item_id:
+            return item
+    raise api_error(404, "NOT_FOUND", f"找不到 {item_id}")
+
+
+def require_cutlist(project: Project) -> Cutlist:
+    if project.cutlist is None:
+        raise api_error(404, "NOT_FOUND", "尚未分析，沒有剪輯清單")
+    return project.cutlist
+
+
+def next_id(items: Sequence, prefix: str, width: int) -> str:
+    numbers = [int(x.id[len(prefix) :]) for x in items if x.id.startswith(prefix) and x.id[len(prefix) :].isdigit()]
+    return f"{prefix}{max(numbers, default=0) + 1:0{width}d}"
+
+
+def check_span(project: Project, span: Span) -> Span:
+    """使用者給的切點：長度大於 0 且不超過影片。"""
+    if span.end_ms <= span.start_ms:
+        raise api_error(400, "BAD_REQUEST", "結束時間必須大於開始時間")
+    if project.media is not None and span.end_ms > project.media.duration_ms:
+        raise api_error(400, "BAD_REQUEST", "時間超過影片長度")
+    return span
+
+
+def reject_null(patch, *names: str) -> None:
+    for name in names:
+        if name in patch.model_fields_set and getattr(patch, name) is None:
+            raise api_error(400, "BAD_REQUEST", f"{name} 不可以是 null")
+
+
+def _cues_in(cues: Sequence[Cue], span: Span) -> list[Cue]:
+    inside = [c for c in cues if c.start_ms < span.end_ms and c.end_ms > span.start_ms]
+    return sorted(inside, key=lambda c: (c.start_ms, c.end_ms))
+
+
+def _set_flag(segment: Segment, flag: Flag, on: bool) -> None:
+    if on and flag not in segment.flags:
+        segment.flags = [*segment.flags, flag]
+    elif not on:
+        segment.flags = [f for f in segment.flags if f != flag]
+
+
+def set_issue(cutlist: Cutlist, code: str, ref: str, wanted: bool, severity: IssueSeverity, message: str) -> None:
+    """讓「``code`` 且指向 ``ref``」的 Issue 存在或消失（可重複呼叫）。"""
+    matches = [i for i in cutlist.issues if i.code == code and ref in i.refs]
+    if not wanted:
+        cutlist.issues = [i for i in cutlist.issues if i not in matches]
+    elif not matches:
+        issue = Issue(id=next_id(cutlist.issues, "I", 3), severity=severity, code=code, message=message, refs=[ref])
+        cutlist.issues = [*cutlist.issues, issue]
+
+
+# ---------------------------------------------------------------------------
+# 大綱節點
+# ---------------------------------------------------------------------------
+
+
+def find_node(project: Project, node_id: str) -> Axis | Unit | Item:
+    if project.outline is None:
+        raise api_error(404, "NOT_FOUND", "尚未分析，沒有大綱")
+    outline = project.outline
+    return find([*outline.axes, *outline.units, *(i for u in outline.units for i in u.items)], node_id)
+
+
+def cached_silences(project: Project) -> list[Span] | None:
+    """分析時快取的原始靜音區間；沒有快取回傳 None（不解碼）。"""
+    video = project.inputs.video.path
+    if not os.path.isfile(video):
+        return None
+    # audio_scan 沒有「只讀快取」的公開函式（detect_silence 沒快取時會整支解碼）
+    return audio_scan._load_silence(cache_for(video), project.settings.silence)
+
+
+def patch_outline_node(
+    project: Project, node_id: str, patch: OutlineNodePatch, cues: Sequence[Cue] | None
+) -> tuple[Axis | Unit | Item, bool]:
+    """回傳 ``(節點, reanalyze_needed)``。"""
+    node = find_node(project, node_id)
+    fields = patch.model_fields_set
+    extra = fields - _NODE_FIELDS[type(node)]
+    if extra:
+        raise api_error(400, "BAD_REQUEST", f"{node_id} 沒有這些欄位：{'、'.join(sorted(extra))}")
+    reject_null(patch, *_NOT_NULL)
+    if not fields:
+        return node, False
+    for span in [*(patch.ranges or []), *([patch.range] if patch.range else [])]:
+        check_span(project, span)
+    for name in fields:
+        setattr(node, name, getattr(patch, name))
+    node.edited = True
+    if not fields & _TIME_FIELDS:
+        return node, False
+
+    duration = project.media.duration_ms if project.media else None
+    project.outline.outline_issues = outline_parser.find_outline_issues(project.outline, duration)
+    if project.cutlist is None:
+        return node, False
+    silences = cached_silences(project)
+    if silences is None or cues is None:
+        return node, True
+    project.cutlist = cutlist_mod.build_cutlist(
+        project.outline, cues, project.media, silences, project.settings, prev=project.cutlist
+    )
+    return node, False
+
+
+# ---------------------------------------------------------------------------
+# 剪輯清單
+# ---------------------------------------------------------------------------
+
+
+def apply_edit(project: Project, op: EditOp) -> None:
+    cutlist = require_cutlist(project)
+    try:
+        project.cutlist = cutlist_mod.apply_edit(cutlist, op)
+    except KeyError as exc:
+        raise api_error(404, "NOT_FOUND", f"找不到 {op.target_id}") from exc
+
+
+def refresh_cues(project: Project, cues: Sequence[Cue] | None) -> None:
+    """更新 ``cue_ids``、``MID_CUE_MANUAL`` 與刪除原文；字幕讀不到時保持原狀。"""
+    if cues is not None and project.cutlist is not None:
+        project.cutlist = cutlist_mod.refresh_with_cues(project.cutlist, cues)
+
+
+# ---------------------------------------------------------------------------
+# 精華
+# ---------------------------------------------------------------------------
+
+
+def update_highlight_cues(candidate: HighlightCandidate, cues: Sequence[Cue]) -> None:
+    inside = _cues_in(cues, candidate.effective)
+    if inside:  # cue_ids 不可為空；範圍內沒有字幕時保留原值
+        candidate.cue_ids = (inside[0].id, inside[-1].id)
+
+
+def regenerate_highlights(project: Project, cues: Sequence[Cue]) -> None:
+    """重新產生候選：保留非啟發式（使用者、LLM）與使用者調整過切點的候選；
+    範圍完全相同的舊候選沿用 ID 與勾選狀態。"""
+    cutlist = require_cutlist(project)
+    if project.outline is None:
+        raise api_error(404, "NOT_FOUND", "尚未分析，沒有大綱")
+    fresh = highlights_mod.build_highlight_candidates(project.outline, cutlist, cues, project.settings.highlights)
+
+    def key(c: HighlightCandidate) -> tuple[str, int, int]:
+        return c.unit_id, c.span.start_ms, c.span.end_ms
+
+    old = project.highlights.candidates
+    result = [c for c in old if c.source != CandidateSource.HEURISTIC or c.user is not None]
+    kept_keys = {key(c) for c in result}
+    previous = {key(c): c for c in old}
+    taken = list(old)
+    for candidate in fresh:
+        if key(candidate) in kept_keys:
+            continue
+        before = previous.get(key(candidate))
+        if before is not None:
+            candidate = candidate.model_copy(update={"id": before.id, "selected": before.selected})
+        else:
+            candidate = candidate.model_copy(update={"id": next_id(taken, "H", 3)})
+            taken.append(candidate)
+        result.append(candidate)
+    result.sort(key=lambda c: (c.span.start_ms, c.id))
+    ids = {c.id for c in result}
+    project.highlights.candidates = result
+    project.highlights.order = [i for i in project.highlights.order if i in ids]
+
+
+# ---------------------------------------------------------------------------
+# 建議（payload 語意見 docs/contracts.md 4.4）
+# ---------------------------------------------------------------------------
+
+
+def accept_suggestion(project: Project, suggestion: Suggestion, cues: Sequence[Cue]) -> None:
+    apply = {
+        SuggestionTask.MATCH: _accept_match,
+        SuggestionTask.TYPO: _accept_typo,
+        SuggestionTask.DISFLUENCY: _accept_disfluency,
+        SuggestionTask.HIGHLIGHT: _accept_highlight,
+    }[suggestion.task]
+    try:
+        apply(project, suggestion, cues)
+    except (KeyError, TypeError) as exc:
+        raise api_error(409, "CONFLICT", f"建議 {suggestion.id} 的內容不完整，無法套用") from exc
+
+
+def _accept_match(project: Project, suggestion: Suggestion, cues: Sequence[Cue]) -> None:
+    cutlist = require_cutlist(project)
+    segment = find(cutlist.segments, suggestion.target_id)
+    if segment.locked:
+        raise api_error(409, "CONFLICT", f"{segment.id} 已手動鎖定，無法套用建議")
+    payload = suggestion.payload
+    llm = suggestion.source == SuggestionSource.LLM
+    segment.match = MatchResult(
+        verdict=payload["verdict"],
+        score=suggestion.confidence,
+        method=MatchMethod.LLM if llm else MatchMethod.HEURISTIC,
+        evidence=payload.get("reason") or "",
+        evidence_cue_ids=list(suggestion.evidence_cue_ids),
+        suggestion_id=suggestion.id,
+    )
+    if segment.match.verdict == MatchVerdict.MISMATCH_SUSPECT:
+        _set_flag(segment, Flag.MISMATCH_SUSPECT, True)
+        _set_flag(segment, Flag.PENDING_REVIEW, True)
+        message = f"{segment.id} 疑似內容不符"
+        set_issue(cutlist, "MISMATCH_SUSPECT", segment.id, True, IssueSeverity.PENDING, message)
+        return
+    _set_flag(segment, Flag.MISMATCH_SUSPECT, False)
+    set_issue(cutlist, "MISMATCH_SUSPECT", segment.id, False, IssueSeverity.PENDING, "")
+    # 還有其他待確認問題指向這一段時，保留 PENDING_REVIEW
+    if not any(i.severity == IssueSeverity.PENDING and segment.id in i.refs for i in cutlist.issues):
+        _set_flag(segment, Flag.PENDING_REVIEW, False)
+
+
+def _accept_typo(project: Project, suggestion: Suggestion, cues: Sequence[Cue]) -> None:
+    payload = suggestion.payload
+    fixed = payload.get("suggestion")
+    target = next((t for t in project.typos if t.id == suggestion.target_id), None)
+    cue_id = target.cue_id if target else suggestion.target_id
+    # 目標是既有候選時，payload 沒帶位置就沿用候選的
+    base = target.model_dump() if target else {}
+    start, end, original = ({**base, **payload}[name] for name in ("char_start", "char_end", "original"))
+    cue = next((c for c in cues if c.id == cue_id), None)
+    if cue is None or cue.text[start:end] != original:
+        raise api_error(409, "CONFLICT", "字幕內容已改變，無法套用這筆錯字建議")
+    if target is None:
+        position = (cue_id, start, end)
+        target = next((t for t in project.typos if (t.cue_id, t.char_start, t.char_end) == position), None)
+    values = {
+        "char_start": start,
+        "char_end": end,
+        "original": original,
+        "suggestion": fixed,
+        "decision": TypoDecision.FIXED if fixed is not None else TypoDecision.PENDING,
+        "fixed_text": fixed,
+    }
+    if target is None:
+        added = TypoCandidate(
+            id=next_id(project.typos, "T", 3),
+            cue_id=cue_id,
+            reason=payload.get("reason") or "",
+            source=TypoSource.LLM,
+            confidence=suggestion.confidence,
+            **values,
+        )
+        project.typos = [*project.typos, added]
+    else:
+        updated = TypoCandidate.model_validate({**target.model_dump(), **values})
+        project.typos = [updated if t.id == target.id else t for t in project.typos]
+
+
+def _accept_disfluency(project: Project, suggestion: Suggestion, cues: Sequence[Cue]) -> None:
+    cutlist = require_cutlist(project)
+    payload = suggestion.payload
+    span = check_span(project, Span.model_validate(payload["span"]))
+    kind = RemovalKind(payload["kind"])
+    if suggestion.target_id.startswith("R"):
+        removal = find(cutlist.removals, suggestion.target_id)
+    else:
+        removal = Removal(
+            id=next_id(cutlist.removals, "R", 4),
+            kind=kind,
+            span=span,
+            reason=payload.get("reason") or "",
+            source=RemovalSource.LLM,
+            confidence=suggestion.confidence,
+        )
+        cutlist.removals = [*cutlist.removals, removal]
+    removal.kind, removal.span = kind, span
+    removal.reason = payload.get("reason") or removal.reason
+    removal.decision = Decision.APPLY
+    cutlist.removals = sorted(cutlist.removals, key=lambda r: (r.span.start_ms, r.id))
+    refresh_cues(project, cues)
+
+
+def _accept_highlight(project: Project, suggestion: Suggestion, cues: Sequence[Cue]) -> None:
+    payload = suggestion.payload
+    span = check_span(project, Span.model_validate(payload["span"]))
+    inside = _cues_in(cues, span)
+    if not inside:
+        raise api_error(409, "CONFLICT", "建議的範圍內沒有字幕，無法加入精華候選")
+    candidate = HighlightCandidate(
+        id=next_id(project.highlights.candidates, "H", 3),
+        unit_id=suggestion.target_id,
+        span=span,
+        cue_ids=(inside[0].id, inside[-1].id),
+        score=float(payload.get("score") or 0.0),
+        reason=payload.get("reason") or "",
+        source=CandidateSource.LLM,
+        selected=True,
+    )
+    project.highlights.candidates = [*project.highlights.candidates, candidate]
+    project.highlights.order = [*project.highlights.order, candidate.id]
