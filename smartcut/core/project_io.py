@@ -2,12 +2,38 @@
 
 from __future__ import annotations
 
+import copy
+import hashlib
+import json
+import os
+import shutil
+import tempfile
+from collections.abc import Callable
+from datetime import datetime
 from os import PathLike
+from pathlib import Path
 from typing import Any
 
-from smartcut.core.models import Project, ProjectWarning
+from smartcut.core.models import (
+    PROJECT_SCHEMA_VERSION,
+    Project,
+    ProjectWarning,
+    ProjectWarningCode,
+    Span,
+)
 
 PROJECT_FILENAME = "project.smartcut.json"
+
+FINGERPRINT_CHUNK = 1024 * 1024
+"""影片指紋取前後各這麼多位元組（PLAN 1.4：大小＋mtime＋前後各 1MB 的 sha1）。"""
+
+_MIGRATIONS: dict[int, Callable[[dict[str, Any]], dict[str, Any]]] = {}
+"""遷移鏈。``_MIGRATIONS[n]`` 把第 n 版的資料轉成第 n+1 版。目前專案檔只有第 1 版，因此沒有任何步驟。"""
+
+
+# ---------------------------------------------------------------------------
+# 讀取與儲存
+# ---------------------------------------------------------------------------
 
 
 def load_project(path: str | PathLike[str]) -> tuple[Project, list[ProjectWarning]]:
@@ -16,7 +42,30 @@ def load_project(path: str | PathLike[str]) -> tuple[Project, list[ProjectWarnin
     輸入檔先用絕對路徑找，找不到改用相對於專案檔的 ``rel_path``（警告 ``INPUT_RELOCATED``，並更新 path）；
     都找不到記 ``INPUT_MISSING``。sha1／指紋不同記 ``INPUT_CHANGED``。不丟例外，除非檔案不是合法專案。
     """
-    raise NotImplementedError("T17: load_project")
+    project_path = Path(os.path.abspath(path))
+    raw = json.loads(project_path.read_text(encoding="utf-8-sig"))
+    if not isinstance(raw, dict):
+        raise ValueError(f"專案檔不是 JSON 物件：{project_path}")
+
+    data, warnings = migrate(raw)
+    project = Project.model_validate(data)
+    base_dir = project_path.parent
+
+    video = project.inputs.video
+    found = _locate_input("影片", video.path, video.rel_path, base_dir, warnings)
+    if found is not None:
+        video.path = str(found)
+        if _video_changed(found, video.fingerprint, video.size):
+            warnings.append(_changed_warning("影片", found))
+
+    for label, inp in (("字幕", project.inputs.srt), ("大綱", project.inputs.outline)):
+        found = _locate_input(label, inp.path, inp.rel_path, base_dir, warnings)
+        if found is not None:
+            inp.path = str(found)
+            if inp.sha1 is not None and _file_sha1(found) != inp.sha1:
+                warnings.append(_changed_warning(label, found))
+
+    return project, warnings
 
 
 def save_project(project: Project, path: str | PathLike[str]) -> None:
@@ -24,12 +73,190 @@ def save_project(project: Project, path: str | PathLike[str]) -> None:
 
     更新 ``updated_at`` 與各輸入的 ``rel_path``；JSON 以 UTF-8、``ensure_ascii=False``、縮排 2 寫出。
     """
-    raise NotImplementedError("T17: save_project")
+    target = Path(os.path.abspath(path))
+    target.parent.mkdir(parents=True, exist_ok=True)
+
+    project.updated_at = datetime.now().astimezone().isoformat(timespec="seconds")
+    for inp in (project.inputs.video, project.inputs.srt, project.inputs.outline):
+        inp.path = os.path.abspath(inp.path)
+        inp.rel_path = _relpath_or_none(inp.path, target.parent)
+
+    text = json.dumps(project.model_dump(mode="json"), ensure_ascii=False, indent=2) + "\n"
+    atomic_write_text(target, text, backup=True)
+
+
+def atomic_write_text(target: Path, text: str, *, backup: bool = False) -> None:
+    """寫入暫存檔、fsync、再 ``os.replace`` 換掉目標檔。失敗時目標檔保持原樣，暫存檔會被刪除。
+
+    ``backup=True`` 時，覆寫前先把既有檔案複製成 ``<target>.bak``。
+    """
+    target = Path(target)
+    data = text.encode("utf-8")
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{target.name}.", suffix=".tmp", dir=target.parent)
+    tmp = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+            fh.flush()
+            os.fsync(fh.fileno())
+        if backup and target.exists():
+            _write_backup(target)
+        os.replace(tmp, target)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+    _fsync_dir(target.parent)
+
+
+def _write_backup(target: Path) -> None:
+    bak = target.with_name(target.name + ".bak")
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{bak.name}.", suffix=".tmp", dir=target.parent)
+    tmp = Path(tmp_name)
+    try:
+        with open(target, "rb") as src, os.fdopen(fd, "wb") as dst:
+            shutil.copyfileobj(src, dst)
+            dst.flush()
+            os.fsync(dst.fileno())
+        os.replace(tmp, bak)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+
+
+def _fsync_dir(folder: Path) -> None:
+    """盡力而為：讓 rename 落到磁碟；某些平台不支援對資料夾 fsync，失敗就忽略。"""
+    try:
+        fd = os.open(folder, os.O_RDONLY)
+    except OSError:
+        return
+    try:
+        os.fsync(fd)
+    except OSError:
+        pass
+    finally:
+        os.close(fd)
+
+
+def _relpath_or_none(path: str, base: Path) -> str | None:
+    try:
+        return Path(os.path.relpath(path, base)).as_posix()
+    except ValueError:  # Windows 不同磁碟機
+        return None
+
+
+# ---------------------------------------------------------------------------
+# 輸入檔定位與變動偵測
+# ---------------------------------------------------------------------------
+
+
+def _locate_input(
+    label: str,
+    path: str,
+    rel_path: str | None,
+    base_dir: Path,
+    warnings: list[ProjectWarning],
+) -> Path | None:
+    absolute = Path(path) if os.path.isabs(path) else base_dir / path
+    if absolute.is_file():
+        return Path(os.path.normpath(absolute))
+    if rel_path:
+        relocated = Path(os.path.normpath(base_dir / rel_path))
+        if relocated.is_file():
+            warnings.append(
+                ProjectWarning(
+                    code=ProjectWarningCode.INPUT_RELOCATED,
+                    message=f"{label}的原始路徑找不到，已改用專案檔旁的相對路徑：{relocated}",
+                    path=str(relocated),
+                )
+            )
+            return relocated
+    warnings.append(
+        ProjectWarning(
+            code=ProjectWarningCode.INPUT_MISSING,
+            message=f"找不到{label}檔：{path}",
+            path=path,
+        )
+    )
+    return None
+
+
+def _changed_warning(label: str, found: Path) -> ProjectWarning:
+    return ProjectWarning(
+        code=ProjectWarningCode.INPUT_CHANGED,
+        message=f"{label}檔內容與專案記錄不同（可能已被修改），請重新確認：{found}",
+        path=str(found),
+    )
+
+
+def _video_changed(found: Path, recorded_fingerprint: str | None, recorded_size: int | None) -> bool:
+    if recorded_fingerprint is not None:
+        return _file_fingerprint(found) != recorded_fingerprint
+    if recorded_size is not None:
+        return found.stat().st_size != recorded_size
+    return False
+
+
+def _file_fingerprint(path: Path) -> str:
+    """指紋 = sha1(檔案大小 ＋ mtime_ns ＋ 前 1MB ＋ 後 1MB)。與 ``cache.fingerprint`` 的定義相同。"""
+    st = path.stat()
+    digest = hashlib.sha1()
+    digest.update(f"{st.st_size}:{st.st_mtime_ns}".encode("ascii"))
+    with path.open("rb") as fh:
+        digest.update(fh.read(FINGERPRINT_CHUNK))
+        if st.st_size > FINGERPRINT_CHUNK:
+            fh.seek(st.st_size - FINGERPRINT_CHUNK)
+            digest.update(fh.read(FINGERPRINT_CHUNK))
+    return digest.hexdigest()
+
+
+def _file_sha1(path: Path) -> str:
+    digest = hashlib.sha1()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+# ---------------------------------------------------------------------------
+# 版本遷移
+# ---------------------------------------------------------------------------
 
 
 def migrate(data: dict[str, Any]) -> tuple[dict[str, Any], list[ProjectWarning]]:
     """依序執行 v1→v2→… 的遷移，直到 ``PROJECT_SCHEMA_VERSION``。比目前版本新的檔案丟 ValueError。"""
-    raise NotImplementedError("T17: migrate")
+    if not isinstance(data, dict):
+        raise ValueError("專案檔內容必須是 JSON 物件")
+    version = data.get("version", 1)
+    if isinstance(version, bool) or not isinstance(version, int) or version < 1:
+        raise ValueError(f"專案檔的版本號不合法：{version!r}")
+    if version > PROJECT_SCHEMA_VERSION:
+        raise ValueError(
+            f"專案檔版本 {version} 比這個版本的 smartcut 支援的版本 {PROJECT_SCHEMA_VERSION} 新，請升級 smartcut"
+        )
+    if version == PROJECT_SCHEMA_VERSION:
+        return copy.deepcopy(data), []
+
+    original = version
+    result = copy.deepcopy(data)
+    while version < PROJECT_SCHEMA_VERSION:
+        step = _MIGRATIONS.get(version)
+        if step is None:
+            raise ValueError(f"缺少第 {version} 版到第 {version + 1} 版的遷移步驟")
+        result = step(result)
+        version += 1
+        result["version"] = version
+    warnings = [
+        ProjectWarning(
+            code=ProjectWarningCode.MIGRATED,
+            message=f"專案檔已從第 {original} 版遷移到第 {PROJECT_SCHEMA_VERSION} 版",
+        )
+    ]
+    return result, warnings
+
+
+# ---------------------------------------------------------------------------
+# 確認雜湊
+# ---------------------------------------------------------------------------
 
 
 def compute_confirm_hash(project: Project) -> str:
@@ -39,5 +266,109 @@ def compute_confirm_hash(project: Project) -> str:
     selections、highlights（selected、effective、order）、student、outputs、typos 的修正
     （decision、fixed_text）、settings 中影響輸出的部分（snap、silence、title_track、encode、heuristics.unreviewed_policy）、
     outline 中使用者改過的標題與時間。**不包含** ui、review、last_render、updated_at、suggestions。
+
+    正規化：``selections`` 中等於 true 的項目與未列入者等價（都是包含），只保留 false；
+    ``student.per_item`` 同理只保留 cut。
     """
-    raise NotImplementedError("T17: compute_confirm_hash")
+    payload = {
+        "cutlist": _cutlist_part(project),
+        "selections": _selections_part(project),
+        "highlights": _highlights_part(project),
+        "student": _student_part(project),
+        "outputs": project.outputs.model_dump(mode="json"),
+        "typos": [
+            {
+                "id": t.id,
+                "cue_id": t.cue_id,
+                "char_start": t.char_start,
+                "char_end": t.char_end,
+                "original": t.original,
+                "decision": str(t.decision),
+                "fixed_text": t.fixed_text,
+            }
+            for t in project.typos
+        ],
+        "settings": {
+            "snap": project.settings.snap.model_dump(mode="json"),
+            "silence": project.settings.silence.model_dump(mode="json"),
+            "title_track": project.settings.title_track.model_dump(mode="json"),
+            "encode": project.settings.encode.model_dump(mode="json"),
+            "unreviewed_policy": project.settings.heuristics.unreviewed_policy.model_dump(mode="json"),
+        },
+        "outline": _outline_part(project),
+    }
+    text = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha1(text.encode("utf-8")).hexdigest()
+
+
+def _span(span: Span | None) -> list[int] | None:
+    return None if span is None else [span.start_ms, span.end_ms]
+
+
+def _cutlist_part(project: Project) -> dict[str, Any] | None:
+    cutlist = project.cutlist
+    if cutlist is None:
+        return None
+    return {
+        "segments": [
+            {
+                "id": s.id,
+                "unit_id": s.unit_id,
+                "item_id": s.item_id,
+                "axis_ids": list(s.axis_ids),
+                "effective": _span(s.effective),
+            }
+            for s in cutlist.segments
+        ],
+        "gaps": [{"id": g.id, "span": _span(g.span), "decision": str(g.decision)} for g in cutlist.gaps],
+        "removals": [
+            {
+                "id": r.id,
+                "kind": str(r.kind),
+                "span": _span(r.span),
+                "decision": str(r.decision),
+            }
+            for r in cutlist.removals
+        ],
+    }
+
+
+def _selections_part(project: Project) -> dict[str, dict[str, bool]]:
+    sel = project.selections
+    return {
+        name: {k: False for k, v in getattr(sel, name).items() if v is False}
+        for name in ("unit_clips", "axis_clips", "condensed", "highlights")
+    }
+
+
+def _highlights_part(project: Project) -> dict[str, Any]:
+    state = project.highlights
+    return {
+        "candidates": [{"id": c.id, "selected": c.selected, "effective": _span(c.effective)} for c in state.candidates],
+        "order": list(state.order),
+    }
+
+
+def _student_part(project: Project) -> dict[str, Any]:
+    student = project.student
+    data = student.model_dump(mode="json")
+    data["per_item"] = {k: str(v) for k, v in student.per_item.items() if str(v) != "keep"}
+    return data
+
+
+def _outline_part(project: Project) -> dict[str, Any] | None:
+    outline = project.outline
+    if outline is None:
+        return None
+    return {
+        "axes": [
+            {"id": a.id, "title": a.title, "ranges": [_span(r) for r in a.ranges]} for a in outline.axes if a.edited
+        ],
+        "units": [{"id": u.id, "title": u.title, "range": _span(u.range)} for u in outline.units if u.edited],
+        "items": [
+            {"id": i.id, "title": i.title, "ranges": [_span(r) for r in i.ranges]}
+            for u in outline.units
+            for i in u.items
+            if i.edited
+        ],
+    }
