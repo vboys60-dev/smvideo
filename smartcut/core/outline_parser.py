@@ -14,7 +14,7 @@
 - 課程名稱：第一個含「｜」且含「大綱」或「心智圖」的區塊；找不到時用樣式 Title 的區塊。
   日期：第一個符合 ``YYYY 年 M 月 D 日``（或 ``YYYY/M/D``、``YYYY-M-D``、``YYYY.M.D``）的區塊，``date_text`` 是整個區塊。
 - 主軸：儲存格（或文字方塊、或第一單元前的段落）第一行符合 ``^(0?\\d|\\d{2})\\s+標題``，
-  且同一格（段落時是接下來兩個區塊內）有「對應原課程：單元…｜時間們」。單元清單可用頓號、逗號、及、和、與分隔，
+  且同一格（段落時是下一個主軸或單元標題之前、8 個區塊內）有「對應原課程：單元…｜時間們」。單元清單可用頓號、逗號、及、和、與分隔，
   也接受「一至三」這類範圍。``Axis.raw`` = 標題行＋換行＋對應行。
 - 單元標題：``第N單元[：]標題（時間）``；沒有冒號時一定要有括號時間，以免把「第六單元結束時間…」當成標題。
   同一單元編號重複出現時記 ``UNIT_DUPLICATE``，後面的細項併入先前的單元。
@@ -84,6 +84,7 @@ _LEAD_ENUM_RE = re.compile(rf"^\s*(?:[\d{_CN_CHARS}]+|[A-Za-z])\s*[.、)]\s*")
 _REVIEW_UNIT_RE = re.compile(rf"第\s*({_NUM})\s*單元")
 _REVIEW_ITEM_RE = re.compile(rf"第\s*({_NUM})\s*(?:細項|項)|細項\s*({_NUM})")
 
+_AXIS_LOOKAHEAD = 8  # 主軸標題到「對應原課程」之間最多幾段
 _TAIL_KEYWORDS = ("核心科儀流程速記", "對照表", "原稿複查", "修訂紀錄", "課程總結")
 _REVIEW_KEYWORDS = ("原稿複查", "複查")
 _TAIL_HEADING_MAX = 20
@@ -281,6 +282,20 @@ def _try_axis(st: _State, lines: list[tuple[Block, NormText]]) -> bool:
         Axis(id=f"A{no:02d}", no=no, title=title, unit_nos=unit_nos, ranges=ranges, raw=raw, loc=loc)
     )
     return True
+
+
+def _axis_lookahead(groups, start: int) -> list[tuple[Block, NormText]]:
+    """段落型主軸：往後取段落直到「對應原課程」。中間可以夾重點條列，遇到下一個主軸或單元標題就停。"""
+    look: list[tuple[Block, NormText]] = []
+    for group in groups[start : start + _AXIS_LOOKAHEAD]:
+        for block in group.blocks[:1]:
+            nt = NormText(block.text.strip())
+            if _AXIS_HEAD_RE.match(nt.text) or _match_unit(nt) is not None:
+                return look
+            look.append((block, nt))
+            if "對應原課程" in nt.text:
+                return look
+    return look
 
 
 def _match_unit(nt: NormText) -> tuple[int, str, str | None] | None:
@@ -491,8 +506,7 @@ def _process(st: _State, blocks: list[Block]) -> None:
         if st.phase == "head" or any("對應原課程" in nt.text for _, nt in lines):
             cand = lines
             if len(lines) == 1 and group.loc.kind != SourceLocKind.TABLE_CELL and st.phase == "head":
-                look = [(b, NormText(b.text.strip())) for g in groups[gi : gi + 2] for b in g.blocks[:1]]
-                cand = lines + look
+                cand = lines + _axis_lookahead(groups, gi)
             if _try_axis(st, cand):
                 if cand is not lines:  # 段落型主軸：跳過已用掉的「對應原課程」段落
                     used = next(i for i, (_, nt) in enumerate(cand) if i > 0 and "對應原課程" in nt.text)

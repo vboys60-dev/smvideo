@@ -11,7 +11,6 @@ from collections.abc import Sequence
 
 from smartcut.core import audio_scan, outline_parser
 from smartcut.core import cutlist as cutlist_mod
-from smartcut.core import highlights as highlights_mod
 from smartcut.core.cache import cache_for
 from smartcut.core.models import (
     Axis,
@@ -43,6 +42,7 @@ from smartcut.core.models import (
     TypoSource,
     Unit,
 )
+from smartcut.core.pipeline import merge_highlights
 from smartcut.server.common import api_error
 
 _NODE_FIELDS: dict[type, frozenset[str]] = {
@@ -199,35 +199,11 @@ def update_highlight_cues(candidate: HighlightCandidate, cues: Sequence[Cue]) ->
 
 
 def regenerate_highlights(project: Project, cues: Sequence[Cue]) -> None:
-    """重新產生候選：保留非啟發式（使用者、LLM）與使用者調整過切點的候選；
-    範圍完全相同的舊候選沿用 ID 與勾選狀態。"""
-    cutlist = require_cutlist(project)
+    """重新產生候選。規則與分析時相同（見 ``pipeline.merge_highlights``）。"""
+    require_cutlist(project)
     if project.outline is None:
         raise api_error(404, "NOT_FOUND", "尚未分析，沒有大綱")
-    fresh = highlights_mod.build_highlight_candidates(project.outline, cutlist, cues, project.settings.highlights)
-
-    def key(c: HighlightCandidate) -> tuple[str, int, int]:
-        return c.unit_id, c.span.start_ms, c.span.end_ms
-
-    old = project.highlights.candidates
-    result = [c for c in old if c.source != CandidateSource.HEURISTIC or c.user is not None]
-    kept_keys = {key(c) for c in result}
-    previous = {key(c): c for c in old}
-    taken = list(old)
-    for candidate in fresh:
-        if key(candidate) in kept_keys:
-            continue
-        before = previous.get(key(candidate))
-        if before is not None:
-            candidate = candidate.model_copy(update={"id": before.id, "selected": before.selected})
-        else:
-            candidate = candidate.model_copy(update={"id": next_id(taken, "H", 3)})
-            taken.append(candidate)
-        result.append(candidate)
-    result.sort(key=lambda c: (c.span.start_ms, c.id))
-    ids = {c.id for c in result}
-    project.highlights.candidates = result
-    project.highlights.order = [i for i in project.highlights.order if i in ids]
+    project.highlights = merge_highlights(project, cues)
 
 
 # ---------------------------------------------------------------------------

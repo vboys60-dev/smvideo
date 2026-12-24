@@ -46,7 +46,7 @@ def _peaks_job(state: ServerState, key: str, snapshot: Project):
 
         def run(on_progress: ProgressCallback, cancel: CancelToken) -> dict[str, Any]:
             cancel.raise_if_cancelled()
-            state.peaks_memo[key] = state.facade.peaks(snapshot)
+            state.peaks_memo[key] = state.facade.peaks(snapshot, on_progress, cancel)
             return {"duration_ms": state.peaks_memo[key].duration_ms}
 
         job = state.jobs.submit(JobKind.PEAKS, run)
