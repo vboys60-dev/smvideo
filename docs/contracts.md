@@ -1,6 +1,6 @@
 # smartcut 資料契約
 
-> 契約版本：**2.3.0**（`smartcut.core.models.CONTRACT_VERSION`）；專案檔結構版本：**1**（`PROJECT_SCHEMA_VERSION`）。
+> 契約版本：**2.4.0**（`smartcut.core.models.CONTRACT_VERSION`）；專案檔結構版本：**1**（`PROJECT_SCHEMA_VERSION`）。
 > 權威來源是 `smartcut/core/models.py`；本文件說明語意與共同規則。JSON Schema 在 `contracts/schemas/`，
 > 由 `python contracts/generate_schemas.py` 產生。變更紀錄見 `docs/contracts-changelog.md`，REST API 見 `docs/api.md`。
 

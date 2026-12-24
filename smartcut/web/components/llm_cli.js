@@ -209,6 +209,11 @@ export function createCliPanel({ ctx, getTask, rerender, onStarted }) {
           `大綱與逐字稿文字會經由 ${info.tool} 傳到 ${info.provider}，用量算在你登入 ${info.tool} 的帳號上。` +
             "影片不會上傳。結果只會列為待處理的建議，不會直接改剪輯清單。",
         ),
+        h(
+          "p",
+          { class: "muted" },
+          `${info.tool} 的自動分析尚未做過真實呼叫的測試。中途取消時，已完成部分的結果不會保留，已用掉的用量不會退回。`,
+        ),
       );
       const ok = await confirmDialog(body, { title: "送出到訂閱版 CLI", okLabel: "送出", signal: ctx.signal });
       if (!ok || ctx.signal.aborted) return;

@@ -287,9 +287,11 @@ smartcut llm-auto "/路徑/輸出資料夾/project.smartcut.json" --task match
 | `codex` | 支援。唯讀沙箱、不讀使用者設定檔，停用執行指令、網頁搜尋、外掛與子代理 |
 | `agy` | 不支援：找不到可靠的方法停用它的工具，請用路徑 B（`llm-export`／`llm-import`） |
 
+**尚未實測**：`claude` 與 `codex` 都還沒有做過真實的模型呼叫（只用假的 CLI 或假端點測過）。第一次使用請先拿小的教材試跑。
+
 安全措施：字幕與大綱視為不受信任的資料。CLI 一律在空的暫存資料夾執行，資料從標準輸入送入；執行時會從環境變數移除 `ANTHROPIC_API_KEY`、`ANTHROPIC_AUTH_TOKEN`、`OPENAI_API_KEY`、`CODEX_API_KEY`、`GEMINI_API_KEY`、`GOOGLE_API_KEY`，避免改用按量計費的 API。如果你的 CLI 本身是用 API 金鑰登入，仍然會按 API 計費。CLI 版本缺少停用工具所需的參數時，smartcut 會拒絕自動執行。
 
-按 Ctrl-C 可以取消。某個單元逾時或回覆格式不對時，該單元列為「未判斷」，其他單元照常處理。
+按 Ctrl-C 可以取消；取消時已完成單元的結果也不會保留，已用掉的訂閱用量不會退回。某個單元逾時或回覆格式不對時，該單元列為「未判斷」，其他單元照常處理。
 
 ## 5. 疑難排解
 
