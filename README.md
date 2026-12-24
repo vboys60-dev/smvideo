@@ -252,6 +252,35 @@ smartcut 不需要 LLM 也能完整運作。LLM 只提供額外建議：內容�
 
 執行前會顯示將送出的字元數，你確認後才會送出。送出的內容包括字幕與大綱。模型預設由專案檔的 `settings.llm.model` 決定，可以用 `--model` 暫時改用其他模型。
 
+### 路徑 D：呼叫已登入的訂閱版 CLI（一個指令完成，不需要 API 金鑰）
+
+先在終端機安裝並登入 CLI（Claude Code 或 OpenAI Codex），然後：
+
+```
+smartcut llm-tools
+smartcut llm-auto "/路徑/輸出資料夾/project.smartcut.json" --task match
+```
+
+`llm-tools` 列出偵測到的 CLI、版本、可選的模型與檔位。`llm-auto` 依單元逐次呼叫 CLI，送出前會顯示工具、模型、次數與字元數，你確認後才會送出；結果和路徑 B 一樣經過驗證，成為待接受的建議。用量算在你登入 CLI 的帳號上，字幕與大綱會送到該 CLI 的服務商（claude 是 Anthropic，codex 是 OpenAI）。
+
+| 參數 | 說明 |
+|---|---|
+| `--tool` | `claude` 或 `codex`。預設依序挑第一個可用的 |
+| `--model` | 別名或完整模型名稱。claude 預設 `sonnet`；codex 預設使用它清單中標示為平價的模型，找不到時必須指定。不需要用最高階的模型 |
+| `--effort` | 檔位，預設 `medium`。可用的值依工具與模型而定 |
+| `--timeout` | 每個單元的逾時秒數，預設 600 |
+| `--yes` | 略過送出前的確認 |
+
+| 工具 | 自動分析 |
+|---|---|
+| `claude` | 支援。停用所有工具、MCP、自訂設定與外掛 |
+| `codex` | 支援。唯讀沙箱、不讀使用者設定檔，停用執行指令、網頁搜尋、外掛與子代理 |
+| `agy` | 不支援：找不到可靠的方法停用它的工具，請用路徑 B（`llm-export`／`llm-import`） |
+
+安全措施：字幕與大綱視為不受信任的資料。CLI 一律在空的暫存資料夾執行，資料從標準輸入送入；執行時會從環境變數移除 `ANTHROPIC_API_KEY`、`ANTHROPIC_AUTH_TOKEN`、`OPENAI_API_KEY`、`CODEX_API_KEY`、`GEMINI_API_KEY`、`GOOGLE_API_KEY`，避免改用按量計費的 API。如果你的 CLI 本身是用 API 金鑰登入，仍然會按 API 計費。CLI 版本缺少停用工具所需的參數時，smartcut 會拒絕自動執行。
+
+按 Ctrl-C 可以取消。某個單元逾時或回覆格式不對時，該單元列為「未判斷」，其他單元照常處理。
+
 ## 5. 疑難排解
 
 | 現象 | 原因與處理 |

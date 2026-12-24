@@ -67,7 +67,7 @@ INTERFACES: dict[str, list[str]] = {
     "smartcut.server.routes_io": ["router"],
 }
 
-SUBCOMMANDS = ["gui", "serve", "analyze", "render", "check", "export-csv", "import-csv", "llm-export", "llm-import", "llm-run"]
+SUBCOMMANDS = ["gui", "serve", "analyze", "render", "check", "export-csv", "import-csv", "llm-export", "llm-import", "llm-run", "llm-tools", "llm-auto"]
 
 
 def test_all_modules_import() -> None:
