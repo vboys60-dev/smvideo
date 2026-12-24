@@ -1,6 +1,6 @@
 # smartcut 本機 REST API
 
-> 契約版本 **2.2.1**。型別名稱都是 `smartcut/core/models.py` 的模型，JSON Schema 在 `contracts/schemas/<型別>.json`。
+> 契約版本 **2.3.0**。型別名稱都是 `smartcut/core/models.py` 的模型，JSON Schema 在 `contracts/schemas/<型別>.json`。
 > 伺服器（T24）照本文件實作；前端（T16 的 `web/js/api.js` 與 `mock_api.js`）照本文件呼叫。修改規則見 `docs/contracts.md` 第 1 節。
 
 ## 1. 共同規則
@@ -93,6 +93,7 @@ index.html 一律用相對路徑引用。
 | PATCH | `/api/gaps/{id}` | `GapPatch` | `Gap` | |
 | PATCH | `/api/removals/{id}` | `RemovalPatch` | `Removal` | |
 | POST | `/api/removals` | `RemovalCreate` | `Removal`（201） | 手動新增刪除 |
+| POST | `/api/cutlist/batch` | `{"ops": EditOp[]}`（1–50000 筆） | `EditResponse`（item 是整份 `Cutlist`） | 批次修改，全有全無；找不到 ID 404，內容不合法 400／422，分析中 409 `JOB_RUNNING`（v2.3.0） |
 | PUT | `/api/selections/{product}` | `{節點ID: bool}`（整份取代該成品的勾選表） | `Selections` | `product` ∈ unit_clips、axis_clips、condensed、highlights |
 | PATCH | `/api/highlights/{id}` | `HighlightPatch` | `HighlightCandidate` | 勾選或調整切點 |
 | PUT | `/api/highlights/order` | `OrderRequest` | `EditResponse` | 拖曳排序（v2.2.0 更正：和其他修改端點一樣回 `EditResponse`） |

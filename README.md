@@ -243,7 +243,7 @@ smartcut 不需要 LLM 也能完整運作。LLM 只提供額外建議：內容�
    export ANTHROPIC_API_KEY=你的金鑰
    ```
 
-3. 啟用專案的 API 分析：用文字編輯器打開專案檔，把 `settings` 底下 `llm` 的 `api_enabled` 改成 `true`，存檔。**修改前請先備份專案檔。** 目前 GUI 沒有對應的開關，只能改專案檔。
+3. 啟用專案的 API 分析：在 GUI「大綱與選用」分頁右下方打開 Claude API 開關（預設關閉）。
 4. 執行：
 
    ```
@@ -299,7 +299,7 @@ smartcut llm-auto "/路徑/輸出資料夾/project.smartcut.json" --task match
 | 輸出的檔名有 `_2` | 同一資料夾內有同名檔案，程式會自動加上號碼，不會覆蓋 |
 | `report.md` 列出大綱的「時間疑點」 | 大綱本身有時間重疊或未涵蓋的空檔是正常的，可以參考但不必全部修正 |
 | 瀏覽器沒有自動開啟 | 複製終端機顯示的 `http://127.0.0.1:…` 網址，貼到瀏覽器 |
-| 「這個專案沒有啟用 Claude API 分析」 | 依第 4 節路徑 C 第 3 點，把 `settings.llm.api_enabled` 改成 `true`。錯誤訊息提到「GUI 的設定」，但目前 GUI 沒有該開關 |
+| 「這個專案沒有啟用 Claude API 分析」 | 在 GUI「大綱與選用」分頁右下方打開 Claude API 開關 |
 | 「找不到 Claude API 金鑰」 | 在終端機設定 `ANTHROPIC_API_KEY`，見第 4 節 |
 | 「anthropic 套件版本過舊」或「未安裝」 | 用 `uv tool install --force "/路徑/smvideo[llm]"` 重新安裝 |
 

@@ -432,7 +432,7 @@ def _cmd_llm_run(args: argparse.Namespace) -> int:
     task = LlmTask(args.task)
     model = args.model or project.settings.llm.model
     if not project.settings.llm.api_enabled:
-        raise CliError("這個專案沒有啟用 Claude API 分析（預設停用）。請先在 GUI 的設定中開啟。")
+        raise CliError("這個專案沒有啟用 Claude API 分析（預設停用）。請先在 GUI「大綱與選用」分頁開啟。")
     cues = _cues_of(project)
     print(f"將送出約 {client.estimate_chars(project, cues, task)} 個字元的字幕與大綱到 Claude API（模型 {model}）。")
     if not args.yes and not _ask("確定送出？"):

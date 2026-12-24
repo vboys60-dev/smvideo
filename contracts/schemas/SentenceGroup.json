@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://smartcut.local/contracts/schemas/SentenceGroup.json",
-  "x-contract-version": "2.2.1",
+  "x-contract-version": "2.3.0",
   "additionalProperties": false,
   "description": "時間互相重疊或相接的 cue 合併成一組，作為「句子邊界」。",
   "properties": {
