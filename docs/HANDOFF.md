@@ -3,15 +3,18 @@
 > 給下一個接手的 session／agent。先讀完這份，再讀 `PLAN.md`（v0.3）與 `docs/contracts-changelog.md`。
 
 ## 1. 目前狀態（2026-12-24）
-- **Wave 0、1、2 已合併到 main**（PR #2、#3、#4）。
-- **Wave 3 完成**（T30、T40、T41、T51、T60a、T60b），分支 `claude/wave3`，契約 **2.4.0**，PR 待使用者同意才合併。
+- **Wave 0–3 全部合併到 main**（PR #2–#5；Wave 3 合併 commit `d733a2b`），契約 **2.4.0**。
   測試：`pytest -q` 1248 passed、57 skipped；`-m "slow or e2e"` 55 passed、2 xfailed（約 16 分鐘）。
 - **T41 找到的問題（未修）**：
   1. copy 模式部分片段在規劃終點後多帶 0.25–0.47 秒聲音，聽得到被刪句子的開頭（10fps 合成片量的；strict xfail `copy_no_sound_after_cut`）。
   2. GOP 8 秒時精簡版 22 處刪除有 10 處未生效（約 36.8 秒保留），警告與 report.md 有列；開頭最多提早 7.4 秒。
   3. PLAN §8 的長度判準原文（和 expected 比 ±2 秒）不成立，實作照契約 2.2.1。
   4. `COPY_LEADIN_SPEECH` 旗標沒有設到段落上，只有文字警告。
-- **下一步**：PR 合併後處理問題 1；Wave 4：T50 在使用者的 Mac 上實機驗收。
+- **下一步**：
+  1. 修問題 1（已問使用者是否現在開始，尚未回覆）。相關程式在 T21 規劃器與 T23 渲染器；重現：
+     `python -m pytest tests/e2e -m e2e -k copy_no_sound_after_cut --runxfail -s`。修好後移除 xfail 標記。
+  2. Wave 4：T50 在使用者的 Mac 上實機驗收。
+- e2e 需要 `.fixtures_cache/`（或設 `SMARTCUT_FIXTURES`），缺少時整組略過而不是失敗；產生方式見第 6 節。
 - **需求原文**：`docs/requirements.md`。**計畫**：`docs/PLAN.md`。
 
 ## 2. 使用者已確認的決定
@@ -53,7 +56,7 @@
 ## 7. 給新 session 的開場 prompt（可直接貼上）
 ```
 請讀 docs/HANDOFF.md、docs/PLAN.md、docs/contracts-changelog.md（smartcut 課程影片智能剪片工具）。
-Wave 0–3 已完成；先確認 Wave 3 的 PR 是否已合併，再處理 HANDOFF 第 1 節列的問題與 T50。
+Wave 0–3 已合併到 main；問我要不要先修 HANDOFF 第 1 節的問題 1（copy 模式聲音殘留），再準備 T50。
 ```
 
 ## Wave 1 完成後給 Wave 2 的注意事項（協調者整理）
