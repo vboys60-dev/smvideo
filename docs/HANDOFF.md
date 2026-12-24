@@ -4,15 +4,18 @@
 
 ## 1. 目前狀態（2026-12-24）
 - **Wave 0、Wave 1 已完成並合併到 main**（PR #2、#3）。
-- **Wave 2：13 個任務完成 12 個**，合併在分支 `claude/wave2`（尚未開 PR），契約 **2.2.0**，`pytest -q` 1154 passed、6 skipped；
-  6 個畫面在模擬模式下一起載入沒有 console 錯誤。
-- **還沒完成：T23 渲染器**（Opus，關鍵路徑）。它在 worktree `.claude/worktrees/agent-a74505672221e578e` 裡工作，
-  `smartcut/core/render.py` 已寫約 900 行、`tests/integration/test_render.py` 已開，**還沒 commit**。
-  如果那個 worktree 不在了（容器回收），T23 要重做：照 PLAN 第 6 節 T23、`docs/spike-ffmpeg.md` 第 10 節，以及下面「給 Wave 3」一節的 T23 項。
-- **下一步**：
-  1. T23 完成後檢查驗收、合併進 `claude/wave2`，跑全套測試，開 PR（用 `gh api repos/vboys60-dev/smvideo/pulls`，GraphQL 不能用），等使用者同意再合併。
-  2. 使用者同意後開始 **Wave 3**：先 T30（管線串接與 CLI，Opus），再 T40（GUI 整合，Opus）∥ T41（端到端測試，Sonnet）∥ T51（使用文件，Haiku）。
-  3. Wave 4：T50 在使用者的 Mac 上實機驗收（需要使用者參與與真實樣本）。
+- **Wave 2：13 個任務全部完成**。
+  - 12 個合併在分支 `claude/wave2`（尚未開 PR），契約 **2.2.0**，`pytest -q` 1154 passed、6 skipped；6 個畫面在模擬模式下一起載入沒有 console 錯誤。
+  - **T23 渲染器**完成在分支 `claude/wave2-t23`（commit `9335253`，已推上 GitHub，**尚未檢查、尚未合併**）。
+    T23 自己回報：驗收 6 條全部 PASS；它的分支上 `pytest -q` 862 passed、19 skipped，`-m slow tests/integration/test_render.py` 13 passed（約 4 分鐘）。
+    重點數字見下方「T23 完成報告摘要」。
+- **使用者指示：T23 完成後先暫停**。目前停在這裡，等使用者說繼續。
+- **下一步（使用者說繼續後）**：
+  1. 協調者檢查 T23：只改了 `smartcut/core/render.py` 與新檔 `tests/integration/test_render.py`；在分支上重跑快速與慢速測試；看下方「偏離 PLAN」各點是否接受。
+  2. 合併 `claude/wave2-t23` 進 `claude/wave2`，跑全套測試；處理 T23 的契約文件請求（`docs/contracts.md` §4.5 copy 容許值的說法，無欄位變更）。
+  3. 開 Wave 2 的 PR（用 `gh api repos/vboys60-dev/smvideo/pulls`，GraphQL 不能用），**等使用者同意再合併**。
+  4. 使用者同意後開始 **Wave 3**：先 T30（管線串接與 CLI，Opus），再 T40（GUI 整合，Opus）∥ T41（端到端測試，Sonnet）∥ T51（使用文件，Haiku）。
+  5. Wave 4：T50 在使用者的 Mac 上實機驗收（需要使用者參與與真實樣本）。
 - **需求原文**：`docs/requirements.md`。**計畫**：`docs/PLAN.md` v0.3。
 
 ## 2. 使用者已確認的決定
@@ -51,8 +54,8 @@
 ## 7. 給新 session 的開場 prompt（可直接貼上）
 ```
 請讀 docs/HANDOFF.md、docs/PLAN.md、docs/contracts-changelog.md（smartcut 課程影片智能剪片工具）。
-Wave 0、1 已合併；Wave 2 的 12 個任務在分支 claude/wave2，T23 渲染器尚未完成。
-先確認 T23 的狀態（必要時依 HANDOFF 第 1 節重做），合併後開 Wave 2 的 PR 給我看；
+Wave 0、1 已合併；Wave 2 的 12 個任務在分支 claude/wave2，T23 渲染器完成在分支 claude/wave2-t23（尚未檢查合併）。
+先依 HANDOFF 第 1 節檢查 T23、合併進 claude/wave2，再開 Wave 2 的 PR 給我看；
 我同意合併後，依 PLAN 第 6.0 節的模型分配開始 Wave 3（T30 → T40 ∥ T41 ∥ T51）。
 ```
 
@@ -93,8 +96,7 @@ Wave 1（T10–T17）已合併，契約 2.1.0（見 `docs/contracts-changelog.md
   - `load_cues` 在 SRT 檔變動時更新 `project.inputs.srt`（之後要重新確認）。伺服器會覆寫 analyze 回傳的 `ui`、`output_dir`、`review`。
   - `import_csv` 回傳新的 Project，呼叫端要存檔。LLM `accepted` 由呼叫端加入 `project.suggestions`。
   - `app._make_facade()` 已呼叫 `DefaultFacade()`，T30 實作它即可。
-- **T23（若需重做）**：一律以 `spec.encode` 為準（學生版可能被規劃器改成重新編碼）；copy 的 `src_start_ms` 是關鍵影格、`planned_start_ms` 是原起點；
-  mkv 等非 mp4／mov 來源的 copy 切點要約 kf+0.14 秒或先 remux；Piece 跨單元時依段落邊界細分 MeasuredPiece；擋掉輸出路徑等於來源影片的情況。
+- **T23 已完成**（分支 `claude/wave2-t23`），呼叫端要配合的事見下方「T23 完成報告摘要」的「給 Wave 3」。
 - **T40 GUI 整合**：
   - 前端讀 `GET /api/project` 的 `X-Project-Path`、用 `PUT /api/project/ui` 存分頁與縮放等介面狀態。
   - 「另外輸出 ASS」同時出現在字幕（T36）與輸出（T37）畫面，留一處。
@@ -108,3 +110,32 @@ Wave 1（T10–T17）已合併，契約 2.1.0（見 `docs/contracts-changelog.md
 - **其他已知缺口**：預覽代理檔沒做 540p 轉檔（PLAN 3.12）；多個實例共用 cookie 名稱 `smartcut_token`；`refresh_with_cues` 不更新 `NO_CUES` 旗標；
   T24 量到的記憶體 76MB 是用替代流程，接上真實管線後要重量；範例資料 S0017 刻意標 mismatch_suspect，和內容不一致是已知的。
 - **T50 校正**：T10 時間格式、T14 錯字與比對門檻、T22 精華評分都是依合成資料推測；剪映 SRT 若大量首尾相接，精華候選可能超過 90 秒；Excel 的 CP950 行為只模擬過。
+
+## T23 完成報告摘要（協調者整理，尚未複驗）
+
+**驗收（T23 自己回報，全部 PASS）**
+1. 長度：copy（35 分鐘合成片 gop1／gop8／pcm.mov／mkv）和各段實測長度總和的差 0 ms；和規劃長度 Σ(b−kf) 比每段多約 0.45 秒（10fps）／0.16 秒（30fps），屬 B-frame 延遲與片尾影格，和 spike 一致。重新編碼影格數 ±1 以內。
+2. 輸出只有一條影像、一條聲音；render 內部也會驗證，不符回 failed。
+3. 外掛 SRT 同步：字幕起點和實測聲音起點最大誤差 copy 41 ms（ts）、其他 ≤21 ms；重新編碼 ≤23 ms（門檻 100 ms）。
+4. 被刪區段沒有殘留字幕（以唯一 ID 比對集合）。
+5. 白色方塊＋嗶聲同步測試：A/V 偏移最大 1.7 ms（容許 35 ms）。
+6. 取消與失敗：回 cancelled／failed、不丟例外、不留檔，沒有殘留的 ffmpeg 程序。
+
+**偏離 PLAN 的決定（檢查時要決定是否接受）**
+1. mkv 等非 mov 容器有 B-frame 時，`-ss` 加 3/23 秒（0.1304，來自 ffmpeg 的 seek 啟發式），不是先前寫的約 0.14 秒；`-t` 用 `b − ss`。另有安全網：實測長度比 `b−kf` 多 0.5 秒以上時，用關鍵影格找出實際起點、重新計時字幕並加警告。
+2. mpegts／mpeg 來源先無損轉成 `work_dir/source.mp4` 再切（不轉會掉片段開頭約 2 秒）。代價是每支輸出都複製一次來源。
+3. 只有一段時仍跑串接（PLAN 原寫跳過），讓 faststart 與時間對應一致。
+4. 輸出後驗證：copy 以「和實測片段總和 ±2 秒」判失敗；`duration_error_ms` 照契約填「實際 − expected」，超過只警告。重新編碼以影格數 ±1 判定。驗證失敗時保留檔案供檢查，但 `status=failed`。
+5. labels 細分：`origin_ids` 優先，另採重疊的 Segment（單元短片只採同單元）；短於 2.5 秒的邊角併入相鄰部分；空檔沿用前一段 labels。
+6. videotoolbox 退回鏈：`-q:v 65` → `-b:v`（auto 時取 max(來源位元率, 4M)）→ libx264。成功路徑只能在 Mac 驗。
+7. 產物先寫 `work_dir`，全部成功才 `os.replace` 到 `output_dir/subdir`；`work_dir` 不可以是輸出資料夾或其上層。
+8. `RenderContext.extra` 可選 key：`keyframes_ms`、`frame_times_us`、`cache`、`source`。另新增公開 helper `render.benchmark_speed()`。
+
+**契約文件請求（無欄位變更）**：`docs/contracts.md` §4.5「copy 容許 ±2000」改為「和實測片段總和比 ±2000；`duration_error_ms` 和規劃長度的差僅供參考」。
+
+**給 Wave 3**
+- **T30**：`work_dir` 用 `<output_dir>/.work/<key>`（key 的 `:` 要換掉）；render 只在 `.work` 為空時刪它，全部輸出完由 T30 刪除。`run_ffmpeg` 用 `find_ffmpeg()` 而非 `ctx.bins`。ts 來源可由 T30 先轉一次，再用 `extra["source"]`＋對應 `keyframes_ms`／`frame_times_us` 傳入。基準測試用 `render.benchmark_speed(src, encoder, cache)`。
+- **T21（後續可調）**：copy 的 expected_duration 要預留每段固定多出量（約 3～5 格）；`origin_ids` 最好列齊 Piece 涵蓋的所有 Segment。
+- **T25**：`RenderResult.measured` 已細分，可直接給 `build_chapters`。
+- **T41**：可重用測試檔的 `video_onsets`／`audio_onsets`／`make_marker_media`；mkv／ts 來源的 AAC priming 讓聲音比 SRT 晚約 21 ms，是來源性質。
+- **T50（Mac）**：確認 videotoolbox `-q:v 65` 與退回鏈；確認 Homebrew ffmpeg 的 3/23 秒啟發式是否相同（不同時安全網會警告）；校正 `estimate_render_seconds` 的經驗常數。
