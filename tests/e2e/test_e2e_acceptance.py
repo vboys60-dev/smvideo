@@ -143,22 +143,16 @@ def test_acceptance5_subtitles_synced_and_nothing_left_over(
     course: common.Course, source_video: common.SourceCache
 ) -> None:
     """每一支：逐字字幕和剪輯清單完全一致、和畫面與聲音差 100ms 內，被剪掉的句子沒有字幕；
-    聲音也不殘留（copy 模式容許片段尾端 0.5 秒，見下一個測試）。"""
+    聲音也不殘留。"""
     worst = 0.0
     for key in course.results:
         output = common.inspect_output(course, key, source_video)
         worst = max(worst, common.check_subtitles(course, key, output))
-        copy = course.specs[key].encode == EncodeMode.COPY
-        common.check_no_stray_sound(course, key, output, common.COPY_TAIL_SOUND_S if copy else 0.0)
+        common.check_no_stray_sound(course, key, output)
     print(f"{course.variant}：字幕同步最大誤差 {worst * 1000:.0f} ms")
 
 
 @pytest.mark.parametrize("course", ["gop1"], indirect=True)
-@pytest.mark.xfail(
-    strict=True,
-    reason="產品問題：copy 模式的片段在規劃終點後仍帶約 0.4–0.47 秒聲音（10fps、B-frame）。終點緊貼下一句時，"
-    "被刪掉那一句的開頭聽得到（字幕沒有殘留）",
-)
 def test_acceptance5_copy_no_sound_after_cut(course: common.Course, source_video: common.SourceCache) -> None:
     output = common.inspect_output(course, "condensed", source_video)
     leaked = common.leaked_after_cut(course, "condensed", output)
@@ -205,7 +199,7 @@ def test_reencode_length_cuts_and_subtitles(reencoded: common.Course, source_vid
         output = common.inspect_output(reencoded, key, source_video)  # 內含格數 ±1 與頭尾影格比對
         assert output.streams == ["video", "audio"]
         common.check_subtitles(reencoded, key, output)
-        common.check_no_stray_sound(reencoded, key, output, 0.0)
+        common.check_no_stray_sound(reencoded, key, output)
         leaked = common.leaked_after_cut(reencoded, key, output)
         assert leaked and max(leaked.values()) <= common.SYNC_S, leaked
     removed = common.removed_cues(reencoded)

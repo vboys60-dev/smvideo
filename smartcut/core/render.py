@@ -101,6 +101,7 @@ REENCODE_FRAME_TOLERANCE = 1
 """重新編碼：輸出視訊影格數和對齊後影格數總和的容許誤差。"""
 
 SEEK_SLIP_MS = 500
+LEAD_AUDIO_HALF_PACKET_US = 10_700
 """copy 片段實測長度比 ``b − kf`` 多出超過這個值，視為 seek 落到更早的關鍵影格。"""
 
 EDGE_SLIVER_MS = 2500
@@ -792,6 +793,28 @@ class _Job:
 
     # -- 串接 --
 
+    def _lead_audio_filter(self, cuts: list[_Cut], src: _Source) -> list[str]:
+        """copy 模式直接複製聲音時，丟掉每段開頭「早於第一個畫面」的聲音封包。
+
+        視訊有 B-frame 時，片段的第一個畫面在 Δ（視訊 start_time）才出現，聲音卻從 0 開始，
+        內容是關鍵影格之前的 Δ 秒，可能是剛被刪掉的那一句。丟掉後那段時間是靜音。
+        整支的第一個封包要保留，否則 mp4 會把聲音往前移、和畫面錯開。
+        """
+        if not self.copy or src.acodec is None or not src.audio_copy_ok:
+            return []  # 重新編碼（含音訊轉 AAC）的聲音是從切點開始解碼，沒有多帶
+        windows: list[str] = []
+        offset_us = 0
+        for cut in cuts:
+            assert cut.m is not None
+            # 以封包中點判斷（AAC 一包約 21ms）
+            end_us = offset_us + cut.m.v_start_us - LEAD_AUDIO_HALF_PACKET_US
+            if end_us > offset_us:
+                windows.append(rf"between(pts*tb\,{(offset_us - 1000) / 1e6:.6f}\,{end_us / 1e6:.6f})")
+            offset_us += cut.m.duration_us
+        if not windows:
+            return []
+        return ["-bsf:a", f"noise=drop='gt(n\\,0)*({'+'.join(windows)})'"]
+
     def _concat(self, cuts: list[_Cut], src: _Source) -> Path:
         self._check_cancel()
         listing = self.work / "list.txt"
@@ -809,6 +832,7 @@ class _Job:
             "-c",
             "copy",
             *vtag,
+            *self._lead_audio_filter(cuts, src),
             "-use_editlist",
             "0",
             "-movflags",
