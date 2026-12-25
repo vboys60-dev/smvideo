@@ -150,7 +150,7 @@ Wave 0–3 與聲音修正已合併到 main。下一步是 T50，先向我要 HA
 **今天的決定與結果**
 - **空檔範圍**：用 `effective`。空檔範圍擴大時，舊決定重設為待定並記 `GAP_RESET`（info）。已合併（PR #12）。
 - **大綱 O001–O007**：不改原稿，程式照原樣處理。
-- **來源中途換檔**：決定「輸出完再檢查一次，變更就標該支失敗」。**尚未實作**，見下方待辦 1。
+- **來源中途換檔**：決定「輸出完再檢查一次，變更就標該支失敗」。**已實作**（`render.py` 的 `_check_source_after`，commit `72263b4`），未做真實 ffmpeg 的端到端測試。
 - **`.work/source.mp4` 為資料夾**：不處理。
 - **匯入 CSV（PR #13）**：前端改傳原始 File，修正 Big5 亂碼。瀏覽器實測通過（預覽 1 項變更、0 列退回；套用後備註寫入）。
 - **`--window` 匯出（PR #13）**：WKWebView 不處理 `<a download>`，改用 pywebview 原生存檔對話框（`smartcut/server/native.py`，`js_api`）。手動測試：按儲存寫出正確檔案（與匯出位元組相同，有 BOM）；按取消不寫檔、無錯誤。`SAVE_DIALOG` 已改為 `FileDialog.SAVE`。
@@ -162,7 +162,7 @@ Wave 0–3 與聲音修正已合併到 main。下一步是 T50，先向我要 HA
 - 單元與整合測試的指令需要 `SMARTCUT_FIXTURES` 指向 `.fixtures_cache`（或在 repo 根目錄存在）。`.fixtures_cache` 由 `tests/fixtures/gen/make_all.py` 產生，已 gitignore。
 
 **待辦（依優先順序）**
-1. **實作「來源中途換檔」偵測**（今天的決定 C）：每支輸出完成後重新檢查來源指紋，變更就把該支標為失敗，檔案保留。約數行，需補測試。
+1. ~~實作「來源中途換檔」偵測~~（已完成，`72263b4`）。剩下：用真實 ffmpeg 在輸出途中改來源的端到端測試（目前只有模擬測試）。
 2. **T50 剩餘項目**：QuickTime 與 VLC 播放接點、VLC 載入外掛 SRT、videotoolbox 與 libx264 畫質比較、2 小時 1GB 記憶體量測、copy 版約 0.067 秒的影音偏移是否會被察覺。
 3. **查 Mac 上 15 個既有失敗的根因**（render、media 掃描、環境）。
 4. **改善計劃其餘項目**（`docs/improvement-plan.md` 第二節，#6–#12）：未逐項確認是否已完成，需要逐一核對。
