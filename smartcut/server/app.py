@@ -157,10 +157,11 @@ def serve(
                 if ready.is_set():
                     import webview
 
-                    from smartcut.server.native import NativeApi
+                    from smartcut.server.native import NativeApi, ask_quit, confirm_and_shutdown
 
                     native = NativeApi()
                     native.window = webview.create_window("smartcut", url, width=1280, height=860, js_api=native)
+                    native.window.events.closing += lambda: confirm_and_shutdown(app.state.server, ask_quit)
                     webview.start()  # 阻塞直到視窗關閉
                 server.should_exit = True
                 thread.join(timeout=5)

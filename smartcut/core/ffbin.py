@@ -8,6 +8,7 @@ import platform
 import re
 import shutil
 import subprocess
+import sys
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
@@ -45,6 +46,10 @@ def _locate(name: str, env_var: str) -> Path | None:
     if override:
         found = shutil.which(override)
         return Path(found) if found else None
+    if getattr(sys, "frozen", False):  # smartcut.app 自帶的版本優先於系統上的
+        found = shutil.which(os.path.join(sys._MEIPASS, name))
+        if found:
+            return Path(found)
     found = shutil.which(name)
     if found:
         return Path(found)
@@ -104,7 +109,8 @@ def _load_bins(ffmpeg: Path, ffprobe: Path) -> FFBins:
 
 
 def find_ffmpeg() -> FFBins:
-    """依序找 ``SMARTCUT_FFMPEG``／``SMARTCUT_FFPROBE`` 環境變數、``PATH``、``/opt/homebrew/bin``、``/usr/local/bin``。
+    """依序找 ``SMARTCUT_FFMPEG``／``SMARTCUT_FFPROBE`` 環境變數、app 內附的（只限打包版）、``PATH``、
+    ``/opt/homebrew/bin``、``/usr/local/bin``。
 
     找到後讀版本與 ``-encoders`` 清單（結果在行程內快取）。找不到時丟 ``FFmpegNotFound``。
     環境變數有設定時只使用它指定的檔案。不檢查最低版本（由 ``env_report`` 回報）。

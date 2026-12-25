@@ -82,6 +82,25 @@ uv tool install --force /路徑/smvideo
 - **新版存過的專案，舊版打不開**：舊專案可直接用新版開啟（缺欄位視為不需重新分析，先前遺失的舊提示無法補回）；但用契約 3.2.0 起的版本存過的專案檔（即使是 `false`），更舊的程式都打不開（GUI 回 `422 INVALID_PROJECT`，舊版 CLI 對同一資料夾執行 `analyze` 時會改名保留後另建新檔）。
 - **曾用 FFmpeg 9 分析、而且靜音是 0 段的專案，請重新分析**：舊版在 FFmpeg 9 上偵測不到靜音，見第 5 節。
 
+### 1.6 打包成獨立的 macOS app（選用）
+
+不想在別台電腦安裝 Python 和 ffmpeg 時，可以打包成 `smartcut.app`（雙擊開啟原生視窗，內含 ffmpeg 與 ffprobe）。建置的電腦需要 Homebrew 的 `python@3.15` 與 `ffmpeg`，以及網路（下載打包工具）：
+
+```
+brew install python@3.15 ffmpeg
+packaging/build.sh            # 產出 dist/smartcut.app；可加參數指定輸出資料夾
+```
+
+- **適用機器**：Apple Silicon，而且 macOS 版本不低於建置結束時印出的版本（Homebrew 的函式庫決定；在 macOS 26 上建置就需要 26 以上）。
+- **傳給別台 Mac**：用 `ditto -c -k --keepParent dist/smartcut.app smartcut.zip` 壓縮後傳送。
+- **第一次開啟**：app 只有本機 ad-hoc 簽章、沒有經過 Apple 公證，下載或 AirDrop 收到後會被 Gatekeeper 擋下。先雙擊一次，再到「系統設定 > 隱私權與安全性」按「仍要打開」；或在終端機執行 `xattr -dr com.apple.quarantine /Applications/smartcut.app`。
+- **檔案權限**：第一次讀寫「桌面」「文件」「下載項目」或外接磁碟時，macOS 會詢問，請按「允許」。重新建置過的 app 可能要再允許一次。
+- **LLM 分析**：`claude`／`codex` 不在 app 裡，使用那台電腦上安裝並登入的版本。Claude API（路徑 C）不包含在 app 裡。
+- **結束**：關閉視窗或 ⌘Q 時，如果還有分析、輸出或 LLM 工作會先詢問。
+- **記錄檔**：`~/Library/Logs/smartcut.log`。
+
+**散布條件**：app 內的 ffmpeg 是 Homebrew 的 GPL 建置版本（GPLv3 以上，含 libx264、libx265）。自己使用沒有額外義務；**把 app 交給別人就是散布 GPL 軟體**，要保留 app 內 `Contents/Resources/licenses/` 的授權文字，並同時提供對應版本的原始碼或書面提供承諾（GPLv3 第 6 節）。各元件的版本與原始碼網址在該資料夾的 `sbom.spdx.json`，說明見 [packaging/LICENSES-NOTICE.txt](packaging/LICENSES-NOTICE.txt)。
+
 ## 2. 工作流程
 
 ### 事前準備三個檔案

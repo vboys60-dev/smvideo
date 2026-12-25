@@ -1,0 +1,19 @@
+smartcut.app 內含的第三方軟體
+
+1. FFmpeg（ffmpeg、ffprobe 與 libav* 函式庫）
+   這是 Homebrew 的建置版本，編譯時啟用了 --enable-gpl 與 --enable-version3，並連結 libx264、libx265，
+   因此整體依 GNU General Public License 第 3 版（或之後版本）授權。
+   原始碼：https://ffmpeg.org/download.html ；建置方式：https://github.com/Homebrew/homebrew-core
+   （Formula/f/ffmpeg.rb）。實際版本與原始碼下載網址見本資料夾內各子資料夾的 sbom.spdx.json。
+
+2. FFmpeg 連結的函式庫（x264、x265、SVT-AV1、dav1d、libvpx、libvmaf、Opus、LAME、OpenSSL、xz 等）
+   與 Python 直譯器及其相依函式庫
+   各自的授權文字與 SBOM 在本資料夾下以「名稱-版本」命名的子資料夾。
+
+3. Python 套件（FastAPI、Starlette、Uvicorn、Pydantic、python-docx、lxml、pywebview、PyObjC 等）
+   授權文字在 app 內各套件的 *.dist-info 資料夾。
+
+4. PyInstaller 的啟動器依 GPL 附加啟動器例外授權：https://github.com/pyinstaller/pyinstaller
+
+把這個 app 交給別人，就是在散布 GPL 軟體：需要保留這些授權文字，並同時提供對應版本的原始碼
+（或依 GPLv3 第 6 節提供書面承諾）。GPL 全文見 ffmpeg-*/COPYING.GPLv3。

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import stat
+import sys
 from pathlib import Path
 
 import pytest
@@ -71,6 +72,19 @@ def test_missing_ffmpeg(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None
     assert not report.ffmpeg.ok and report.ffmpeg.path is None
     assert "brew" in (report.install_hint or "")
     assert not any(report.encoders.values()) and not report.videotoolbox_ok
+
+
+def test_frozen_app_prefers_bundled_ffmpeg(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    for name in ("ffmpeg", "ffprobe"):
+        fake = tmp_path / name
+        fake.write_text(f"#!/bin/sh\necho '{name} version 9.9'\n")
+        fake.chmod(fake.stat().st_mode | stat.S_IXUSR)
+    monkeypatch.delenv("SMARTCUT_FFMPEG", raising=False)
+    monkeypatch.delenv("SMARTCUT_FFPROBE", raising=False)
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "_MEIPASS", str(tmp_path), raising=False)
+    bins = find_ffmpeg()
+    assert (bins.ffmpeg, bins.ffprobe) == (tmp_path / "ffmpeg", tmp_path / "ffprobe")
 
 
 def test_old_ffmpeg_is_reported(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

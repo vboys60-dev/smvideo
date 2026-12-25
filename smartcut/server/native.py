@@ -1,13 +1,51 @@
-"""``--window`` 模式給前端呼叫的原生能力（pywebview js_api）。
+"""``--window`` 模式的原生能力。
 
-WKWebView 不處理 ``<a download>``，匯出會把視窗導到 CSV 文字。這裡改用原生存檔對話框。
-只暴露 ``save_file``；前端只在 pywebview 環境才會呼叫它。
+- ``NativeApi``（pywebview js_api）：WKWebView 不處理 ``<a download>``，匯出會把視窗導到 CSV 文字，
+  改用原生存檔對話框。只暴露 ``save_file``；前端只在 pywebview 環境才會呼叫它。
+- ``confirm_and_shutdown``／``ask_quit``：關閉視窗與 ⌘Q 的收尾。
 """
 
 from __future__ import annotations
 
 import base64
+import sys
+from collections.abc import Callable
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+from smartcut.core.models import JobKind
+
+if TYPE_CHECKING:
+    from smartcut.server.state import ServerState
+
+QUIT_PROMPT = "還有分析、輸出或 LLM 工作在進行中，現在結束會取消它們。確定要結束嗎？"
+
+
+def confirm_and_shutdown(state: "ServerState", ask: Callable[[str], bool]) -> bool:
+    """pywebview 的 ``closing`` 事件（關閉鈕與 ⌘Q 都會經過）。回傳 False 代表不要關。
+
+    ⌘Q（``terminate:``）會直接結束行程，``webview.start()`` 之後的程式不會執行，所以收尾要在這裡做完。
+    peaks（波形快取）下次開啟會重算，不算要詢問的工作。
+    """
+    if state.has_active_job(JobKind.ANALYZE, JobKind.RENDER, JobKind.LLM) and not ask(QUIT_PROMPT):
+        return False
+    state.close()  # 先取消工作並存檔：下面的等待可能很久，使用者強制結束時修改已經寫出
+    state.jobs.shutdown(wait=True)
+    state.close()  # 存下工作結束時寫回的結果
+    return True
+
+
+def ask_quit(message: str) -> bool:
+    """在主執行緒直接跳確認框。
+
+    不能用 ``window.create_confirmation_dialog``：它把對話框排到主執行緒後等結果，
+    而 ``closing`` 本身就在主執行緒上，會死鎖。
+    """
+    if sys.platform != "darwin":
+        return True
+    from webview.platforms.cocoa import BrowserView
+
+    return BrowserView.display_confirmation_dialog("結束", "取消", message)
 
 
 class NativeApi:

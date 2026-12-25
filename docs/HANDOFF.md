@@ -8,7 +8,9 @@
 - 三方審查與後續 #07、#13、#14、#11、#12、#19、#20、M4、M6 修復都已合併並 push 到 `origin/main`，沒有進行中的任務。
 - 契約 `CONTRACT_VERSION` 4.0.0（`/api/llm/export` 改 POST），`PROJECT_SCHEMA_VERSION` 1。
 - 死碼清理與文件壓縮已完成；`spikes/` 需要時 `git checkout 3b234de -- spikes`。
-- 測試（Mac，死碼清理後）：unit＋integration 1386 通過、22 略過（slow 與 `/proc`）；e2e 35 通過、1 xfail；slow 20 通過、1 略過；`smartcut/web/test.html` 44 通過。
+- 測試（Mac，app 打包後）：unit＋integration 1391 通過、22 略過（slow 與 `/proc`）；e2e 35 通過、1 xfail；slow 20 通過、1 略過；`smartcut/web/test.html` 44 通過。
+- macOS app：`packaging/build.sh [輸出資料夾]`（PyInstaller 6.22.3、獨立 venv 在 `build/venv`、內含 ffmpeg／ffprobe、ad-hoc 簽章）。在 M5／macOS 26.6 上以 `sandbox-exec` 禁讀 `/opt/homebrew`、`/usr/local`、repo＋`env -i` 驗證過分析、輸出、GUI 啟動與存檔；結果見第 5 節的未驗證項目。`pywebview` 版本固定，因為關閉確認框用到它的 cocoa 內部函式 `BrowserView.display_confirmation_dialog`（升版要重測關閉鈕與 ⌘Q）。
+- `--window` 的收尾在 `closing` 事件（`server/native.py` 的 `confirm_and_shutdown`）：⌘Q 不會執行 `webview.start()` 之後的程式。`closing` 裡不能用 `window.create_confirmation_dialog`（死鎖，已實測）。有分析／輸出／LLM 工作才詢問，peaks 不算。
 - 小法拜師成品已用 3.3.1 重新輸出（2026-12-25 晚）：11 支影格數、長度與舊版相同，只有精華 `.標題.srt` 多主軸行；之後把精華 H006 終點延到 10:38 只重出精華（7:08），沒有人播放確認。舊成品備份在輸出資料夾旁的 `…_修復前備份/`。
 - copy 接點：使用者在 QuickTime 確認過 10 支單元片段的 18 個接點（重出後切點相同）。其他來源影片未驗證。
 - 該專案沿用舊分析（早於 FFmpeg 9 靜音偵測修正）。重新分析會多 4 個靜音刪除候選（只影響精簡版，未啟用），且確認會作廢。
@@ -60,6 +62,16 @@
 - HEVC 預覽代理（`hvc1`）使用者同意結案：WKWebView（`--window` 引擎）以合成 mkv 實測 `hvc1` 可播、`hev1` 不可播；聲音、拖曳、Safari.app 未測。mp4／mov／m4v／webm 直接播原檔。
 - CLI `llm-run`／`llm-auto` 在最後一塊完成到存檔之間按 Ctrl-C，建議仍可能寫入（毫秒級）。
 - 真實模型呼叫（claude／codex／Claude API）沒有實測紀錄。
+
+**macOS app 未驗證**
+- 沒在另一台乾淨的 Mac 上開過；Gatekeeper 放行步驟（README 1.6）沒有實際走過。
+- TCC：沒測過從 Finder 開啟時，桌面／文件／下載／外接磁碟的授權提示，以及允許後 osascript 選檔與 ffmpeg 讀寫是否正常。
+- 需要 macOS 26.0 以上（Homebrew bottle 的 `minos`）；要支援舊版得改用自行編譯或舊版的函式庫。
+- 打包版裡的確認框只確認有跳出（`sample` 看到 `NSAlert runModal`），按鈕行為是用同一份原始碼以 `.venv` 開真視窗驗證。沒有人用滑鼠與鍵盤實際操作過 app。
+- 沒測打包版的真實 LLM 呼叫、CSV 匯出存檔框。
+- 結束時如果存檔失敗只寫 log，不會詢問（專案檔被外部改過時仍會另存「未存的修改」）。
+- 分析中的關鍵影格掃描不能取消，確認結束後可能要等它跑完，視窗暫時沒有回應（修改已先存檔）。
+- GPL 對應原始碼的提供方式尚未決定（要散布給別人前處理）。
 
 **審查發現、沒修**（編號見 `git show fa8fc58:docs/archive/review-fixes-plan.md`）
 - 同一空檔反覆調整會累積 `GAP_RESET` 提示；第二次存檔衝突會蓋掉第一份「未存的修改」。
