@@ -26,7 +26,6 @@ from smartcut.core.models import (
 
 PROJECT_FILENAME = "project.smartcut.json"
 
-FINGERPRINT_CHUNK = 1024 * 1024
 """影片指紋取前後各這麼多位元組（PLAN 1.4：大小＋mtime＋前後各 1MB 的 sha1）。"""
 
 _PATH_NODE_ID = re.compile(r"[AU][0-9]{2,}")

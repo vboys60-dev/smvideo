@@ -29,7 +29,6 @@ import time
 from bisect import bisect_left, bisect_right
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
-from datetime import datetime
 from itertools import pairwise
 from pathlib import Path
 from typing import Any
@@ -63,6 +62,7 @@ from smartcut.core.retime import retime_cues
 from smartcut.core.runner import FFmpegError, run_ffmpeg
 from smartcut.core.srt import write_srt
 from smartcut.core.subwriters import write_ass
+from smartcut.core.timecode import now_iso
 from smartcut.core.titles import build_title_cues
 
 __all__ = [
@@ -361,10 +361,6 @@ class _Cut:
 
 def _fmt_s(seconds: float) -> str:
     return f"{max(seconds, 0.0):.6f}"
-
-
-def _now_iso() -> str:
-    return datetime.now().astimezone().isoformat(timespec="seconds")
 
 
 def _spec_total_ms(spec: RenderSpec) -> int:
@@ -1055,7 +1051,7 @@ class _Job:
             encoder=self.encoder_name,
             warnings=[*self.spec.warnings, *self.warnings],
             error=error,
-            finished_at=_now_iso(),
+            finished_at=now_iso(),
         )
 
     def _work_is_safe(self) -> bool:
@@ -1102,13 +1098,13 @@ def render(
     except Cancelled:
         return RenderResult(
             key=spec.key, status=RenderStatus.CANCELLED, encoder=job.encoder_name,
-            warnings=[*spec.warnings, *job.warnings], error="已取消", finished_at=_now_iso(),
+            warnings=[*spec.warnings, *job.warnings], error="已取消", finished_at=now_iso(),
         )  # fmt: skip
     except Exception as exc:  # noqa: BLE001 - render 不丟例外（契約）
         message = str(exc) if isinstance(exc, (_RenderError, FFmpegError)) else f"{type(exc).__name__}: {exc}"
         return RenderResult(
             key=spec.key, status=RenderStatus.FAILED, encoder=job.encoder_name,
-            warnings=[*spec.warnings, *job.warnings], error=message, finished_at=_now_iso(),
+            warnings=[*spec.warnings, *job.warnings], error=message, finished_at=now_iso(),
         )  # fmt: skip
     finally:
         job.cleanup()

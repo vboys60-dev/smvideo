@@ -3,6 +3,7 @@
 > 目的：在寫 renderer（T23）之前，用實驗確定 copy 切點、串接、硬體編碼、進度、取消、音訊掃描與外掛字幕的實際行為。
 > 每一項都寫「採用的指令＋實測數據＋結論」。最後一節是**給 T23 的實作建議**。
 > 需要 Mac 的部分標「**等待使用者**」，檢查清單在第 9 節。
+> 實驗腳本與 SRT 樣本（`spikes/`）已從 repo 刪除；下文的 `spikes/…` 路徑都指 git 歷史中的版本，要重跑時先 `git checkout 3b234de -- spikes`。
 
 ## 0. 環境與重現方式
 
@@ -305,6 +306,7 @@ ffmpeg 四種都讀得到，文字也正確，所以 BOM／換行只影響剪映
 **1. 跑腳本（1 分鐘）**
 ```bash
 cd <smvideo repo>
+git checkout 3b234de -- spikes   # 腳本已刪除，先從歷史取回
 bash spikes/mac/mac_check.sh
 ```
 完成後 Finder 會打開 `spikes/.out/mac/`。請把 **`mac_check_result.txt` 的全部內容貼回來**，裡面有 ffmpeg 版本、VT 試編碼結果（`-b:v`、`-q:v 65`、`-prio_speed 1`）、1080p 速度與位元率。

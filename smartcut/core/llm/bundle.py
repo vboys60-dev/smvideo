@@ -260,6 +260,22 @@ def build_input(project: Project, cues: Sequence[Cue], task: LlmTask) -> dict[st
     return data
 
 
+def chunk_requests(project: Project, cues: Sequence[Cue], task: LlmTask) -> list[tuple[dict[str, Any], str]]:
+    """每個單元一筆 ``(chunk, 資料 JSON)``；API 與 CLI 逐塊呼叫時用。"""
+    data = build_input(project, cues, task)
+    return [
+        (chunk, json.dumps({**data, "chunks": [chunk]}, ensure_ascii=False, separators=(",", ":")))
+        for chunk in data["chunks"]
+    ]
+
+
+def chunk_targets(task: LlmTask, chunk: dict[str, Any]) -> list[str | None]:
+    """某個單元呼叫失敗時要標記「未判斷」的 ID。"""
+    if task is LlmTask.MATCH:
+        return [s["segment_id"] for s in chunk["segments"]]
+    return [chunk["unit_id"]]
+
+
 def _prompt_markdown(task: LlmTask) -> str:
     schema = json.dumps(result_schema(task), ensure_ascii=False, indent=2)
     return (

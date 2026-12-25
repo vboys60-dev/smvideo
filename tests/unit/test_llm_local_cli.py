@@ -307,7 +307,7 @@ def test_timeout_kills_the_process_tree(fakes, project, example_cues, monkeypatc
     with pytest.raises(local_cli._Timeout):
         local_cli.call_cli(info, "sonnet", None, "s", "{}", timeout=1.5)
     assert _wait_dead(int((fakes.root / "claude.log.child").read_text()))
-    monkeypatch.setattr(local_cli, "_requests", lambda *a: [({"unit_id": "U01", "segments": [{"segment_id": "S0002"}]}, '{"format":1}')])
+    monkeypatch.setattr(local_cli, "chunk_requests", lambda *a: [({"unit_id": "U01", "segments": [{"segment_id": "S0002"}]}, '{"format":1}')])
     report = local_cli.run_task(project, example_cues, LlmTask.MATCH, info, timeout=0.5)
     assert "超過" in report.undetermined[0].reason
 

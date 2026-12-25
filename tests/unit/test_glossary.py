@@ -10,25 +10,18 @@ from smartcut.core import glossary as gmod
 from smartcut.core.glossary import (
     Glossary,
     add_typo_entries,
-    default_offtopic_keywords,
     load_glossary,
     load_stopwords,
     load_typo_dict,
-    save_glossary,
 )
-from smartcut.core.models import DEFAULT_OFFTOPIC_KEYWORDS
 
 
 def test_default_glossary_divination() -> None:
     g = load_glossary()
-    assert g.canonical("跋杯") == "擲杯"
-    assert g.canonical("博杯") == "擲杯"
-    assert g.canonical("卜杯") == "擲杯"
-    assert set(g.expand("擲杯")) >= {"擲杯", "跋杯", "博杯", "卜杯"}
-    assert g.canonical("不存在的詞") == "不存在的詞"
-    assert g.expand("不存在的詞") == ["不存在的詞"]
     assert g.same_group("跋杯", "博杯")
+    assert g.same_group("卜杯", "擲杯")
     assert not g.same_group("跋杯", "法服")
+    assert g.canonicalize_text("跋杯") == "擲杯"
 
 
 def test_canonicalize_text_longest_first() -> None:
@@ -37,17 +30,7 @@ def test_canonicalize_text_longest_first() -> None:
     assert g.canonicalize_text("聖筊") == "聖杯"
     # groups 改了要自動重建索引
     g.groups.append(["法服", "法衣"])
-    assert g.canonical("法衣") == "法服"
-
-
-def test_glossary_roundtrip(tmp_path: Path) -> None:
-    path = tmp_path / "sub" / "glossary.tsv"
-    g = Glossary(groups=[["擲杯", "跋杯", "博杯"], ["師父", "師傅"]])
-    save_glossary(g, path)
-    text = path.read_text(encoding="utf-8")
-    assert "擲杯\t跋杯\t博杯\n" in text
-    assert "\r" not in text
-    assert load_glossary(path).groups == g.groups
+    assert g.canonicalize_text("法衣") == "法服"
 
 
 def test_glossary_tolerates_bom_comments_blank(tmp_path: Path) -> None:
@@ -64,10 +47,10 @@ def test_user_files_take_precedence(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     monkeypatch.setattr(paths, "glossary_path", lambda: user_g)
     monkeypatch.setattr(paths, "typo_dict_path", lambda: user_t)
     # 使用者檔不存在：用內建預設
-    assert load_glossary().canonical("跋杯") == "擲杯"
+    assert load_glossary().same_group("跋杯", "擲杯")
     assert load_typo_dict()["跋貝"] == "跋杯"
     # 寫入使用者檔後改讀使用者檔
-    save_glossary(Glossary(groups=[["法服", "法衣"]]))
+    user_g.write_text("法服\t法衣\n", encoding="utf-8")
     assert load_glossary().groups == [["法服", "法衣"]]
     # 使用者錯字詞庫還不存在時，以內建預設為底再加入
     add_typo_entries([("法符", "法服")])
@@ -84,10 +67,10 @@ def test_paths_not_implemented_falls_back_to_default(monkeypatch: pytest.MonkeyP
 
     monkeypatch.setattr(paths, "glossary_path", boom)
     monkeypatch.setattr(paths, "typo_dict_path", boom)
-    assert load_glossary().canonical("跋杯") == "擲杯"
+    assert load_glossary().same_group("跋杯", "擲杯")
     assert "跋貝" in load_typo_dict()
     with pytest.raises(RuntimeError):
-        save_glossary(Glossary())
+        add_typo_entries([("法符", "法服")])
 
 
 def test_add_typo_entries_preserves_comments_and_overrides(tmp_path: Path) -> None:
@@ -117,10 +100,6 @@ def test_default_typo_dict_entries_are_not_identity() -> None:
     assert d and all(k != v for k, v in d.items())
     # 錯字詞庫不包含刻意留給「貼近大綱詞彙」測試的法符（避免繞過該規則）
     assert "法符" not in d
-
-
-def test_offtopic_tsv_matches_contract_default() -> None:
-    assert default_offtopic_keywords() == list(DEFAULT_OFFTOPIC_KEYWORDS)
 
 
 def test_stopwords_are_generic() -> None:

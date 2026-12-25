@@ -258,7 +258,6 @@ def write_report(project: Project, results: Sequence[RenderResult], path: str | 
     effective = [c for c in cuts if c.state in _EFFECTIVE_STATES]
     pending = [c for c in cuts if c.state in _PENDING_STATES]
     removed_ms = total_ms(c.span for c in effective)
-    pending_ms = total_ms(c.span for c in pending)
     media_ms = project.media.duration_ms if project.media is not None else 0
     seg_total = sum(s.effective.duration_ms for s in cutlist.segments)
     typo_fixed = [t for t in project.typos if t.decision == TypoDecision.FIXED and t.fixed_text is not None]

@@ -21,7 +21,6 @@ import uuid
 from collections import Counter
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
-from datetime import datetime
 from itertools import count
 from pathlib import Path
 from typing import Any, Protocol, TypeVar, runtime_checkable
@@ -93,6 +92,7 @@ from smartcut.core.render import (
 from smartcut.core.reports import write_chapters, write_report
 from smartcut.core.runner import FFmpegError, run_ffmpeg
 from smartcut.core.srt import read_srt
+from smartcut.core.timecode import now_iso
 from smartcut.core.typos import find_typo_candidates
 
 log = logging.getLogger("smartcut.pipeline")
@@ -166,10 +166,6 @@ class PipelineFacade(Protocol):
 # ---------------------------------------------------------------------------
 
 
-def _now_iso() -> str:
-    return datetime.now().astimezone().isoformat(timespec="seconds")
-
-
 def _require_file(label: str, path: str) -> Path:
     if not os.path.isfile(path):
         raise FileNotFoundError(f"找不到{label}檔：{path}")
@@ -194,7 +190,7 @@ def create_project(
         for label, raw in (("影片", video), ("字幕", srt), ("大綱", outline))
     ]
     folder = Path(os.path.abspath(os.path.expanduser(output_dir))) if output_dir else paths.default_output_dir(files[0])
-    now = _now_iso()
+    now = now_iso()
     return Project(
         app_version=__version__,
         id=str(uuid.uuid4()),
@@ -823,7 +819,7 @@ def render_all(
         for spec in specs:
             if cancel is not None and cancel.is_cancelled:
                 results.append(
-                    RenderResult(key=spec.key, status=RenderStatus.CANCELLED, error="已取消", finished_at=_now_iso())
+                    RenderResult(key=spec.key, status=RenderStatus.CANCELLED, error="已取消", finished_at=now_iso())
                 )
                 continue
             try:
@@ -832,7 +828,7 @@ def render_all(
                 changed = True
             if changed:
                 results.append(
-                    RenderResult(key=spec.key, status=RenderStatus.FAILED, error=changed_msg, finished_at=_now_iso())
+                    RenderResult(key=spec.key, status=RenderStatus.FAILED, error=changed_msg, finished_at=now_iso())
                 )
                 continue
             context = RenderContext(

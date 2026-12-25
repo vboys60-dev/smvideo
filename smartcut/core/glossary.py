@@ -5,8 +5,6 @@
 - ``typo_dict.tsv``：每行 ``錯字\\t正字``（例如 ``跋貝\\t跋杯``）。``#`` 開頭為註解。
 
 其他內建清單（同樣在 ``smartcut/data/``，一行一個詞，``#`` 開頭為註解）：
-- ``offtopic_keywords.tsv``：離題／設備調整關鍵字的預設值，內容與 ``models.DEFAULT_OFFTOPIC_KEYWORDS`` 一致
-  （GUI「恢復預設」用；實際判斷一律讀 ``Settings.heuristics.offtopic_keywords``）。
 - ``stopwords.tsv``：抽關鍵詞時排除的泛用詞（``match.extract_keyterms`` 等使用）。
 
 讀檔一律 UTF-8（容忍 BOM），寫檔一律 UTF-8 無 BOM、LF、原子寫入。
@@ -55,28 +53,6 @@ class Glossary:
         # 長的先換，避免「跋杯」被較短的詞截斷
         self._subs = sorted(subs.items(), key=lambda kv: -len(kv[0]))
         self._cache_key = key
-
-    def _group_of(self, term: str) -> list[str] | None:
-        self._build()
-        gi = self._index.get(normalize(term))
-        return None if gi is None else self.groups[gi]
-
-    def canonical(self, term: str) -> str:
-        """回傳 term 所屬同義詞組的代表詞；不在詞庫中時原樣回傳。"""
-        group = self._group_of(term)
-        if group is None:
-            return term
-        return next(t for t in group if normalize(t))
-
-    def expand(self, term: str) -> list[str]:
-        """回傳 term 的所有同義詞（含自己）。"""
-        group = self._group_of(term)
-        if group is None:
-            return [term]
-        out = [t for t in group if normalize(t)]
-        if term not in out:
-            out.insert(0, term)
-        return out
 
     def same_group(self, a: str, b: str) -> bool:
         """兩個詞是否屬於同一組同義詞（或正規化後相同）。"""
@@ -189,13 +165,6 @@ def load_glossary(path: str | PathLike[str] | None = None) -> Glossary:
     return parse_glossary(_read_source(path, "glossary", "glossary.tsv"))
 
 
-def save_glossary(glossary: Glossary, path: str | PathLike[str] | None = None) -> None:
-    """寫回同義詞庫（UTF-8、Tab 分隔、原子寫入）；``path`` 為 None 時寫使用者檔。"""
-    header = "# smartcut 同義詞庫：每行一組，以 Tab 分隔，第一個是書面語代表詞。\n"
-    body = "".join("\t".join(t.strip() for t in g if t.strip()) + "\n" for g in glossary.groups if any(t.strip() for t in g))
-    _atomic_write(_resolve_write_path(path, "glossary"), header + body)
-
-
 def parse_typo_dict(text: str) -> TypoDict:
     """解析 typo_dict.tsv 的內容；欄數不足的列略過。重複的錯字以後面的為準。"""
     out: TypoDict = {}
@@ -236,11 +205,6 @@ def add_typo_entries(entries: Iterable[tuple[str, str]], path: str | PathLike[st
         lines.append(line)
     lines.extend(f"{w}\t{r}" for w, r in new.items())
     _atomic_write(target, "\n".join(lines) + "\n")
-
-
-def default_offtopic_keywords() -> list[str]:
-    """內建的離題關鍵字（``smartcut/data/offtopic_keywords.tsv``）。"""
-    return [cols[0] for cols in _data_lines(_data_text("offtopic_keywords.tsv"))]
 
 
 @lru_cache(maxsize=1)

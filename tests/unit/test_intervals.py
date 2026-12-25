@@ -5,7 +5,7 @@ from __future__ import annotations
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from smartcut.core.intervals import clip, find_overlaps, intersect, merge_close, subtract, total_ms, union
+from smartcut.core.intervals import clip, intersect, subtract, total_ms, union
 from smartcut.core.models import Span
 
 
@@ -33,13 +33,6 @@ def test_examples() -> None:
     assert subtract([S(0, 10)], [S(0, 10)]) == []
     assert intersect([S(0, 10), S(20, 30)], [S(5, 25)]) == [S(5, 10), S(20, 25)]
     assert intersect([S(0, 10)], [S(10, 20)]) == []
-    assert merge_close([S(0, 1), S(3, 4), S(7, 8)], 2) == [S(0, 4), S(7, 8)]
-    assert find_overlaps([S(10, 20), S(0, 5), S(15, 30), S(4, 12), S(20, 25)]) == [
-        (1, 3, S(4, 5)),
-        (0, 3, S(10, 12)),
-        (0, 2, S(15, 20)),
-        (2, 4, S(20, 25)),
-    ]
     assert total_ms([S(0, 10), S(5, 15)]) == 15
     assert clip(S(5, 15), 0, 10) == S(5, 10)
     assert clip(S(5, 15), 15, 20) is None
@@ -58,33 +51,6 @@ def test_set_semantics(a: list[Span], b: list[Span]) -> None:
         assert canonical(got)
         assert points(got) == want
     assert total_ms(a) == len(points(a))
-
-
-@settings(max_examples=200, deadline=None)
-@given(spans_st, st.integers(0, 10))
-def test_merge_close(a: list[Span], gap: int) -> None:
-    got = merge_close(a, gap)
-    assert canonical(got)
-    assert points(a) <= points(got)
-    assert all(y.start_ms - x.end_ms > gap for x, y in zip(got, got[1:]))
-    base = union(a)
-    filled = [S(x.end_ms, y.start_ms) for x, y in zip(base, base[1:]) if y.start_ms - x.end_ms <= gap]
-    assert points(got) == points(a) | points(filled)
-
-
-@settings(max_examples=200, deadline=None)
-@given(spans_st)
-def test_find_overlaps_matches_brute_force(a: list[Span]) -> None:
-    want = set()
-    for i in range(len(a)):
-        for j in range(i + 1, len(a)):
-            lo, hi = max(a[i].start_ms, a[j].start_ms), min(a[i].end_ms, a[j].end_ms)
-            if lo < hi:
-                want.add((i, j, lo, hi))
-    got = find_overlaps(a)
-    assert {(i, j, o.start_ms, o.end_ms) for i, j, o in got} == want
-    assert len(got) == len(want)
-    assert [o.start_ms for _, _, o in got] == sorted(o.start_ms for _, _, o in got)
 
 
 @settings(max_examples=200, deadline=None)

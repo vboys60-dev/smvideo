@@ -168,10 +168,10 @@
 |---|---|---|
 | `core/models.py`、`core/timecode.py`、`core/progress.py` | T00 | 已實作 |
 | `core/timeparse.py`、`cnnum.py`、`docx_blocks.py`、`outline_parser.py` | T10 | `parse_time_ranges`、`cn_to_int`、`iter_blocks`／`Block`、`parse_outline`、`find_outline_issues` |
-| `core/srt.py`、`snap.py`、`intervals.py`、`retime.py` | T11 | `read_srt`、`write_srt`、`build_groups`、`snap_start`／`snap_end`／`snap_span`、`neighbor_boundary`、`assert_no_mid_cue`、區間運算、`apply_typo_fixes`、`retime_cues` |
+| `core/srt.py`、`snap.py`、`intervals.py`、`retime.py` | T11 | `read_srt`、`write_srt`、`build_groups`、`snap_start`／`snap_end`／`snap_span`、`assert_no_mid_cue`、區間運算、`apply_typo_fixes`、`retime_cues` |
 | `core/ffbin.py`、`probe.py`、`runner.py`、`keyframes.py`、`audio_scan.py`、`cache.py` | T12 | `find_ffmpeg`／`FFBins`、`env_report`、`probe`、`run_ffmpeg`／`RunResult`、`list_keyframes`、`gop_stats`、`scan_audio`／`PeaksFile`、`detect_silence`、`fingerprint`、`cache_for`／`Cache`、`params_hash` |
 | `core/titles.py`、`subwriters.py`、`naming.py`、`chapters.py` | T13 | `build_title_cues`、`write_ass`、`sanitize`、`default_filename`、`dedupe`、`build_chapters` |
-| `core/textnorm.py`、`similarity.py`、`glossary.py`、`match.py`、`disfluency.py`、`typos.py`、`smartcut/data/` | T14 | `normalize`、`jaccard`、`Glossary`、`judge_match`、`extract_keyterms`、`detect_restarts`、`detect_offtopic`、`find_typo_candidates` |
+| `core/textnorm.py`、`similarity.py`、`glossary.py`、`match.py`、`disfluency.py`、`typos.py`、`smartcut/data/` | T14 | `normalize`、`Glossary`、`judge_match`、`extract_keyterms`、`detect_restarts`、`detect_offtopic`、`find_typo_candidates` |
 | `core/llm/` | T15 | `result_schema`、`export_bundle`、`import_result`、`import_result_data`、`run_task` |
 | `web/`（views 除外）、`docs/frontend.md` | T16 | store／api／mock（mock 讀 `contracts/examples/*.json`） |
 | `core/project_io.py`、`recent.py`、`paths.py` | T17 | `load_project`、`save_project`、`migrate`、`compute_confirm_hash`、`recent_list`、`recent_add`、路徑函式 |

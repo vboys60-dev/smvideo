@@ -23,6 +23,11 @@
 - HEVC 來源的預覽代理檔標記 `hvc1`。快取檔名改為 `preview-2.mp4`，舊的 `preview.mp4` 不再沿用，非 mp4／mov／webm 的影片會重轉一次預覽。
 - 大綱頁的精華勾選改稱「精華候選範圍」（欄名「精華候選」）：它只決定自動挑選與 LLM 分析的範圍，不影響已勾選的精華片段。
 
+**補記：移除沒有使用者的內部函式**（不改 `models.py`、`api.md`、`store.js`、`api.js`，不升版，不重產 schema）
+
+- 移除只有測試在用的 `similarity.jaccard`／`containment`／`is_prefix_restart`、`intervals.merge_close`／`find_overlaps`、`snap.neighbor_boundary`、`timeparse.has_time_token`、`glossary.save_glossary`／`default_offtopic_keywords`、`Glossary.canonical`／`expand`，以及 `smartcut/data/offtopic_keywords.tsv`（預設值仍是 `models.DEFAULT_OFFTOPIC_KEYWORDS`）。
+- `contracts.md` 第 6 節的介面表與 `tests/unit/test_skeleton.py::INTERFACES` 已同步。
+
 ## 3.3.1（2026-12-25，修正精華主軸標題與 LLM 建議範圍）
 
 修正既有行為，`PROJECT_SCHEMA_VERSION` 維持 1。

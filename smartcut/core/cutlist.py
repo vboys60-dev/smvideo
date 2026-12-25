@@ -42,7 +42,6 @@ import json
 import re
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime
 from typing import Any
 
 from pydantic import TypeAdapter
@@ -89,7 +88,7 @@ from smartcut.core.models import (
 )
 from smartcut.core.naming import cn_number, one_line
 from smartcut.core.snap import assert_no_mid_cue, build_groups, snap_span
-from smartcut.core.timecode import format_clock, format_hms
+from smartcut.core.timecode import format_clock, format_hms, now_iso
 
 GENERATOR_VERSION = "1.0.0"
 
@@ -111,10 +110,6 @@ SegKey = tuple[str, str | None, int]
 # ---------------------------------------------------------------------------
 # 小工具
 # ---------------------------------------------------------------------------
-
-
-def _now_iso() -> str:
-    return datetime.now().astimezone().isoformat(timespec="seconds")
 
 
 def _sorted_flags(flags: Iterable[Flag]) -> list[Flag]:
@@ -921,7 +916,7 @@ def build_cutlist(
 
     cutlist = Cutlist(
         generator_version=GENERATOR_VERSION,
-        generated_at=_now_iso(),
+        generated_at=now_iso(),
         params_hash=_params_hash(outline, cues, silences, settings, duration),
         segments=segments,
         gaps=gaps,

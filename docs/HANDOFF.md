@@ -5,12 +5,13 @@
 
 ## 1. 目前狀態（2026-12-25）
 
-- 三方審查（Codex Astra 6.3、Opus、agy Carbon）的前 5 項修復已完成並合併到 `main`，規格在 `review-fixes-plan.md`。
-- #07、#13、#14 也已修復合併，規格在 `fix-07-13-14-plan.md`。
-- 剩餘六項（#11、#12、#19、#20、M4、M6）也已修復合併，規格在 `fix-6-items-plan.md`。時間軸清單的精華勾選文案也改為「精華候選」（`3101cd3`）。
+- 三方審查（Codex Astra 6.3、Opus、agy Carbon）的前 5 項修復已完成並合併到 `main`，規格在 `archive/review-fixes-plan.md`。
+- #07、#13、#14 也已修復合併，規格在 `archive/fix-07-13-14-plan.md`。
+- 剩餘六項（#11、#12、#19、#20、M4、M6）也已修復合併，規格在 `archive/fix-6-items-plan.md`。時間軸清單的精華勾選文案也改為「精華候選」（`3101cd3`）。
 - 沒有進行中的任務；以上都已 push 到 `origin/main`，修復用的 worktree 與分支已清掉。
 - 契約：`CONTRACT_VERSION` 4.0.0（`/api/llm/export` 改 POST），`PROJECT_SCHEMA_VERSION` 1（與 3.2.0 專案檔互通）。
-- 測試（Mac）：unit＋integration 1394 通過、22 略過（slow 與 `/proc`）；e2e 35 通過、1 xfail；slow 20 通過、1 略過；`smartcut/web/test.html` 44 通過。`3101cd3` 之後只重跑過 `test.html`（只改前端文字）。
+- 死碼清理（不改產品行為）：刪掉只有測試在用的函式、`offtopic_keywords.tsv`、重複實作與 `spikes/`（要用時 `git checkout 3b234de -- spikes`），三份完成的修復計畫移到 `archive/`。
+- 測試（Mac，清理後）：unit＋integration 1386 通過、22 略過（slow 與 `/proc`）；e2e 35 通過、1 xfail；slow 20 通過、1 略過；`smartcut/web/test.html` 44 通過。
 - 小法拜師成品已用 3.3.1 重新輸出（2026-12-25 晚間）：11 支的影格數、長度與舊版相同，只有精華 `.標題.srt` 多了主軸行。之後把精華 H006 終點延到 10:38，只重出精華（7:08）。舊成品備份在輸出資料夾旁的 `…_修復前備份/`。
 - copy 接點：使用者先前在 QuickTime 確認過 10 支單元片段的 18 個接點正常（重出後切點相同）。其他來源影片的 copy 接點未驗證。重出的精華沒有人播放確認過。
 - 該專案沿用舊分析（早於 FFmpeg 9 靜音偵測修正）。重新分析會多出 4 個靜音刪除候選（只影響精簡版，未啟用），且確認狀態會作廢。
@@ -59,7 +60,7 @@
 - HEVC 預覽代理檔（`hvc1`）使用者已同意結案：WKWebView（`--window` 使用的引擎）以合成 mkv 實測，`hvc1` 可播、`hev1` 不可播；聲音、拖曳與 Safari.app 未測。mp4／mov／m4v／webm 直接播原檔，不產生代理檔。
 - CLI `llm-run`／`llm-auto` 在最後一塊完成到存檔之間按 Ctrl-C，建議仍可能寫入（毫秒級空窗）。
 
-**審查發現、這次沒修**（編號見 `review-fixes-plan.md`；原報告在暫存資料夾，未入庫）
+**審查發現、這次沒修**（編號見 `archive/review-fixes-plan.md`；原報告在暫存資料夾，未入庫）
 - 同一空檔反覆調整會累積 `GAP_RESET` 提示；第二次存檔衝突會蓋掉第一份「未存的修改」。
 - 未驗：網路磁碟／iCloud 的存檔保護、copy 片尾實際畫面、GUI 與 CLI 同時輸出。
 

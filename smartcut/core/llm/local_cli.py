@@ -24,7 +24,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from smartcut.core.llm.bundle import build_input, instructions
+from smartcut.core.llm.bundle import chunk_requests, chunk_targets, instructions
 from smartcut.core.llm.importer import Importer, Scope
 from smartcut.core.llm.schema import result_schema
 from smartcut.core.models import Cue, ImportReport, LlmTask, Project
@@ -540,27 +540,12 @@ def call_cli(
 # ---------------------------------------------------------------------------
 
 
-def _requests(project: Project, cues: Sequence[Cue], task: LlmTask) -> list[tuple[dict[str, Any], str]]:
-    """每個單元一筆 ``(chunk, 資料 JSON)``。"""
-    data = build_input(project, cues, task)
-    return [
-        (chunk, json.dumps({**data, "chunks": [chunk]}, ensure_ascii=False, separators=(",", ":")))
-        for chunk in data["chunks"]
-    ]
-
-
 def estimate_chars(project: Project, cues: Sequence[Cue], task: LlmTask) -> tuple[int, int]:
     """``(呼叫次數, 將送出的字元數)``，供送出前確認。不含 CLI 自己附加的內容。"""
     task = LlmTask(task)
-    requests = _requests(project, cues, task)
+    requests = chunk_requests(project, cues, task)
     fixed = len(system_prompt(task))
     return len(requests), sum(fixed + len(data) for _, data in requests)
-
-
-def _targets(task: LlmTask, chunk: dict[str, Any]) -> list[str | None]:
-    if task is LlmTask.MATCH:
-        return [s["segment_id"] for s in chunk["segments"]]
-    return [chunk["unit_id"]]
 
 
 def run_task(
@@ -586,7 +571,7 @@ def run_task(
     if cancel is not None:
         cancel.raise_if_cancelled()
 
-    requests = _requests(project, cues, task)
+    requests = chunk_requests(project, cues, task)
     importer = Importer(project, task, cues)
     system = system_prompt(task)
     broken = None
@@ -612,7 +597,7 @@ def run_task(
                 if items is None:
                     failure = "回應不符合指定的 JSON 格式"
         if failure is not None:
-            for target in _targets(task, chunk):
+            for target in chunk_targets(task, chunk):
                 importer.undetermined(target, failure)
             continue
         scope = Scope.of([chunk])

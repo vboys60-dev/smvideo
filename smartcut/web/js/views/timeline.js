@@ -22,6 +22,7 @@ import {
   removalApplies,
   kindOfId,
 } from "../store.js";
+import { cnNumber } from "../util/cnnum.js";
 import { formatTime, formatDuration } from "../util/time.js";
 
 export const styles = ["css/views/timeline.css"];
@@ -39,7 +40,6 @@ const GAP_LABELS = {
 };
 const DECISION_LABELS = { pending: "未審核", apply: "刪除", reject: "保留" };
 const PENDING_FLAGS = ["PENDING_REVIEW", "MISMATCH_SUSPECT"];
-const CN = ["〇", "一", "二", "三", "四", "五", "六", "七", "八", "九"];
 
 // 切換分頁後要保留的介面狀態；縮放、捲動、吸附與播放位置另外存進 project.ui.timeline，下次開啟時還原
 const memory = {};
@@ -86,12 +86,6 @@ export function unmount() {}
 // ---------------------------------------------------------------------------
 
 const oneLine = (text) => (text ?? "").split(/\s+/).filter(Boolean).join(" ");
-
-function cnNumber(n) {
-  if (n < 10) return CN[n];
-  const tens = Math.floor(n / 10);
-  return `${tens > 1 ? CN[tens] : ""}十${n % 10 ? CN[n % 10] : ""}`;
-}
 
 /** 大綱節點的顯示名稱（標題字軌格式同 smartcut/core/naming.py）。 */
 function nodeNames(outline) {

@@ -10,7 +10,6 @@ from smartcut.core.models import Cue, Span
 from smartcut.core.snap import (
     assert_no_mid_cue,
     build_groups,
-    neighbor_boundary,
     snap_end,
     snap_span,
     snap_start,
@@ -84,17 +83,6 @@ def test_limit_ms() -> None:
 def test_snap_span() -> None:
     assert snap_span(Span(start_ms=1200, end_ms=4200), GROUPS, 300, 500) == Span(start_ms=700, end_ms=5200)
     assert snap_span(Span(start_ms=1200, end_ms=4200), [], 300, 500) == Span(start_ms=900, end_ms=4700)
-
-
-def test_neighbor_boundary() -> None:
-    assert neighbor_boundary(3000, GROUPS, "prev") == 2000
-    assert neighbor_boundary(3000, GROUPS, "next") == 5000
-    assert neighbor_boundary(3500, GROUPS, "prev") == 3000
-    assert neighbor_boundary(1000, GROUPS, "prev") is None
-    assert neighbor_boundary(6000, GROUPS, "next") is None
-    assert neighbor_boundary(0, [], "next") is None
-    with pytest.raises(ValueError):
-        neighbor_boundary(0, GROUPS, "up")  # type: ignore[arg-type]
 
 
 def test_assert_no_mid_cue() -> None:
@@ -182,14 +170,3 @@ def test_limit_property(case, extra: int) -> None:
     snapped = snap_span(span, groups, pre, post, limit_ms=limit)
     assert 0 <= snapped.start_ms <= snapped.end_ms <= limit
     assert assert_no_mid_cue([snapped.start_ms, snapped.end_ms], groups) == []
-
-
-@settings(max_examples=200, deadline=None)
-@given(cases())
-def test_neighbor_boundary_property(case) -> None:
-    cues, span, _, _ = case
-    groups = build_groups(cues)
-    t = span.start_ms
-    edges = [e for g in groups for e in (g.start_ms, g.end_ms)]
-    assert neighbor_boundary(t, groups, "prev") == max((e for e in edges if e < t), default=None)
-    assert neighbor_boundary(t, groups, "next") == min((e for e in edges if e > t), default=None)

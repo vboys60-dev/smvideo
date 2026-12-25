@@ -34,7 +34,6 @@ from __future__ import annotations
 import hashlib
 import re
 from dataclasses import dataclass, field
-from datetime import datetime
 from os import PathLike
 from pathlib import Path
 
@@ -57,7 +56,7 @@ from smartcut.core.models import (
     TimeRange,
     Unit,
 )
-from smartcut.core.timecode import format_hms
+from smartcut.core.timecode import format_hms, now_iso
 from smartcut.core.timeparse import NormText, find_time_tokens, parse_time_ranges
 
 PARSER_VERSION = "1.0.0"
@@ -99,10 +98,6 @@ def _sha1(path: Path) -> str:
         for chunk in iter(lambda: f.read(1 << 20), b""):
             h.update(chunk)
     return h.hexdigest()
-
-
-def _now_iso() -> str:
-    return datetime.now().astimezone().isoformat(timespec="seconds")
 
 
 def _cn_no(n: int) -> str:
@@ -327,7 +322,7 @@ def _match_unit(nt: NormText) -> tuple[int, str, str | None] | None:
     return no, title, time_text
 
 
-def _start_unit(st: _State, block: Block, nt: NormText, no: int, title: str, time_text: str | None) -> None:
+def _start_unit(st: _State, block: Block, no: int, title: str, time_text: str | None) -> None:
     loc = block.loc
     raw = block.text.strip()
     rng: TimeRange | None = None
@@ -441,7 +436,7 @@ def _is_heading_style(block: Block) -> bool:
     return s.startswith(("heading", "標題")) or s == "title"
 
 
-def _add_review_note(st: _State, block: Block, nt: NormText) -> None:
+def _add_review_note(st: _State, nt: NormText) -> None:
     if not find_time_tokens(nt.text):
         return
     m = _LEAD_ENUM_RE.match(nt.text)
@@ -522,7 +517,7 @@ def _process(st: _State, blocks: list[Block]) -> None:
             if unit is not None and (st.phase != "tail" or unit[2] is not None):
                 st.phase = "body"
                 st.in_review = False
-                _start_unit(st, b, nt, *unit)
+                _start_unit(st, b, *unit)
                 continue
             if st.phase == "head":
                 continue
@@ -533,7 +528,7 @@ def _process(st: _State, blocks: list[Block]) -> None:
                 continue
             if st.phase == "tail":
                 if st.in_review:
-                    _add_review_note(st, b, nt)
+                    _add_review_note(st, nt)
                 elif (b.num_label or _ITEM_NUM_RE.match(nt.text)) and find_time_tokens(nt.text):
                     st.warn(
                         ParseWarningCode.LONE_TIME_TOKEN,
@@ -602,7 +597,7 @@ def parse_outline(path: str | PathLike[str], video_duration_ms: int | None = Non
     _check_units_and_axes(st)
     tree = OutlineTree(
         parser_version=PARSER_VERSION,
-        source=OutlineSource(path=str(p), sha1=_sha1(p), parsed_at=_now_iso()),
+        source=OutlineSource(path=str(p), sha1=_sha1(p), parsed_at=now_iso()),
         course=st.course,
         axes=st.axes,
         units=st.units,

@@ -34,9 +34,6 @@ _TOKEN_RE = re.compile(
 RANGE_SEP = r"(?:[-‐‑‒–—―−~〜]+|至|到)"
 _RANGE_SEP_ONLY_RE = re.compile(rf"\s*{RANGE_SEP}\s*")
 
-# 多段分隔（只作文件與 outline_parser 參考用；配對不依賴它）。
-MULTI_SEP = r"(?:[、；;，,／/]|及|和)"
-
 
 class NormText:
     """NFKC 正規化後的文字，並記住每個字元在原文中的位置。
@@ -61,12 +58,6 @@ class NormText:
         self.text = "".join(parts)
         self._starts = starts
         self._ends = ends
-
-    def orig_index(self, a: int) -> int:
-        """正規化位置 a 對應的原文起點（a 可以等於長度）。"""
-        if a >= len(self._starts):
-            return len(self.original)
-        return self._starts[a]
 
     def orig(self, a: int, b: int) -> str:
         """正規化文字 ``[a, b)`` 對應的原文片段。"""
@@ -93,11 +84,6 @@ def _token_ms(m: re.Match[str]) -> int | None:
 def find_time_tokens(text: str) -> list[tuple[int, int, int | None]]:
     """在**已正規化**的文字中找時間 token，回傳 ``(start, end, ms|None)``（None = 格式像時間但數值不合理）。"""
     return [(m.start(), m.end(), _token_ms(m)) for m in _TOKEN_RE.finditer(text)]
-
-
-def has_time_token(text: str) -> bool:
-    """文字（會先 NFKC）裡是否有像時間的 token。"""
-    return _TOKEN_RE.search(unicodedata.normalize("NFKC", text)) is not None
 
 
 def parse_time_ranges(text: str, video_duration_ms: int | None = None) -> tuple[list[TimeRange], list[ParseWarning]]:

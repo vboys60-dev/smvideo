@@ -5,7 +5,7 @@ from __future__ import annotations
 from hypothesis import given
 from hypothesis import strategies as st
 
-from smartcut.core.similarity import common_prefix_len, containment, is_prefix_restart, jaccard
+from smartcut.core.similarity import common_prefix_len
 from smartcut.core.textnorm import char_bigrams, normalize, normalize_with_map
 
 
@@ -30,21 +30,7 @@ def test_char_bigrams() -> None:
     assert char_bigrams("法服，頭巾") == {"法服", "服頭", "頭巾"}
 
 
-def test_jaccard_and_containment() -> None:
-    assert jaccard("", "") == 0.0
-    assert jaccard("法服頭巾", "法服頭巾") == 1.0
-    assert jaccard("法服", "頭巾") == 0.0
-    assert containment("法服", "正規的法服要穿好") == 1.0
-    assert containment("", "法服") == 0.0
-    assert 0 < containment("法服頭巾", "法服") < 1
-
-
-def test_is_prefix_restart() -> None:
-    assert is_prefix_restart("接下來我們要看的是派別", "接下來我們要看的是派別服飾的差異")
-    assert is_prefix_restart("唸咒的時候，呼吸要", "唸咒的時候呼吸要跟著鑼鼓走")  # 標點不影響
-    assert not is_prefix_restart("一樣的句子", "一樣的句子")  # 相同是「重複」
-    assert not is_prefix_restart("", "任何句子")
-    assert not is_prefix_restart("派別服飾", "接下來是派別服飾")
+def test_common_prefix_len() -> None:
     assert common_prefix_len("abcx", "abcy") == 3
 
 
@@ -56,11 +42,3 @@ def test_normalize_idempotent_and_map_consistent(text: str) -> None:
     assert len(index) == len(norm)
     assert index == sorted(index)
     assert all(0 <= i < len(text) for i in index)
-
-
-@given(st.text(max_size=30), st.text(max_size=30))
-def test_similarity_bounds(a: str, b: str) -> None:
-    j = jaccard(a, b)
-    assert 0.0 <= j <= 1.0
-    assert j == jaccard(b, a)
-    assert 0.0 <= containment(a, b) <= 1.0

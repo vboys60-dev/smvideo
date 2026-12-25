@@ -27,6 +27,7 @@ from __future__ import annotations
 import math
 import re
 import unicodedata
+from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal
 
 __all__ = [
@@ -38,6 +39,7 @@ __all__ = [
     "format_duration",
     "format_ass",
     "format_youtube",
+    "now_iso",
     "format_seconds",
     "parse_srt_time",
     "parse_timecode",
@@ -208,3 +210,8 @@ def seconds_to_ms(seconds: float) -> int:
         raise TimecodeError(f"秒數不可為負數：{seconds}")
     # 以十進位計算，避免 2.0005 * 1000 = 2000.4999… 這類二進位誤差
     return int((Decimal(repr(float(seconds))) * 1000).quantize(Decimal(1), rounding=ROUND_HALF_UP))
+
+
+def now_iso() -> str:
+    """目前時間的 ISO 8601 字串（含時區，精度到秒）；``*_at`` 欄位用。"""
+    return datetime.now().astimezone().isoformat(timespec="seconds")

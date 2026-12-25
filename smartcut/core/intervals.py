@@ -56,36 +56,6 @@ def intersect(a: Iterable[Span], b: Iterable[Span]) -> list[Span]:
     return result
 
 
-def merge_close(spans: Iterable[Span], max_gap_ms: int) -> list[Span]:
-    """合併間隔不超過 ``max_gap_ms`` 的相鄰區間。"""
-    result: list[Span] = []
-    for span in union(spans):
-        if result and span.start_ms - result[-1].end_ms <= max_gap_ms:
-            result[-1] = Span(start_ms=result[-1].start_ms, end_ms=span.end_ms)
-        else:
-            result.append(span)
-    return result
-
-
-def find_overlaps(spans: Sequence[Span]) -> list[tuple[int, int, Span]]:
-    """找出兩兩重疊（交集長度 > 0）的區間：回傳 ``(i, j, overlap)``，``i < j`` 為輸入索引，依 overlap 起點排序。"""
-    order = sorted(
-        (i for i, s in enumerate(spans) if s.end_ms > s.start_ms),
-        key=lambda i: spans[i].start_ms,
-    )
-    result: list[tuple[int, int, Span]] = []
-    active: list[int] = []
-    for j in order:
-        start = spans[j].start_ms
-        active = [i for i in active if spans[i].end_ms > start]
-        for i in active:
-            overlap = Span(start_ms=start, end_ms=min(spans[i].end_ms, spans[j].end_ms))
-            result.append((min(i, j), max(i, j), overlap))
-        active.append(j)
-    result.sort(key=lambda item: (item[2].start_ms, item[0], item[1]))
-    return result
-
-
 def total_ms(spans: Iterable[Span]) -> int:
     """聯集後的總長度。"""
     return sum(s.duration_ms for s in union(spans))

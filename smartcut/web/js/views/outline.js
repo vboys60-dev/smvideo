@@ -11,6 +11,7 @@ import { confirmDialog } from "../../components/modal.js";
 import { createCliPanel } from "../../components/llm_cli.js";
 import { createProgress } from "../../components/progress.js";
 import { toast, toastError } from "../../components/toast.js";
+import { cnNumber } from "../util/cnnum.js";
 import { formatDateTime, formatDuration, formatSpan, formatTime, parseTime } from "../util/time.js";
 import {
   EVENTS,
@@ -70,16 +71,6 @@ const jobVia = new Map(); // 分析工作 ID -> 用什麼跑的（寫進結果�
 let lastProjectId = null;
 
 // ---- 純函式 ---------------------------------------------------------------
-
-const CN = "零一二三四五六七八九";
-function cnNumber(n) {
-  if (n < 10) return CN[n];
-  if (n < 100) {
-    const tens = Math.floor(n / 10);
-    return `${tens > 1 ? CN[tens] : ""}十${n % 10 ? CN[n % 10] : ""}`;
-  }
-  return String(n);
-}
 
 const pad2 = (n) => String(n).padStart(2, "0");
 const spanLength = (s) => s.end_ms - s.start_ms;

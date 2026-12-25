@@ -97,7 +97,6 @@ smartcut/
     examples/project.example.json
   docs/ contracts.md api.md spike-ffmpeg.md contracts-changelog.md
   tests/ unit/… integration/… e2e/… fixtures/gen/… fixtures/expected/…
-  spikes/
 ```
 
 ### 1.4 執行時的資料位置（macOS）
@@ -678,7 +677,7 @@ smartcut llm-import project.smartcut.json llm/match_result.json
 - **目標**：在寫 renderer 之前，確認 copy 切點、串接與硬體編碼的實際行為。
 - **範圍內**：`spikes/*.py` 和 `docs/spike-ffmpeg.md`，記錄下列結論：(a) `-ss` 放在輸入前＋`-c copy` 時，實際起點是否等於不大於指定時間的最大關鍵影格，`-avoid_negative_ts make_zero` 與 edit list 的影響，A/V 起點差；(b) concat demuxer：比較「逐段切出檔案再串接」和「直接在原檔用 inpoint/outpoint」兩種做法的音畫同步與誤差，選定一種；(c) ~~字軌封裝~~（使用者決定不封裝字軌，本項取消）；(d) `h264_videotoolbox` 的可用參數（位元率或品質模式）與失敗時的退回偵測；(e) `-progress` 解析；(f) silencedetect 和峰值單次 pass 的效能；(g) 外掛 SRT 匯入剪映（UTF-8 有無 BOM、CRLF）。
 - **範圍外**：正式程式碼。
-- **擁有檔案**：`spikes/**`、`docs/spike-ffmpeg.md`。
+- **擁有檔案**：`spikes/**`、`docs/spike-ffmpeg.md`。（`spikes/` 事後已刪除，需要時看 git 歷史）
 - **依賴**：T01 的影片產生器（可以先自己用 lavfi 指令代替）。
 - **驗收**：文件裡每一項都有「採用的指令＋實測數據＋結論」，T23 照文件實作；Mac 部分完成，或標記「等待使用者」並附上檢查清單。
 

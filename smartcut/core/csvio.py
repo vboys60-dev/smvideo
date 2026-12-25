@@ -36,7 +36,6 @@ from smartcut.core.models import (
     Decision,
     DiffReport,
     FieldChange,
-    Gap,
     GapDecision,
     OutlineTree,
     Project,

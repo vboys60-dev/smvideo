@@ -10,7 +10,7 @@ import threading
 from collections.abc import Sequence
 from typing import Any
 
-from smartcut.core.llm.bundle import build_input, instructions
+from smartcut.core.llm.bundle import chunk_requests, chunk_targets, instructions
 from smartcut.core.llm.importer import Importer, Scope
 from smartcut.core.llm.schema import result_schema
 from smartcut.core.models import Cue, ImportReport, LlmTask, Project
@@ -38,20 +38,11 @@ def sdk_available() -> bool:
     return importlib.util.find_spec("anthropic") is not None
 
 
-def _requests(project: Project, cues: Sequence[Cue], task: LlmTask) -> list[tuple[dict[str, Any], str]]:
-    """每個單元一筆 ``(chunk, user 訊息)``。"""
-    data = build_input(project, cues, task)
-    return [
-        (chunk, json.dumps({**data, "chunks": [chunk]}, ensure_ascii=False, separators=(",", ":")))
-        for chunk in data["chunks"]
-    ]
-
-
 def estimate_chars(project: Project, cues: Sequence[Cue], task: LlmTask) -> int:
     """將送出的字元數（GUI 在送出前顯示，讓使用者確認）。"""
     task = LlmTask(task)
     fixed = len(instructions(task)) + len(json.dumps(result_schema(task), ensure_ascii=False))
-    return sum(fixed + len(user) for _, user in _requests(project, cues, task))
+    return sum(fixed + len(user) for _, user in chunk_requests(project, cues, task))
 
 
 def _is_error(sdk: Any, exc: BaseException, *names: str) -> bool:
@@ -110,13 +101,6 @@ def _parse(message: Any, task: LlmTask) -> list[Any] | None:
     return None
 
 
-def _targets(task: LlmTask, chunk: dict[str, Any]) -> list[str | None]:
-    """某個單元呼叫失敗時要標記「未判斷」的 ID。"""
-    if task is LlmTask.MATCH:
-        return [s["segment_id"] for s in chunk["segments"]]
-    return [chunk["unit_id"]]
-
-
 def run_task(
     project: Project,
     cues: Sequence[Cue],
@@ -140,7 +124,7 @@ def run_task(
     if cancel is not None:
         cancel.raise_if_cancelled()
 
-    requests = _requests(project, cues, task)
+    requests = chunk_requests(project, cues, task)
     importer = Importer(project, task, cues)
     if not requests:
         return importer.report()
@@ -209,7 +193,7 @@ def run_task(
                 if items is None:
                     failure = "回應不符合指定的 JSON 格式"
         if failure is not None:
-            for target in _targets(task, chunk):
+            for target in chunk_targets(task, chunk):
                 importer.undetermined(target, failure)
             continue
         scope = Scope.of([chunk])

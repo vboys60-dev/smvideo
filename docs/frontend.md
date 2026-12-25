@@ -55,6 +55,7 @@ js/api.js             真實 API（共用契約）
 js/mock_api.js        模擬 API（方法名稱和 api.js 相同）
 js/host.js            選檔、在 Finder 顯示、拖放取路徑
 js/util/time.js       時間格式化與解析
+js/util/cnnum.js      單元編號的中文數字
 js/views/<view>.js    七個畫面（目前是佔位，各任務整個取代）
 components/           dom、toast、modal、progress、checkbox_tree、placeholder
 vendor/wavesurfer/    wavesurfer.js（見 vendor/README.md）
@@ -260,6 +261,7 @@ await ctx.store.startRender({ keys });        // CONFIRM_REQUIRED 時要求重�
 | `components/progress.js` | `createProgress({label, onCancel})` → `{el, update(jobOrChild)}` |
 | `components/checkbox_tree.js` | `createCheckboxTree({columns, nodes, onToggle, onSelect})`、`computeStates`、`computeToggle` |
 | `components/placeholder.js` | `emptyState(title, detail)` |
+| `js/util/cnnum.js` | `cnNumber(n)`：阿拉伯數字轉中文數字（100 以上原樣） |
 | `js/util/keyboard.js` | `bindShortcuts(map, {signal})`：全域快捷鍵；空白鍵不會連帶觸發剛用滑鼠點過的按鈕 |
 | `js/util/time.js` | `formatTime(ms, {digits})`、`formatDuration`、`formatSpan`、`parseTime`（不合法回 null）、`formatEta`、`formatDateTime` |
 

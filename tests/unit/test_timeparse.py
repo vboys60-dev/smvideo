@@ -7,7 +7,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from smartcut.core.models import ParseWarningCode as C
-from smartcut.core.timeparse import NormText, has_time_token, parse_time_ranges
+from smartcut.core.timeparse import NormText, parse_time_ranges
 
 
 def spans(text: str, duration: int | None = None) -> list[tuple[int, int]]:
@@ -102,10 +102,9 @@ def test_not_a_time_negative(text):
     assert parse_time_ranges(text) == ([], [])
 
 
-def test_non_time_tokens_produce_no_ranges_or_tokens():
+def test_non_time_tokens_produce_no_ranges():
     for text in ["1:2:3", "2026.12.21", "12345", "第三單元"]:
         assert parse_time_ranges(text) == ([], [])
-        assert not has_time_token(text)
 
 
 # ---------------------------------------------------------------- 區間分隔

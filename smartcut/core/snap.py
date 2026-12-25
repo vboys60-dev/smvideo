@@ -11,7 +11,6 @@ from __future__ import annotations
 from bisect import bisect_left, bisect_right
 from collections.abc import Sequence
 from operator import attrgetter
-from typing import Literal
 
 from smartcut.core.models import Cue, SentenceGroup, Span
 
@@ -71,19 +70,6 @@ def snap_span(span: Span, groups: Sequence[SentenceGroup], pre_ms: int, post_ms:
     end = snap_end(span.end_ms, groups, post_ms, limit_ms)
     start = min(snap_start(span.start_ms, groups, pre_ms), end)  # 整段超出影片長度時收成空區間
     return Span(start_ms=start, end_ms=end)
-
-
-def neighbor_boundary(t: int, groups: Sequence[SentenceGroup], direction: Literal["prev", "next"]) -> int | None:
-    """GUI「跳到上一句／下一句邊界」：回傳嚴格早於（prev）或嚴格晚於（next）``t`` 的最近句子邊界
-    （句子的 start 或 end 都算邊界）。該方向沒有邊界時回傳 None。"""
-    if direction not in ("prev", "next"):
-        raise ValueError(f"direction 必須是 prev 或 next：{direction!r}")
-    boundaries = [edge for g in groups for edge in (g.start_ms, g.end_ms)]
-    if direction == "prev":
-        i = bisect_left(boundaries, t) - 1
-        return boundaries[i] if i >= 0 else None
-    i = bisect_right(boundaries, t)
-    return boundaries[i] if i < len(boundaries) else None
 
 
 def assert_no_mid_cue(points: Sequence[int], groups: Sequence[SentenceGroup]) -> list[int]:
