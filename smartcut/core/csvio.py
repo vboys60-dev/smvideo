@@ -45,6 +45,7 @@ from smartcut.core.models import (
     Segment,
     Span,
 )
+from smartcut.core.project_io import atomic_write_text
 from smartcut.core.timecode import TimecodeError, format_clock, parse_timecode
 
 CSV_COLUMNS: tuple[str, ...] = (
@@ -169,12 +170,14 @@ def _entries(cutlist: Cutlist, outline: OutlineTree | None) -> list[_Entry]:
 
 def export_csv(cutlist: Cutlist, outline: OutlineTree | None, path: str | PathLike[str]) -> None:
     """匯出 CSV；時間用 ``HH:MM:SS.mmm``。UTF-8 BOM、CRLF、欄位依 ``CSV_COLUMNS``。"""
-    with open(path, "w", encoding="utf-8-sig", newline="") as fh:
-        writer = csv.writer(fh, lineterminator="\r\n")
-        writer.writerow(CSV_COLUMNS)
-        for _kind, _obj, row in _entries(cutlist, outline):
-            # 儲存格內的換行也寫成 CRLF，整個檔案的換行才會一致
-            writer.writerow([_norm(row[col]).replace("\n", "\r\n") for col in CSV_COLUMNS])
+    buf = io.StringIO(newline="")
+    writer = csv.writer(buf, lineterminator="\r\n")
+    writer.writerow(CSV_COLUMNS)
+    for _kind, _obj, row in _entries(cutlist, outline):
+        # 儲存格內的換行也寫成 CRLF，整個檔案的換行才會一致
+        writer.writerow([_norm(row[col]).replace("\n", "\r\n") for col in CSV_COLUMNS])
+    # 原子寫入：目標是符號連結時換掉連結本身，不寫穿到它指的檔案
+    atomic_write_text(Path(path), "\ufeff" + buf.getvalue())
 
 
 def _decode(data: bytes) -> str:

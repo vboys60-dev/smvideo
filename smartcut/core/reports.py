@@ -40,6 +40,7 @@ from smartcut.core.models import (
     UnreviewedPolicy,
 )
 from smartcut.core.naming import one_line
+from smartcut.core.project_io import atomic_write_text
 from smartcut.core.timecode import format_clock
 
 MIN_YOUTUBE_CHAPTERS = 3
@@ -249,7 +250,7 @@ def write_report(project: Project, results: Sequence[RenderResult], path: str | 
     outline = project.outline
     if cutlist is None:
         lines += ["尚未分析，沒有剪輯清單可以報告。"]
-        Path(path).write_text("\n".join(lines) + "\n", encoding="utf-8")
+        atomic_write_text(Path(path), "\n".join(lines) + "\n")
         return
 
     policy = project.settings.heuristics.unreviewed_policy
@@ -448,7 +449,7 @@ def write_report(project: Project, results: Sequence[RenderResult], path: str | 
         lines.append(f"- {_chapter_warning(_chapter_count(orig_chapters))}")
     lines.append("")
 
-    Path(path).write_text("\n".join(lines) + "\n", encoding="utf-8")
+    atomic_write_text(Path(path), "\n".join(lines) + "\n")
 
 
 def write_chapters(results: Sequence[RenderResult], outline: OutlineTree, path: str | PathLike[str]) -> None:
@@ -463,4 +464,4 @@ def write_chapters(results: Sequence[RenderResult], outline: OutlineTree, path: 
     else:
         lines.append("※ 尚未輸出精簡版，以下章節時間為原始影片的時間")
     lines += _chapter_lines(orig_text)
-    Path(path).write_text("\n".join(lines) + "\n", encoding="utf-8")
+    atomic_write_text(Path(path), "\n".join(lines) + "\n")

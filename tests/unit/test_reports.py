@@ -252,3 +252,20 @@ def test_chapters_report_section_matches_file(project: Project, tmp_path: Path) 
     assert "精簡版章節：2 個" in section
     assert "原始影片版本章節：2 個" in section
     assert section.count(f"至少需要 {MIN_YOUTUBE_CHAPTERS} 個章節") == 2
+
+
+def test_exports_replace_symlinks_instead_of_writing_through(project: Project, tmp_path: Path) -> None:
+    victim = tmp_path / "victim"
+    victim.write_text("keep", encoding="utf-8")
+    cases = [
+        ("report.md", "## 章節", lambda p: write_report(project, [], p)),
+        ("empty.md", "尚未分析", lambda p: write_report(project.model_copy(update={"cutlist": None}), [], p)),
+        ("chapters.txt", "尚未輸出精簡版", lambda p: write_chapters([], project.outline, p)),
+    ]
+    for name, expected, write in cases:
+        path = tmp_path / name
+        path.symlink_to(victim)
+        write(path)
+        assert victim.read_text(encoding="utf-8") == "keep", name
+        assert not path.is_symlink(), name
+        assert expected in path.read_text(encoding="utf-8"), name

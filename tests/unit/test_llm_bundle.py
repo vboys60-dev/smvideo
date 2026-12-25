@@ -114,3 +114,20 @@ def test_highlights_leave_out_unselected_axes(example_project, example_cues):
     assert sent == {
         c.id for c in example_cues if any(c.start_ms < s.effective.end_ms and c.end_ms > s.effective.start_ms for s in kept)
     }
+
+
+def test_export_bundle_replaces_symlinks_instead_of_writing_through(example_project, example_cues, tmp_path):
+    out = tmp_path / "llm"
+    out.mkdir()
+    victim = tmp_path / "victim"
+    victim.write_text("keep", encoding="utf-8")
+    targets = [out / "match_prompt.md", out / "match_input.json"]
+    for target in targets:
+        target.symlink_to(victim)
+
+    export_bundle(example_project, example_cues, LlmTask.MATCH, out)
+
+    assert victim.read_text(encoding="utf-8") == "keep"
+    assert not any(t.is_symlink() for t in targets)
+    assert "match_result.json" in targets[0].read_text(encoding="utf-8")
+    assert json.loads(targets[1].read_text(encoding="utf-8"))["task"] == "match"

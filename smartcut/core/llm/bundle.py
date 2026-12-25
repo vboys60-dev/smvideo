@@ -27,6 +27,7 @@ from smartcut.core.models import (
     Unit,
 )
 from smartcut.core.pipeline import allowed_segments
+from smartcut.core.project_io import atomic_write_text
 
 INPUT_FORMAT = "smartcut/llm-input"
 INPUT_VERSION = 1
@@ -279,6 +280,6 @@ def export_bundle(project: Project, cues: Sequence[Cue], task: LlmTask, out_dir:
     out.mkdir(parents=True, exist_ok=True)
     prompt_path = out / f"{task.value}_prompt.md"
     input_path = out / f"{task.value}_input.json"
-    prompt_path.write_text(_prompt_markdown(task), encoding="utf-8")
-    input_path.write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    atomic_write_text(prompt_path, _prompt_markdown(task))
+    atomic_write_text(input_path, json.dumps(data, ensure_ascii=False, indent=1) + "\n")
     return [prompt_path, input_path]

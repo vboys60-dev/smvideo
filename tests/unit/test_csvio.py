@@ -331,3 +331,18 @@ def test_import_rejects_empty_range_and_clears_gap_issue(example_project: Projec
     path.write_text("id,action\nG001,delete\n", encoding="utf-8")
     updated, _ = import_csv(example_project, path)
     assert not any(i.code == "GAP_PENDING" and i.refs == ["G001"] for i in updated.cutlist.issues)
+
+
+def test_export_replaces_symlink_instead_of_writing_through(project: Project, tmp_path: Path) -> None:
+    victim = tmp_path / "victim"
+    victim.write_text("keep", encoding="utf-8")
+    path = tmp_path / "cutlist.csv"
+    path.symlink_to(victim)
+
+    export_csv(project.cutlist, project.outline, path)
+
+    assert victim.read_text(encoding="utf-8") == "keep"
+    assert not path.is_symlink()
+    data = path.read_bytes()
+    assert data.startswith(b"\xef\xbb\xbf") and data.endswith(b"\r\n")
+    assert tuple(_load(path)[0]) == tuple(CSV_COLUMNS)
