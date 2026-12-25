@@ -587,10 +587,40 @@
         assert(store.getState().reanalyzeNeeded, "旗標應同步");
         assert(find("start").disabled && !find("confirm-check").checked, "按鈕應停用並取消勾選");
         assert(find("confirm").textContent.includes("需要先重新分析"), "應說明原因");
+        assert(!find("confirm").textContent.includes("專案已重新載入"), "不應同時顯示通用的重新載入訊息");
       } finally {
         router.stop();
         main.remove();
         toasts().forEach((x) => x.remove());
+      }
+    });
+
+    test("輸出畫面：HASH_MISMATCH 與勾選後重新載入的提示不變", async () => {
+      const { api, store } = await setup();
+      const main = h("div");
+      document.getElementById("sandbox").append(main);
+      const router = createRouter({ main, store, context: { api, host: createHost(api, undefined) } });
+      const find = (name) => main.querySelector(`.v-render-${name}`);
+      const text = () => find("confirm").textContent;
+      const check = async () => {
+        find("confirm-check").click();
+        await until(() => !find("start").disabled, "勾選後應可按開始");
+      };
+      try {
+        await router.show("render");
+        await until(() => find("confirm-check"));
+        await check();
+        await store.reload();
+        await until(() => text().includes("專案已重新載入，請重新檢查後再次勾選確認"), "重新載入應取消確認並提示");
+
+        await check();
+        store.confirm = () => Promise.reject(Object.assign(new Error("不一致"), { code: "HASH_MISMATCH" }));
+        find("start").click();
+        await until(() => text().includes("內容在勾選確認後又有修改") && find("start").textContent !== "啟動中…");
+        assert(!text().includes("專案已重新載入") && !find("confirm-check").checked);
+      } finally {
+        router.stop();
+        main.remove();
       }
     });
 

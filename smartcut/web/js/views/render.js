@@ -779,7 +779,10 @@ export function mount(el, ctx) {
       } else {
         toastError(error, "無法開始輸出");
         // 旗標是別的視窗設的，這裡還不知道：重新載入，讓提示與按鈕狀態同步
-        if (error.code === "REANALYZE_REQUIRED") await reloadProject();
+        if (error.code === "REANALYZE_REQUIRED") {
+          invalidate(null); // 先取消勾選：只顯示「需要重新分析」，不再疊上「專案已重新載入」
+          await reloadProject();
+        }
       }
     } finally {
       S.starting = false;
