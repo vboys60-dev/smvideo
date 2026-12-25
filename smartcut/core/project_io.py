@@ -26,8 +26,6 @@ from smartcut.core.models import (
 
 PROJECT_FILENAME = "project.smartcut.json"
 
-"""影片指紋取前後各這麼多位元組（PLAN 1.4：大小＋mtime＋前後各 1MB 的 sha1）。"""
-
 _PATH_NODE_ID = re.compile(r"[AU][0-9]{2,}")
 """主軸與單元的 ID 格式（docs/contracts.md 第 3 節）。這兩種 ID 會進 ``RenderSpec.key``，再變成暫存資料夾名稱。"""
 

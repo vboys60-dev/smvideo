@@ -56,6 +56,7 @@ from smartcut.core.models import (
     TimeRange,
     Unit,
 )
+from smartcut.core.naming import cn_number
 from smartcut.core.timecode import format_hms, now_iso
 from smartcut.core.timeparse import NormText, find_time_tokens, parse_time_ranges
 
@@ -98,17 +99,6 @@ def _sha1(path: Path) -> str:
         for chunk in iter(lambda: f.read(1 << 20), b""):
             h.update(chunk)
     return h.hexdigest()
-
-
-def _cn_no(n: int) -> str:
-    """1 → 一、10 → 十、23 → 二十三，訊息用。"""
-    digits = "零一二三四五六七八九"
-    if 0 <= n < 10:
-        return digits[n]
-    if n < 100:
-        t, o = divmod(n, 10)
-        return ("" if t == 1 else digits[t]) + "十" + (digits[o] if o else "")
-    return str(n)
 
 
 def _secs(ms: int) -> str:
@@ -332,14 +322,14 @@ def _start_unit(st: _State, block: Block, no: int, title: str, time_text: str | 
         if ranges:
             rng = ranges[0]
             if len(ranges) > 1:
-                st.warn(ParseWarningCode.TIME_UNPARSED, f"第{_cn_no(no)}單元標題有多段時間，只取第一段", raw, loc)
+                st.warn(ParseWarningCode.TIME_UNPARSED, f"第{cn_number(no)}單元標題有多段時間，只取第一段", raw, loc)
         elif len(st.warnings) == n_before:  # 已有 RANGE_INVERTED 等警告時不重複記
-            st.warn(ParseWarningCode.TIME_UNPARSED, f"第{_cn_no(no)}單元標題的時間無法解讀", raw, loc)
+            st.warn(ParseWarningCode.TIME_UNPARSED, f"第{cn_number(no)}單元標題的時間無法解讀", raw, loc)
     else:
-        st.warn(ParseWarningCode.TIME_UNPARSED, f"第{_cn_no(no)}單元標題找不到時間", raw, loc)
+        st.warn(ParseWarningCode.TIME_UNPARSED, f"第{cn_number(no)}單元標題找不到時間", raw, loc)
     existing = next((u for u in st.units if u.no == no), None)
     if existing is not None:
-        st.warn(ParseWarningCode.UNIT_DUPLICATE, f"第{_cn_no(no)}單元重複出現，細項併入先前的單元", raw, loc)
+        st.warn(ParseWarningCode.UNIT_DUPLICATE, f"第{cn_number(no)}單元重複出現，細項併入先前的單元", raw, loc)
         st.unit = existing
     else:
         st.unit = Unit(id=f"U{no:02d}", no=no, title=title, range=rng, raw=raw, loc=loc)
@@ -403,7 +393,7 @@ def _add_item(st: _State, block: Block, nt: NormText, no: int, start: int) -> No
     if not ranges:
         st.warn(
             ParseWarningCode.ITEM_NO_TIME,
-            f"第{_cn_no(unit.no)}單元細項 {no}「{title}」找不到時間",
+            f"第{cn_number(unit.no)}單元細項 {no}「{title}」找不到時間",
             raw,
             loc,
         )
@@ -545,12 +535,12 @@ def _check_units_and_axes(st: _State) -> None:
     if nos:
         for n in range(1, max(nos) + 1):
             if n not in nos:
-                st.warn(ParseWarningCode.UNIT_MISSING, f"找不到第{_cn_no(n)}單元", "", None)
+                st.warn(ParseWarningCode.UNIT_MISSING, f"找不到第{cn_number(n)}單元", "", None)
     by_no = {u.no: u for u in st.units}
     for axis in st.axes:
         unknown = [n for n in axis.unit_nos if n not in by_no]
         if unknown:
-            names = "、".join(_cn_no(n) for n in unknown)
+            names = "、".join(cn_number(n) for n in unknown)
             st.warn(ParseWarningCode.AXIS_UNIT_UNKNOWN, f"主軸 {axis.no:02d} 對應的單元{names}不存在", axis.raw, axis.loc)
         unit_union = _union([s for n in axis.unit_nos if n in by_no for s in _unit_spans(by_no[n])])
         axis_union = _union([(r.start_ms, r.end_ms) for r in axis.ranges])
@@ -639,10 +629,10 @@ def find_outline_issues(tree: OutlineTree, duration_ms: int | None) -> list[Outl
             for it in u.items:
                 for r in it.ranges:
                     a, b = clip(r.start_ms, r.end_ms)
-                    flat.append((a, b, it.id, f"第{_cn_no(u.no)}單元細項 {it.no}"))
+                    flat.append((a, b, it.id, f"第{cn_number(u.no)}單元細項 {it.no}"))
         elif u.range is not None:
             a, b = clip(u.range.start_ms, u.range.end_ms)
-            flat.append((a, b, u.id, f"第{_cn_no(u.no)}單元"))
+            flat.append((a, b, u.id, f"第{cn_number(u.no)}單元"))
     flat.sort(key=lambda x: (x[0], x[1], x[2]))
     for i, (a0, a1, aid, aname) in enumerate(flat):
         for b0, b1, bid, bname in flat[i + 1 :]:
@@ -683,7 +673,7 @@ def find_outline_issues(tree: OutlineTree, duration_ms: int | None) -> list[Outl
         unit_union = [s for n in axis.unit_nos if n in units_by_no for s in _unit_spans(units_by_no[n])]
         unit_union = [clip(a, b) for a, b in unit_union]
         axis_spans = [clip(r.start_ms, r.end_ms) for r in axis.ranges]
-        names = "、".join(f"第{_cn_no(n)}單元" for n in axis.unit_nos) or "（無）"
+        names = "、".join(f"第{cn_number(n)}單元" for n in axis.unit_nos) or "（無）"
         refs = [axis.id] + [units_by_no[n].id for n in axis.unit_nos if n in units_by_no]
         for a, b in _subtract(axis_spans, unit_union):
             found.append(

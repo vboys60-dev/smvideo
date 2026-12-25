@@ -17,6 +17,7 @@ import {
 } from "../store.js";
 import { formatTime, formatDuration } from "../util/time.js";
 import { bindShortcuts } from "../util/keyboard.js";
+import { cnNumber } from "../util/cnnum.js";
 
 // 精華的大綱勾選只決定候選範圍，成品以精華頁勾選為準
 const selectionLabel = (product) => (product === "highlights" ? "精華候選" : PRODUCT_LABELS[product]);
@@ -80,14 +81,6 @@ let savedProjectId = null;
 // ---------------------------------------------------------------------------
 // 資料整理（不碰 DOM）
 // ---------------------------------------------------------------------------
-
-function chineseNumber(n) {
-  const digits = "零一二三四五六七八九";
-  if (!Number.isInteger(n) || n < 0 || n > 99) return String(n);
-  if (n < 10) return digits[n];
-  const tens = Math.floor(n / 10);
-  return `${tens > 1 ? digits[tens] : ""}十${n % 10 ? digits[n % 10] : ""}`;
-}
 
 /** 依生效起點排序的全部列。刪除候選的單元／細項取和它重疊最多的內容段。 */
 function buildRows(cutlist) {
@@ -483,7 +476,7 @@ export function mount(el, ctx) {
       axes.map((a) => String(a.no).padStart(2, "0")).join("、") || "-",
       axes.map((a) => a.title).join("、") || "-",
     );
-    put(cells.unit, unit ? `${chineseNumber(unit.no)}　${unit.title}` : "-");
+    put(cells.unit, unit ? `${cnNumber(unit.no)}　${unit.title}` : "-");
     put(cells.item, item ? item.title : "-");
 
     if (type === "segment") {
@@ -639,7 +632,7 @@ export function mount(el, ctx) {
       unitOptions = unitKey;
       clear(unitSelect).append(
         h("option", { value: "" }, "全部單元"),
-        ...units.map((u) => h("option", { value: u.id }, `${chineseNumber(u.no)}　${u.title}`)),
+        ...units.map((u) => h("option", { value: u.id }, `${cnNumber(u.no)}　${u.title}`)),
       );
     }
     unitSelect.value = filters.unit;
