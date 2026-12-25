@@ -543,6 +543,8 @@
       const error = await api.confirm("h").catch((e) => e);
       assert(error instanceof ApiError);
       equal([error.status, error.code, error.message], [409, "HASH_MISMATCH", "不一致"]);
+      await api.llmExport("match");
+      equal(calls.at(-1).slice(0, 2), ["POST", "/api/llm/export?task=match"]);
     });
 
     test("api.js：專案檔路徑（X-Project-Path）", async () => {
@@ -716,6 +718,29 @@
       } finally {
         router.stop();
         main.remove();
+      }
+    });
+
+    test("大綱畫面：精華勾選標示為候選範圍，不列在納入成品", async () => {
+      const { api, store } = await setup();
+      await store.setNodesIncluded("highlights", { U01: false });
+      store.select("U01", { source: "test" });
+      const main = h("div");
+      document.getElementById("sandbox").append(main);
+      const router = createRouter({ main, store, context: { api, host: createHost(api, undefined) } });
+      const find = (selector) => main.querySelector(selector);
+      try {
+        await router.show("outline");
+        await until(() => find(".v-outline-included"));
+        assert(!find('.v-outline-included [data-product="highlights"]'), "納入成品那一列不應有精華");
+        equal(find('.v-outline-detail [data-product="highlights"]')?.textContent, "精華候選範圍 ✗");
+        assert([...main.querySelectorAll(".c-tree-head .c-tree-col")].some((x) => x.textContent === "精華候選"), "欄名應為精華候選");
+        await until(() => find(".v-outline-estimates").textContent.includes("勾選範圍內候選"), "預估列文字");
+      } finally {
+        router.stop();
+        main.remove();
+        await store.flush();
+        store.destroy();
       }
     });
 

@@ -6,10 +6,14 @@ import json
 from pathlib import Path
 
 import pytest
+from fastapi.testclient import TestClient
 
 from smartcut.core.llm import client as llm_client
 from smartcut.core.models import ImportReport, Suggestion
+from smartcut.server.security import TOKEN_COOKIE
 from test_server_support import (  # noqa: F401
+    BASE_URL,
+    TOKEN,
     read_project,
     client,
     example,
@@ -56,16 +60,25 @@ def test_import_csv_marks_mid_cue(opened):  # noqa: F811
 
 @pytest.mark.parametrize("task", ["match", "typos", "disfluency", "highlights"])
 def test_llm_export(opened, project_path, task):  # noqa: F811
-    response = opened.get(f"/api/llm/export?task={task}")
+    response = opened.post(f"/api/llm/export?task={task}")
     assert response.status_code == 200, response.text
     paths = [Path(p) for p in response.json()["paths"]]
     assert [p.name for p in paths] == [f"{task}_prompt.md", f"{task}_input.json"]
     assert all(p.is_file() and p.parent == project_path.parent / "llm" for p in paths)
 
 
+def test_llm_export_rejects_get_and_other_origin(opened, project_path):  # noqa: F811
+    assert opened.get("/api/llm/export?task=match").status_code == 404  # 靜態檔掛載接手，不是 405
+    other = TestClient(opened.app, base_url=BASE_URL)
+    headers = {"Cookie": f"{TOKEN_COOKIE}={TOKEN}", "Origin": "http://127.0.0.1:9999"}
+    response = other.post("/api/llm/export?task=match", headers=headers)
+    assert response.status_code == 403 and response.json()["detail"]["code"] == "BAD_ORIGIN"
+    assert not (project_path.parent / "llm").exists()
+
+
 def test_llm_bad_task(opened):  # noqa: F811
-    for url in ("/api/llm/export?task=x", "/api/llm/estimate?task=x"):
-        response = opened.get(url)
+    for method, url in (("POST", "/api/llm/export?task=x"), ("GET", "/api/llm/estimate?task=x")):
+        response = opened.request(method, url)
         assert response.status_code == 400 and response.json()["detail"]["code"] == "BAD_REQUEST"
     assert opened.post("/api/llm/run?task=x").status_code == 400
 
@@ -153,6 +166,20 @@ def test_llm_run_job(llm_ready, monkeypatch):
     assert len(ids) == len(set(ids)) and report.accepted[0].id == ids[-1] != "SG001"
 
 
+def test_llm_run_cancelled_before_commit(llm_ready, monkeypatch):
+    def cancel_then_return(project, cues, task, model=None, cancel=None, on_progress=None):
+        cancel.cancel()
+        suggestion = Suggestion(id="SG900", task="match", target_id="S0002", source="llm",
+                                payload={"verdict": "match", "reason": "ok"})  # fmt: skip
+        return ImportReport(task=task, total=1, accepted=[suggestion])
+
+    before = llm_ready.get("/api/project").json()["suggestions"]
+    monkeypatch.setattr(llm_client, "run_task", cancel_then_return)
+    job = wait_job(llm_ready, llm_ready.post("/api/llm/run?task=match").json()["id"])
+    assert job["status"] == "cancelled", job
+    assert llm_ready.get("/api/project").json()["suggestions"] == before
+
+
 def test_llm_run_failure(llm_ready, monkeypatch):
     def fail(*args, **kwargs):
         raise llm_client.LlmUnavailable("金鑰無效")
@@ -167,7 +194,7 @@ def test_llm_run_failure(llm_ready, monkeypatch):
     [
         ("get", "/api/export/cutlist.csv"),
         ("post", "/api/import/cutlist.csv"),
-        ("get", "/api/llm/export?task=match"),
+        ("post", "/api/llm/export?task=match"),
         ("post", "/api/llm/import"),
         ("get", "/api/llm/estimate?task=match"),
         ("post", "/api/llm/run?task=match"),

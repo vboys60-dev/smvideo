@@ -114,7 +114,7 @@ def _add_suggestions(state: ServerState, generation: int, accepted: Sequence[Sug
     return added
 
 
-@router.get("/api/llm/export")
+@router.post("/api/llm/export")
 def llm_export(task: str, state: State):
     name = _task(task)
     with state.lock:
@@ -184,6 +184,7 @@ def llm_run(task: str, state: State):
         def run(on_progress: ProgressCallback, cancel: CancelToken) -> dict[str, Any]:
             report: ImportReport = client.run_task(snapshot, cues, name, cancel=cancel, on_progress=on_progress)
             with state.lock:
+                cancel.raise_if_cancelled()
                 report.accepted = _add_suggestions(state, generation, report.accepted)
             return to_json(report)
 

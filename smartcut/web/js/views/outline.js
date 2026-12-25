@@ -386,7 +386,7 @@ export function mount(el, ctx) {
   function buildSkeleton() {
     observer?.disconnect();
     tree = createCheckboxTree({
-      columns: PRODUCTS.map((p) => ({ key: p, label: PRODUCT_LABELS[p] })),
+      columns: PRODUCTS.map((p) => ({ key: p, label: p === "highlights" ? "精華候選" : PRODUCT_LABELS[p] })),
       nodes: [],
       onToggle: async ({ column, changes }) => {
         await store.setNodesIncluded(column, changes);
@@ -591,6 +591,14 @@ export function mount(el, ctx) {
     const kind = nodeKind(node.id);
     const segs = index.segsOfNode.get(node.id) ?? [];
     const badges = ownBadges(node, index);
+    const includedBadge = (product, label, title = null) => {
+      const on = isIncluded(p, product, node.id);
+      return h(
+        "span",
+        { class: `badge${on ? " badge-ok" : " v-outline-off"}`, dataset: { product }, title },
+        `${label} ${on ? "✓" : "✗"}`,
+      );
+    };
 
     dom.detail.append(
       h("h2", { class: "v-outline-detail-title" }, `${node.id}　${node.title}`),
@@ -599,14 +607,17 @@ export function mount(el, ctx) {
         "div",
         { class: "row v-outline-included" },
         h("span", { class: "muted" }, "納入成品"),
-        PRODUCTS.map((product) => {
-          const on = isIncluded(p, product, node.id);
-          return h(
-            "span",
-            { class: `badge${on ? " badge-ok" : " v-outline-off"}`, dataset: { product } },
-            `${PRODUCT_LABELS[product]} ${on ? "✓" : "✗"}`,
-          );
-        }),
+        PRODUCTS.filter((product) => product !== "highlights").map((product) =>
+          includedBadge(product, PRODUCT_LABELS[product])),
+      ),
+      h(
+        "div",
+        { class: "row" },
+        includedBadge(
+          "highlights",
+          "精華候選範圍",
+          "只決定自動挑選與 LLM 分析的範圍。要放進成品的片段在『精華』分頁勾選。",
+        ),
       ),
       editForm(node),
     );
@@ -1395,7 +1406,7 @@ export function mount(el, ctx) {
             part("condensed", formatDuration(e.condensed.total_ms)),
             part(
               "highlights",
-              `已選 ${formatDuration(e.highlights.total_ms)}（候選 ${formatDuration(
+              `已選 ${formatDuration(e.highlights.total_ms)}（勾選範圍內候選 ${formatDuration(
                 sumLengths(candidates.map(effectiveSpan)),
               )}／目標 ${formatDuration(p.settings.highlights.target_ms)}）`,
             ),

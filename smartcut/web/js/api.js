@@ -156,7 +156,7 @@ export function createHttpApi({ baseUrl = "", fetchImpl } = {}) {
         body: data,
         headers: { "Content-Type": "text/csv" },
       }),
-    llmExport: (task) => get(`/api/llm/export?task=${id(task)}`),
+    llmExport: (task) => post(`/api/llm/export?task=${id(task)}`),
     llmImport: (result) =>
       call("POST", "/api/llm/import", {
         body: typeof result === "string" ? result : JSON.stringify(result),
