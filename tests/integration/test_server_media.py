@@ -7,6 +7,7 @@ import subprocess
 
 import pytest
 
+from smartcut.core.cache import cache_for
 from smartcut.server import media
 from test_server_support import (  # noqa: F401
     client,
@@ -109,11 +110,36 @@ def test_preview_path_remuxes_mkv(tmp_path, audio_codec):
         check=True,
     )  # fmt: skip
     proxy = media.preview_path(source)
-    assert proxy != source and proxy.name == "preview.mp4" and proxy.stat().st_size > 0
+    assert proxy != source and proxy.name == media.PREVIEW_NAME and proxy.stat().st_size > 0
     assert b"ftyp" in proxy.read_bytes()[:32]
     before = proxy.stat().st_mtime_ns
     assert media.preview_path(source) == proxy and proxy.stat().st_mtime_ns == before  # 只產生一次
     assert list(proxy.parent.glob("*.part*")) == []
+
+
+@pytest.mark.ffmpeg
+@pytest.mark.parametrize("audio_codec", ["aac", "pcm_s16le"])
+def test_preview_path_tags_hevc_as_hvc1(tmp_path, audio_codec):
+    ffmpeg = shutil.which("ffmpeg")
+    if "libx265" not in subprocess.run([ffmpeg, "-hide_banner", "-encoders"], capture_output=True, text=True).stdout:
+        pytest.skip("ffmpeg 沒有 libx265")
+    source = tmp_path / "hevc.mkv"
+    subprocess.run(
+        [ffmpeg, "-v", "error", "-f", "lavfi", "-i", "testsrc=s=128x72:d=1:r=10",
+         "-f", "lavfi", "-i", "sine=d=1", "-c:v", "libx265", "-x265-params", "log-level=error",
+         "-c:a", audio_codec, str(source)],
+        check=True,
+    )  # fmt: skip
+    stale = cache_for(source).path("preview.mp4")  # 舊版產生的 hev1 代理檔
+    stale.write_bytes(b"stale")
+    proxy = media.preview_path(source)
+    tag = subprocess.run(
+        [shutil.which("ffprobe"), "-v", "error", "-select_streams", "v:0",
+         "-show_entries", "stream=codec_tag_string", "-of", "csv=p=0", str(proxy)],
+        capture_output=True, text=True, check=True,
+    ).stdout.strip()  # fmt: skip
+    assert proxy != stale and tag == "hvc1"
+    assert not stale.exists()
 
 
 def test_peaks_job_then_data(opened, facade):  # noqa: F811
@@ -136,7 +162,6 @@ def test_peaks_job_then_data(opened, facade):  # noqa: F811
 
 def test_peaks_read_from_cache(opened, facade, project_path):  # noqa: F811
     from smartcut.core.audio_scan import _store_peaks
-    from smartcut.core.cache import cache_for
 
     _store_peaks(cache_for(project_path.parent.parent / "小法課程.mp4"), 1000, bytes(range(100)))
     response = opened.get("/api/peaks?pps=100")

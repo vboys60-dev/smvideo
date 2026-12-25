@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 from starlette.responses import Response, StreamingResponse
 
 from smartcut.core.cache import cache_for
+from smartcut.core.probe import probe
 from smartcut.core.runner import FFmpegError, run_ffmpeg
 
 if TYPE_CHECKING:
@@ -22,7 +23,8 @@ CHUNK_BYTES = 1024 * 1024
 BROWSER_SUFFIXES = frozenset({".mp4", ".m4v", ".mov", ".webm"})
 """瀏覽器可直接播放的容器；其他（mkv、ts、avi…）改用 remux 代理檔。"""
 
-PREVIEW_NAME = "preview.mp4"
+PREVIEW_NAME = "preview-2.mp4"
+"""換名讓舊版沒有 ``hvc1`` 標籤的 ``preview.mp4`` 失效。"""
 
 _RANGE = re.compile(r"^\s*bytes\s*=\s*(\d*)\s*-\s*(\d*)\s*$", re.IGNORECASE)
 _preview_lock = threading.Lock()
@@ -90,16 +92,19 @@ def preview_path(video_path: Path) -> Path:
     with _preview_lock:
         if target.is_file() and target.stat().st_size > 0:
             return target
+        # HEVC 要標 hvc1，Safari／QuickTime 才能播放
+        tag = ["-tag:v", "hvc1"] if probe(video_path).vcodec == "hevc" else []
         partial = cache.path(f".preview-{os.getpid()}.part.mp4")
         try:
-            _remux(video_path, partial, ["-c", "copy"])
+            _remux(video_path, partial, ["-c", "copy", *tag])
         except FFmpegError:  # 聲音格式放不進 mp4（例如 PCM）時，只把聲音轉成 AAC
             try:
-                _remux(video_path, partial, ["-c:v", "copy", "-c:a", "aac"])
+                _remux(video_path, partial, ["-c:v", "copy", "-c:a", "aac", *tag])
             except BaseException:
                 partial.unlink(missing_ok=True)
                 raise
         os.replace(partial, target)
+        cache.path("preview.mp4").unlink(missing_ok=True)
     return target
 
 
