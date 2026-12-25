@@ -710,6 +710,28 @@ def test_edited_item_student_note_confirm_hash_and_student_variant(base: Project
     assert plan_outputs(base, example_cues, None) != plan_outputs(cleared, example_cues, None)
 
 
+def test_edited_axis_unit_nos_changes_hash(base: Project) -> None:
+    base.outline.axes[0].edited = True  # 先設好，確保差異只來自 unit_nos
+    before = pio.compute_confirm_hash(base)
+
+    changed = base.model_copy(deep=True)
+    changed.outline.axes[0].unit_nos = [1, 4]
+    assert pio.compute_confirm_hash(changed) != before
+
+    # 順序與重複不影響輸出，不必重新確認
+    reordered = base.model_copy(deep=True)
+    reordered.outline.axes[0].unit_nos = [9, 1, 4, 4]
+    assert pio.compute_confirm_hash(reordered) == before
+
+
+def test_unedited_axis_unit_nos_keeps_hash(base: Project) -> None:
+    axis = base.outline.axes[0]
+    assert axis.edited is False
+    before = pio.compute_confirm_hash(base)
+    axis.unit_nos = [1, 4]
+    assert pio.compute_confirm_hash(base) == before
+
+
 def test_input_content_change_changes_hash_but_path_does_not() -> None:
     """契約 2.1.0：換掉輸入檔內容要重新確認；路徑改變（搬家）不影響。"""
     import json as _json

@@ -284,7 +284,8 @@ def compute_confirm_hash(project: Project) -> str:
     包含：cutlist 各項的實際生效範圍與決定（Segment.effective、Gap.decision、Removal.span／decision）、
     selections、highlights（selected、effective、order）、student、outputs、typos 的修正
     （decision、fixed_text）、settings 中影響輸出的部分（snap、silence、title_track、encode、heuristics.unreviewed_policy）、
-    outline 中使用者改過的標題、時間與有無學生版編註（student_note），以及輸入檔內容（影片大小、SRT 與大綱的 sha1；換掉輸入檔要重新確認）。
+    outline 中使用者改過的標題、時間、主軸對應的單元（unit_nos）與有無學生版編註（student_note），
+    以及輸入檔內容（影片大小、SRT 與大綱的 sha1；換掉輸入檔要重新確認）。
     **不包含** ui、review、last_render、updated_at、suggestions、輸入檔路徑與 mtime（搬家或複製不會讓確認失效）。
 
     正規化：``selections`` 中等於 true 的項目與未列入者等價（都是包含），只保留 false；
@@ -387,7 +388,14 @@ def _outline_part(project: Project) -> dict[str, Any] | None:
         return None
     return {
         "axes": [
-            {"id": a.id, "title": a.title, "ranges": [_span(r) for r in a.ranges]} for a in outline.axes if a.edited
+            {
+                "id": a.id,
+                "title": a.title,
+                "ranges": [_span(r) for r in a.ranges],
+                "unit_nos": sorted(set(a.unit_nos)),  # 只看包含哪些單元，順序與重複不影響輸出
+            }
+            for a in outline.axes
+            if a.edited
         ],
         "units": [{"id": u.id, "title": u.title, "range": _span(u.range)} for u in outline.units if u.edited],
         "items": [

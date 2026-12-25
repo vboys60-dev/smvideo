@@ -22,6 +22,12 @@
 
 **`contracts/`**：`generate_schemas.py` 重新產生，`NewProjectRequest.json`、`OpenProjectRequest.json` 新增 `discard_unsaved`，40 個 schema 的 `x-contract-version` 與 `index.json` 的 `contract_version` 改為 `3.1.0`。
 
+**補記：確認 hash 的涵蓋範圍**（沒有欄位或端點變更，不升版，不重產 schema）
+
+- `compute_confirm_hash` 對使用者編輯過（`edited=true`）的節點多納入兩項：細項有無 `student_note`（只看有無，不看文字），以及主軸的 `unit_nos`（不看順序與重複）。
+- 原因：這兩項會影響輸出，但原本不直接計入 hash。`student_note` 的有無不在 cutlist 的 hash 範圍內；`unit_nos` 在沒有靜音快取時不會重建 cutlist。兩種情況下，舊的確認都會繼續有效。
+- 影響：編輯過細項或主軸的已確認專案，更新後要重新確認一次；沒有編輯過的專案 hash 不變。
+
 ## 3.0.0（2026-12-25，PR #12 空檔改用 effective 範圍）
 
 語意改變（Gap 的計算依據、重新分析時的 decision 行為），依版本規則為 major。沒有刪改欄位名稱。
