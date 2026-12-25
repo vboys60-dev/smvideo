@@ -31,6 +31,7 @@ PEAK_LEVELS: tuple[int, ...] = (100, 20, 4, 1)
 _SAMPLE_RATE = 8000
 _SAMPLES_PER_PEAK = _SAMPLE_RATE // PEAK_LEVELS[0]  # 80
 _CACHE_VERSION = 1
+_SILENCE_CACHE_VERSION = 2
 _PEAKS_META_NAME = "peaks.json"
 _PROGRESS_INTERVAL_S = 0.2
 _SILENCE_RE = re.compile(r"silence_(start|end):\s*(-?\d+(?:\.\d+)?(?:e[+-]?\d+)?)")
@@ -100,7 +101,7 @@ class _SilenceCollector:
         self.pairs: list[list[float | None]] = []
 
     def feed(self, line: str) -> None:
-        if "[silencedetect" not in line:
+        if "[silencedetect" not in line and "[Parsed_silencedetect" not in line:
             return
         for kind, value in _SILENCE_RE.findall(line):
             if kind == "start":
@@ -197,7 +198,7 @@ def _require_success(result: RunResult) -> None:
 
 def _silence_name(params: SilenceSettings) -> str:
     # keep_ms 不影響原始靜音區間，不放進雜湊
-    key = {"version": _CACHE_VERSION, "noise_db": params.noise_db, "min_dur_ms": params.min_dur_ms}
+    key = {"version": _SILENCE_CACHE_VERSION, "noise_db": params.noise_db, "min_dur_ms": params.min_dur_ms}
     return f"silence-{params_hash(key)}.json"
 
 
