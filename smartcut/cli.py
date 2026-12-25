@@ -359,7 +359,7 @@ def _cmd_export_csv(args: argparse.Namespace) -> int:
 
 def _cmd_import_csv(args: argparse.Namespace) -> int:
     from smartcut.core.csvio import import_csv
-    from smartcut.core.cutlist import refresh_with_cues
+    from smartcut.core.cutlist import rebuild_gaps, refresh_with_cues
     from smartcut.core.project_io import save_project
 
     project, project_path = _load(args.project)
@@ -375,7 +375,9 @@ def _cmd_import_csv(args: argparse.Namespace) -> int:
     if args.dry_run:
         print("--dry-run：沒有寫回專案。")
     elif report.changed:
-        updated.cutlist = refresh_with_cues(updated.cutlist, _cues_of(updated))
+        cues = _cues_of(updated)
+        cutlist = refresh_with_cues(updated.cutlist, cues)
+        updated.cutlist = rebuild_gaps(cutlist, updated.outline, cues, updated.media, updated.settings)
         save_project(updated, project_path)
         print(f"已更新專案：{project_path}（輸出前需要重新確認）")
     return EXIT_OK

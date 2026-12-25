@@ -318,6 +318,9 @@ class _Planner:
         if not drafts:
             return None
         notes = (f"精華片段 {'、'.join(overlapped)} 和排在前面的片段重疊，重疊部分只播放一次",) if overlapped else ()
+        mid = [i for i in ids if (u := chosen[i].user) and snap.assert_no_mid_cue([u.start_ms, u.end_ms], self.groups)]
+        if mid:
+            notes += (f"精華片段 {'、'.join(mid)} 的切點落在句子中間",)
         title = f"{self._video_stem()} 重點精華"
         return _Planned("highlights", Product.HIGHLIGHTS, title, drafts, notes=notes)
 

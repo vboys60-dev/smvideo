@@ -27,7 +27,11 @@ from os import PathLike
 from pathlib import Path
 from typing import Any
 
+from smartcut.core import cutlist as cutlist_mod
 from smartcut.core.models import (
+    GapPatch,
+    RemovalPatch,
+    SegmentPatch,
     Cutlist,
     Decision,
     DiffReport,
@@ -293,8 +297,9 @@ def import_csv(project: Project, path: str | PathLike[str], dry_run: bool = Fals
             if time_ok:
                 final_start = parsed.get("start", span.start_ms)
                 final_end = parsed.get("end", span.end_ms)
-                if final_end < final_start:
-                    problem("end", "結束時間早於開始時間")
+                touched = (final_start, final_end) != (span.start_ms, span.end_ms)
+                if final_end < final_start or (touched and final_end == final_start):
+                    problem("end", "結束時間必須晚於開始時間")
                 elif media_end is not None and final_end > media_end:
                     problem("end", f"結束時間超出影片長度（{_fmt(media_end)}）")
             for col, ms in parsed.items():
@@ -332,35 +337,22 @@ def import_csv(project: Project, path: str | PathLike[str], dry_run: bool = Fals
         return project, report
 
     new_cutlist = cutlist.model_copy(deep=True)
-    by_id: dict[str, Any] = {}
-    for seg in new_cutlist.segments:
-        by_id[seg.id] = seg
-    for gap in new_cutlist.gaps:
-        by_id[gap.id] = gap
-    for rem in new_cutlist.removals:
-        by_id[rem.id] = rem
     for row_id, edits in updates:
-        obj = by_id[row_id]
+        obj = index[row_id][1]
+        patch: dict[str, Any] = {}
+        if "start" in edits or "end" in edits:
+            cur = _current_span(obj)
+            span = Span(start_ms=edits.get("start", cur.start_ms), end_ms=edits.get("end", cur.end_ms))
+            patch["user" if isinstance(obj, Segment) else "span"] = span
+        if "note" in edits:
+            patch["note"] = edits["note"]
         if isinstance(obj, Segment):
-            if "start" in edits or "end" in edits:
-                cur = obj.effective
-                obj.user = Span(
-                    start_ms=edits.get("start", cur.start_ms),
-                    end_ms=edits.get("end", cur.end_ms),
-                )
-                obj.locked = True
-            if "note" in edits:
-                obj.note = edits["note"]
+            cutlist_mod._edit_segment(new_cutlist, row_id, SegmentPatch(**patch))
         elif isinstance(obj, Removal):
-            if "start" in edits or "end" in edits:
-                obj.span = Span(
-                    start_ms=edits.get("start", obj.span.start_ms),
-                    end_ms=edits.get("end", obj.span.end_ms),
-                )
             if "action" in edits:
-                obj.decision = _ACTION_TO_DECISION[edits["action"]]
-        elif isinstance(obj, Gap):
-            if "action" in edits:
-                obj.decision = GapDecision(edits["action"])
+                patch["decision"] = _ACTION_TO_DECISION[edits["action"]]
+            cutlist_mod._edit_removal(new_cutlist, row_id, RemovalPatch(**patch))
+        elif "action" in edits:
+            cutlist_mod._edit_gap(new_cutlist, row_id, GapPatch(decision=GapDecision(edits["action"])))
 
     return project.model_copy(update={"cutlist": new_cutlist}), report

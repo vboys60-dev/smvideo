@@ -61,6 +61,12 @@ def _jac(a: str, b: str) -> float:
     return len(ga & gb) / len(union) if union else 0.0
 
 
+def same_sentence(a: str, b: str) -> bool:
+    """兩句是不是同一句的重講（前綴或幾乎相同）。"""
+    na, nb = normalize(a), normalize(b)
+    return bool(na and nb) and (na.startswith(nb) or nb.startswith(na) or _jac(na, nb) >= 0.6)
+
+
 def _sec(ms: int) -> str:
     return f"{max(ms, 0) / 1000:.1f}"
 
@@ -132,7 +138,7 @@ def detect_restarts(cues: Sequence[Cue], settings: HeuristicsSettings) -> list[R
 
     # 口誤重來：相鄰兩句，前一句是後一句的開頭或幾乎相同 → 刪前一句
     for i in range(len(ordered) - 1):
-        if i in found:
+        if i in found or i + 1 in found:  # 下一句已建議刪除（重複）：這句要留著，至少保留一份
             continue
         a, b = ordered[i], ordered[i + 1]
         gap = b.start_ms - a.end_ms

@@ -376,7 +376,7 @@ ffmpeg -f concat -safe 0 -i work/list.txt -map 0:v -map 0:a -c copy -use_editlis
   - `O_i`＝前面各 piece **實測** `format.duration` 的總和
   - copy：`Δ_i`＝piece i 的實測 `v_start`（B-frame 延遲，例如 0.0667）
   - 重新編碼：`Δ`＝最終輸出的視訊 `start_time`（實測 ≈0.021～0.067，常數）
-- piece 的有效範圍是 `[s_i, s_i + D_i − Δ_i]`。cue 截斷用規劃的 `[a_i, b_i]` 和這個範圍的交集。
+- piece 的有效範圍是 `[s_i, s_i + D_i − v_start_i]`（只扣該段自己的視訊 `start_time`，不扣最終輸出的 `Δ`）。cue 截斷用規劃的 `[a_i, b_i]` 和這個範圍的交集。
 - 實測誤差：copy ≤ 20ms、重新編碼 ≤ 1ms，不會隨段數累積。驗收 5 的門檻 100ms 很寬裕。
 - copy 模式的 lead-in（`a_i − kf_i`）照 §3.7 標 `COPY_LEADIN_SPEECH`。
 

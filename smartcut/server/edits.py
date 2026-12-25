@@ -251,12 +251,20 @@ def apply_edits(project: Project, ops: Sequence[EditOp], cues: Sequence[Cue] | N
     cutlist.issues = issues
     if refresh:
         refresh_cues(project, cues)
+    if any(isinstance(op, SegmentEditOp) and "user" in op.patch.model_fields_set for op in ops):
+        rebuild_gaps(project, cues)
 
 
 def refresh_cues(project: Project, cues: Sequence[Cue] | None) -> None:
     """更新 ``cue_ids``、``MID_CUE_MANUAL`` 與刪除原文；字幕讀不到時保持原狀。"""
     if cues is not None and project.cutlist is not None:
         project.cutlist = cutlist_mod.refresh_with_cues(project.cutlist, cues)
+
+
+def rebuild_gaps(project: Project, cues: Sequence[Cue] | None) -> None:
+    """段落範圍改過之後重算空檔；字幕讀不到時保持原狀。"""
+    if cues is not None and project.cutlist is not None and project.outline is not None:
+        project.cutlist = cutlist_mod.rebuild_gaps(project.cutlist, project.outline, cues, project.media, project.settings)
 
 
 # ---------------------------------------------------------------------------

@@ -877,7 +877,7 @@ class _Job:
 
         - 時間對應（spike 10.4）：``out = O_i + Δ_i + (src − s_i)``；copy 的 Δ_i 是片段自己的視訊 start_time，
           重新編碼的 Δ 是最終輸出的視訊 start_time（第一段 AAC priming，常數）。
-        - 片段的有效來源範圍 ``[s_i, s_i + D_i − Δ_i]``。
+        - 片段的有效來源範圍 ``[s_i, s_i + D_i − v_start_i]``（只扣該段自己的視訊 start_time）。
         - 字幕重新計時用的對應截在規劃範圍 ``[a_i, b_i]``（copy 的 lead-in 不顯示上一句的字幕）。
         """
         measured: list[MeasuredPiece] = []
@@ -887,7 +887,7 @@ class _Job:
             assert cut.m is not None
             delta_us = cut.m.v_start_us if self.copy else final.v_start_us
             base_us = offset_us + delta_us  # 來源 s_i 在輸出上的位置
-            span_us = max(0, cut.m.duration_us - delta_us)
+            span_us = max(0, cut.m.duration_us - cut.m.v_start_us)
             src_end_us = cut.start_us + span_us
 
             def out_ms(src_us: int, base: int = base_us, origin: int = cut.start_us) -> int:

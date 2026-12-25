@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from smartcut.core.cutlist import GENERATOR_VERSION, apply_edit, build_cutlist, refresh_with_cues
+from smartcut.core.cutlist import GENERATOR_VERSION, apply_edit, build_cutlist, rebuild_gaps, refresh_with_cues
 from smartcut.core.glossary import Glossary
 from smartcut.core.models import (
     CourseInfo,
@@ -642,3 +642,42 @@ def test_judged_match_is_reset_when_outline_time_changes(synth, built):
     again = build_cutlist(changed, cues, media, silences, Settings(), prev=cl)
     assert _seg(again, "U03-03").match.method == MatchMethod.HEURISTIC
     assert any(i.code == "MATCH_RESET" and i.refs == [seg.id] for i in again.issues)
+
+
+def test_rebuild_gaps_follows_manual_segment_range(synth, built):
+    outline, cues, media, _ = synth
+    gap = built.gaps[0]
+    prev = next(s for s in built.segments if s.id == gap.prev_seg)
+    cl = apply_edit(built, GapEditOp(target_id=gap.id, patch=GapPatch(decision=GapDecision.DELETE)))
+
+    def drag(end_ms: int) -> Cutlist:
+        user = Span(start_ms=prev.effective.start_ms, end_ms=end_ms)
+        edited = apply_edit(cl, SegmentEditOp(target_id=prev.id, patch=SegmentPatch(user=user)))
+        return rebuild_gaps(edited, outline, cues, media, Settings())
+
+    assert gap.id not in {g.id for g in drag(gap.span.end_ms).gaps}  # 段落吃進空檔
+    grown = drag(prev.effective.end_ms - 3000)
+    found = next(g for g in grown.gaps if g.id == gap.id)
+    assert found.span.start_ms < gap.span.start_ms and found.decision == GapDecision.PENDING
+    assert sum(i.code == "GAP_PENDING" and i.refs == [gap.id] for i in grown.issues) == 1
+    assert len({i.id for i in grown.issues}) == len(grown.issues)
+
+
+def test_edited_removal_range_survives_reanalysis(synth, built):
+    outline, cues, media, silences = synth
+    silence = next(r for r in built.removals if r.kind == RemovalKind.SILENCE and r.span.duration_ms > 2000)
+    user = Span(start_ms=silence.span.start_ms + 1000, end_ms=silence.span.end_ms)
+    cl = apply_edit(built, RemovalEditOp(target_id=silence.id, patch=RemovalPatch(span=user)))
+    again = build_cutlist(outline, cues, media, silences, Settings(), prev=cl)
+    kept = next(r for r in again.removals if r.id == silence.id)
+    assert (kept.span, kept.decision) == (user, Decision.PENDING)
+    assert len(again.removals) == len(built.removals)
+
+
+def test_retake_touching_the_first_take_is_not_removed_with_it():
+    cues = [
+        Cue(id="C0001", srt_index=1, start_ms=0, end_ms=2000, text="法服的組成"),
+        Cue(id="C0002", srt_index=2, start_ms=2000, end_ms=6000, text="法服的組成有頭巾跟法裙"),
+    ]
+    cl = _build([Unit(id="U01", no=1, title="一", items=[_item(1, 1, (0, 6000))])], cues, duration=6000)
+    assert [r for r in cl.removals if r.kind in (RemovalKind.RESTART, RemovalKind.REPEAT)] == []

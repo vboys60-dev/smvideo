@@ -78,6 +78,7 @@ def _import_csv(state: ServerState, data: bytes, dry_run: bool):
             updated, report = csvio.import_csv(draft, path, dry_run)
         if not dry_run and report.changed:
             edits.refresh_cues(updated, cues)
+            edits.rebuild_gaps(updated, cues)
             state.commit(updated)
         return reply(report)
 

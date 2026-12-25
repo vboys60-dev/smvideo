@@ -320,3 +320,14 @@ def test_empty_file_raises(project: Project, tmp_path: Path) -> None:
     path.write_bytes(b"")
     with pytest.raises(ValueError):
         import_csv(project, path)
+
+
+def test_import_rejects_empty_range_and_clears_gap_issue(example_project: Project, tmp_path: Path):
+    path = tmp_path / "x.csv"
+    seg = example_project.cutlist.segments[2]
+    path.write_text(f"id,start,end\n{seg.id},00:01:00.000,00:01:00.000\n", encoding="utf-8")
+    updated, report = import_csv(example_project, path)
+    assert [r.field for r in report.rejected] == ["end"] and updated.cutlist == example_project.cutlist
+    path.write_text("id,action\nG001,delete\n", encoding="utf-8")
+    updated, _ = import_csv(example_project, path)
+    assert not any(i.code == "GAP_PENDING" and i.refs == ["G001"] for i in updated.cutlist.issues)

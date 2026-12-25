@@ -1178,3 +1178,17 @@ def test_reencode_frame_tolerance_is_one(mp4: Media, tmp_path: Path, frames: int
     cut = render_mod._Cut(spec.pieces[0], tmp_path / "p001.mp4", 0, 0, 3_337_000, frames=100)
     final = render_mod._Measured(3_337_000, 0, 3_337_000, frames, n_video=1, n_audio=1, n_other=0)
     assert (job._verify([cut], final, True)[2] is None) is ok
+
+
+def test_reencode_mapping_keeps_the_end_of_each_piece(mp4: Media, tmp_path: Path) -> None:
+    """最終影片的起始偏移只影響位置，不可以縮短每一段的字幕範圍。"""
+    spec = make_spec(mp4, [(0, 1000), (1000, 2000)], EncodeMode.REENCODE)
+    job = render_mod._Job(spec, make_ctx(make_project(mp4.path, tmp_path), [], tmp_path), None, None)
+    piece = render_mod._Measured(1_000_000, 0, 1_000_000, 30, n_video=1, n_audio=1, n_other=0)
+    cuts = [
+        render_mod._Cut(p, tmp_path / "p.mp4", p.src_start_ms * 1000, p.src_start_ms * 1000, p.src_end_ms * 1000, frames=30, m=piece)
+        for p in spec.pieces
+    ]
+    final = render_mod._Measured(2_067_000, 67_000, 2_000_000, 60, n_video=1, n_audio=1, n_other=0)
+    _, speech = job._mappings(cuts, final)
+    assert [(s.src_start_ms, s.src_end_ms, s.out_offset_ms) for s in speech] == [(0, 1000, 67), (1000, 2000, 1067)]

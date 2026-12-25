@@ -187,3 +187,11 @@ def test_contract_example_cues(example_cues, example_project) -> None:
         elif rm.kind is RemovalKind.REPEAT:
             text = by_id[rm.cue_ids[0]].text
             assert any(k is RemovalKind.REPEAT and by_id[c].text == text for k, c in found), rm
+
+
+def test_similar_pair_keeps_one_sentence():
+    cues = [
+        Cue(id="C0001", srt_index=1, start_ms=0, end_ms=3000, text="現在我們一起來學習如何製作這堂課程"),
+        Cue(id="C0002", srt_index=2, start_ms=3200, end_ms=6000, text="現在我們一起來學習如何製作這堂課程喔"),
+    ]
+    assert len(detect_restarts(cues, HeuristicsSettings())) == 1

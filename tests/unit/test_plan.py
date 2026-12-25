@@ -617,3 +617,10 @@ def test_student_cut_adds_new_time_of_locked_segment():
     assert not intervals.intersect(
         [Span(start_ms=p.src_start_ms, end_ms=p.src_end_ms) for p in plan(project)["condensed:student"].pieces], [span(30, 80)]
     )
+
+
+def test_highlight_cut_inside_sentence_is_reported():
+    project = make_project()
+    project.highlights.candidates = [candidate(1, 40, 80)]
+    project.highlights.candidates[0].user = span(43, 80)
+    assert any("句子中間" in w for w in plan(project)["highlights"].warnings)

@@ -226,7 +226,12 @@ def test_batch_edit_equals_single_edits(opened):  # noqa: F811
             _ok(opened.post("/api/removals", json=op["create"]), 201)
         else:
             _ok(opened.patch(f"/api/{paths[op['kind']]}/{op['target_id']}", json=op["patch"]))
-    assert _project(opened)["cutlist"] == batched
+    # 逐一送出時中途也會重算字幕與空檔，Issue 的編號與順序不同，內容要相同
+    def content(cutlist: dict) -> dict:
+        issues = sorted(({**i, "id": ""} for i in cutlist["issues"]), key=str)
+        return {**cutlist, "issues": issues}
+
+    assert content(_project(opened)["cutlist"]) == content(batched)
 
 
 @pytest.mark.parametrize(

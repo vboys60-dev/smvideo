@@ -105,6 +105,8 @@ def patch_segment(segment_id: str, patch: SegmentPatch, state: State):
         draft = state.draft()
         edits.apply_edit(draft, SegmentEditOp(target_id=segment_id, patch=patch))
         edits.refresh_cues(draft, cues)
+        if "user" in patch.model_fields_set:
+            edits.rebuild_gaps(draft, cues)
         return _commit(state, draft, edits.find(draft.cutlist.segments, segment_id))
 
 

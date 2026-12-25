@@ -47,7 +47,7 @@ from typing import Any
 
 from pydantic import TypeAdapter
 
-from smartcut.core.disfluency import detect_offtopic, detect_restarts
+from smartcut.core.disfluency import detect_offtopic, detect_restarts, same_sentence
 from smartcut.core.glossary import Glossary, load_glossary
 from smartcut.core.intervals import subtract, union
 from smartcut.core.match import judge_match
@@ -502,6 +502,10 @@ def _heuristic_removals(cues: Sequence[Cue], groups: Sequence[SentenceGroup], se
         else:
             lo, hi, ids = r.span.start_ms, r.span.end_ms, list(r.cue_ids)
         extra = [cid for cid in ids if cid not in r.cue_ids]
+        if r.kind in (RemovalKind.RESTART, RemovalKind.REPEAT) and any(
+            same_sentence(by_id[a].text, by_id[b].text) for a in r.cue_ids for b in extra if a in by_id and b in by_id
+        ):
+            continue  # 重講的那句和這句相接，擴大到整組會兩句都刪掉
         reason = r.reason
         if extra:
             reason += f"（{'、'.join(extra)} 和這句時間相接或重疊，同屬一句，一併刪除。）"
@@ -547,8 +551,10 @@ def _merge_removals(fresh: list[Removal], prev: Cutlist | None) -> list[Removal]
         for o in free:
             if (o.span.start_ms, o.span.end_ms) == (r.span.start_ms, r.span.end_ms) or (r.cue_ids and o.cue_ids == r.cue_ids):
                 return o
-        if r.kind is RemovalKind.SILENCE:  # 靜音參數改過時範圍會略有不同：取交集最大者
-            best = max(free, key=lambda o: _inter(o.span, r.span.start_ms, r.span.end_ms), default=None)
+        # 靜音參數改過、或使用者改過範圍時，範圍會略有不同：取交集最大者
+        near = [o for o in free if r.kind is RemovalKind.SILENCE or o.source is RemovalSource.USER]
+        if near:
+            best = max(near, key=lambda o: _inter(o.span, r.span.start_ms, r.span.end_ms), default=None)
             if best is not None and _inter(best.span, r.span.start_ms, r.span.end_ms) > 0:
                 return best
         return None
@@ -964,6 +970,28 @@ def refresh_with_cues(cutlist: Cutlist, cues: Sequence[Cue]) -> Cutlist:
     return new
 
 
+def rebuild_gaps(
+    cutlist: Cutlist, outline: OutlineTree, cues: Sequence[Cue], media: MediaInfo | None, settings: Settings
+) -> Cutlist:
+    """段落範圍改過之後重算空檔與空檔的 Issue，回傳新的 Cutlist（不修改輸入）。舊決定的沿用與重設規則和重新分析相同。"""
+    new = cutlist.model_copy(deep=True)
+    ordered = sorted(cues, key=lambda c: (c.start_ms, c.end_ms))
+    kept = [it for it in new.issues if it.code not in ("GAP_PENDING", "GAP_NO_CUES")]
+    pending = {it.refs[0]: it for it in new.issues if it.code == "GAP_PENDING"}
+    issues = _Issues(_next_no((it.id for it in new.issues), "I"))
+    new.gaps = _build_gaps(new.segments, ordered, _duration_of(outline, ordered, media), settings, new, issues)
+    for gap in new.gaps:
+        if gap.decision is not GapDecision.PENDING:
+            continue
+        old = pending.get(gap.id)
+        if old is not None:
+            kept.append(old.model_copy(update={"message": _gap_issue_message(gap)}))
+        else:
+            issues.add(IssueSeverity.PENDING, "GAP_PENDING", _gap_issue_message(gap), [gap.id])
+    new.issues = sorted([*kept, *issues.items], key=lambda it: _id_no(it.id, "I"))
+    return new
+
+
 def _find(items: Sequence[Any], target_id: str, what: str) -> Any:
     for it in items:
         if it.id == target_id:
@@ -1039,6 +1067,8 @@ def _edit_removal(cl: Cutlist, target_id: str, patch: RemovalPatch) -> None:
     if "decision" in fields and patch.decision is not None:
         rem.decision = patch.decision
     if "span" in fields and patch.span is not None:
+        if patch.span != rem.span:
+            rem.source = RemovalSource.USER  # 使用者改過範圍：重新分析時保留，不被自動偵測的範圍蓋掉
         rem.span = patch.span.model_copy()
     if "reason" in fields and patch.reason is not None:
         rem.reason = patch.reason
