@@ -91,7 +91,7 @@ index.html 一律用相對路徑引用。
 
 | 方法 | 路徑 | 請求 | `EditResponse.item` | 說明 |
 |---|---|---|---|---|
-| PATCH | `/api/outline/nodes/{node_id}` | `OutlineNodePatch` | `Axis`／`Unit`／`Item` | 設 `edited=true`。改到時間時，伺服器以快取的靜音結果重建 cutlist（`build_cutlist(prev=舊 cutlist)`）；沒有快取時 `reanalyze_needed=true`，並將 `Project.reanalyze_needed` 設為 `true` 存進專案、同時作廢舊確認（清空 `review`）（v3.2.0） |
+| PATCH | `/api/outline/nodes/{node_id}` | `OutlineNodePatch` | `Axis`／`Unit`／`Item` | 設 `edited=true`。改到時間相關欄位（`range`、`ranges`、`unit_nos`、`student_note`）且專案已有 cutlist 時，伺服器以快取的靜音結果重建 cutlist（`build_cutlist(prev=舊 cutlist)`）；若沒有靜音快取，或讀不到字幕，則 `reanalyze_needed=true`，並將 `Project.reanalyze_needed` 設為 `true` 存進專案、同時作廢舊確認（清空 `review`）（v3.2.0）。只改標題等非時間欄位不會設旗標 |
 | PATCH | `/api/segments/{id}` | `SegmentPatch` | `Segment` | 改 `user` 時自動 `locked=true`；切點落在句子中間時加 `MID_CUE_MANUAL`；`verdict` 送出時 `match.method=user` |
 | PATCH | `/api/gaps/{id}` | `GapPatch` | `Gap` | |
 | PATCH | `/api/removals/{id}` | `RemovalPatch` | `Removal` | |
