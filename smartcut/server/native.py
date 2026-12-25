@@ -45,7 +45,8 @@ def ask_quit(message: str) -> bool:
         return True
     from webview.platforms.cocoa import BrowserView
 
-    return BrowserView.display_confirmation_dialog("結束", "取消", message)
+    # 第一顆按鈕的快捷鍵是 Return，所以放安全的那個，免得打字中誤按就取消工作
+    return not BrowserView.display_confirmation_dialog("繼續工作", "結束", message)
 
 
 class NativeApi:

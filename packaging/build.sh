@@ -18,10 +18,13 @@ for s in 16 32 128 256 512; do
 done
 iconutil -c icns build/icon.iconset -o build/smartcut.icns
 
-build/venv/bin/pyinstaller --noconfirm --clean --log-level WARN --workpath build/pyi --distpath "$OUT" packaging/smartcut.spec
-rm -rf "$OUT/smartcut"  # PyInstaller 的中間資料夾，.app 已經包含全部內容
-
+build/venv/bin/pyinstaller --noconfirm --clean --log-level WARN --workpath build/pyi --distpath build/dist packaging/smartcut.spec
+# PyInstaller 會清掉 distpath 下的同名資料夾，所以不能直接輸出到 $OUT（$OUT 可能是 repo 根目錄）
 APP="$OUT/smartcut.app"
+if [ "$OUT" != "$REPO/build/dist" ]; then
+    rm -rf "$APP"
+    mv build/dist/smartcut.app "$APP"
+fi
 # 不得殘留指向 Homebrew、使用者資料夾或 repo 的動態函式庫路徑（install name 與 rpath）
 BAD=$(find "$APP" -type f -print0 | xargs -0 file | grep 'Mach-O' | sed 's/:.*//; s/ (for architecture.*//' | sort -u |
     while IFS= read -r f; do

@@ -11,7 +11,8 @@ smartcut.app 內含的第三方軟體
    各自的授權文字與 SBOM 在本資料夾下以「名稱-版本」命名的子資料夾。
 
 3. Python 套件（FastAPI、Starlette、Uvicorn、Pydantic、python-docx、lxml、pywebview、PyObjC 等）
-   授權文字在 app 內各套件的 *.dist-info 資料夾。
+   授權文字多在 app 內各套件的 *.dist-info 資料夾；proxy_tools 與 pyobjc 部分套件未附授權文字
+   （proxy_tools、pyobjc-core 的套件資訊標示為 MIT）。網頁介面另含 wavesurfer.js，授權檔隨附於 web/vendor。
 
 4. PyInstaller 的啟動器依 GPL 附加啟動器例外授權：https://github.com/pyinstaller/pyinstaller
 
