@@ -338,6 +338,21 @@ def test_manual_edits_survive_reanalysis(synth, built):
     assert assert_no_mid_cue(others, groups) == []
 
 
+def test_gap_decision_resets_when_gap_grows(synth, built):
+    # 縮短前一段後，空檔範圍擴大（露出新字幕）：舊決定應重設為待定並留下 GAP_RESET
+    outline, cues, media, silences = synth
+    gap = built.gaps[0]
+    prev = next(s for s in built.segments if s.id == gap.prev_seg)
+    cl = apply_edit(built, GapEditOp(target_id=gap.id, patch=GapPatch(decision=GapDecision.DELETE)))
+    shrink = Span(start_ms=prev.effective.start_ms, end_ms=prev.effective.end_ms - 3000)
+    cl = apply_edit(cl, SegmentEditOp(target_id=prev.id, patch=SegmentPatch(user=shrink)))
+    again = build_cutlist(outline, cues, media, silences, Settings(), prev=cl)
+    grown = next(g for g in again.gaps if g.id == gap.id)
+    assert grown.span.start_ms < gap.span.start_ms
+    assert grown.decision == GapDecision.PENDING
+    assert any(i.code == "GAP_RESET" and i.refs == [gap.id] for i in again.issues)
+
+
 def test_reanalysis_with_changed_outline_keeps_ids_and_marks_orphans(synth, built):
     outline, cues, media, silences = synth
     target = _seg(built, "U02-02")

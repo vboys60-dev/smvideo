@@ -4,6 +4,17 @@
 > 每次變更新增一節（最新的在最上面），寫明變更內容、原因、影響的任務。由協調者（Opus）審核並遞增 `CONTRACT_VERSION`。
 > 版本規則：新增欄位或端點＝minor；改名、刪除、改語意＝major；只改說明＝patch。
 
+## 3.0.0（2026-12-25，PR #12 空檔改用 effective 範圍）
+
+語意改變（Gap 的計算依據、重新分析時的 decision 行為），依版本規則為 major。沒有刪改欄位名稱。
+
+- **`cutlist.py` / `docs/contracts.md`**：Gap 的空白改以 `effective`（使用者手動調整優先，否則 `snapped`）扣除。
+  手動縮短段落後露出的字幕，會依新範圍重新判斷，不再沿用舊的字幕邊界。
+- **重設規則**：重新分析時，若空白範圍超出舊 Gap 範圍，舊 `decision` 重設為 `pending`，並記一筆 info Issue `GAP_RESET`（refs 為該 Gap id）。
+  空白範圍未擴大時，舊決定照常保留。
+- `Issue.code` 建議值新增 `GAP_RESET`。
+- `CONTRACT_VERSION` 2.5.0 → 3.0.0；40 個 schema 僅版本號變動（`generate_schemas.py --check` 通過）。
+
 ## 2.5.0（2026-12-25，P1 修正：輸出安全與來源檢查）
 
 新增錯誤碼與行為檢查，沒有刪改既有欄位或端點，所以是 minor。`models.py` 欄位沒有變更；schema 檔只有版本號改動。

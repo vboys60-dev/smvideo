@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://smartcut.local/contracts/schemas/NewProjectRequest.json",
-  "x-contract-version": "2.5.0",
+  "x-contract-version": "3.0.0",
   "additionalProperties": false,
   "description": "``POST /api/project/new``。``output_dir`` 為 null 時用 ``paths.default_output_dir(video)``。",
   "properties": {

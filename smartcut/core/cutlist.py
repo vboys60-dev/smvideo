@@ -422,6 +422,15 @@ def _build_gaps(
         if old is not None:
             gap.id = old.id
             gap.decision = old.decision
+            # 空檔超出舊範圍（新露出的字幕）時，舊決定不適用，重設為待定讓使用者重選
+            if (gap.span.start_ms < old.span.start_ms or gap.span.end_ms > old.span.end_ms) and old.decision is not GapDecision.PENDING:
+                gap.decision = GapDecision.PENDING
+                issues.add(
+                    IssueSeverity.INFO,
+                    "GAP_RESET",
+                    f"空檔 {old.id} 範圍擴大（{_span_clock(gap.span)}），原本的決定「{old.decision}」已重設為待定，請重新選擇。",
+                    [old.id],
+                )
         else:
             gap.id = f"G{next_no:03d}"
             next_no += 1
