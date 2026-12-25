@@ -457,9 +457,10 @@ export async function createMockApi({
       project.inputs.outline.path = request.outline;
       return opened();
     },
-    async openProject(path) {
+    async openProject(path, { discardUnsaved = false } = {}) {
       await step();
       if (!path || path.includes("missing")) fail(404, "NOT_FOUND", "找不到專案檔");
+      void discardUnsaved;
       project = clone(example);
       return opened();
     },

@@ -1,6 +1,6 @@
 # smartcut 本機 REST API
 
-> 契約版本 **2.4.0**。型別名稱都是 `smartcut/core/models.py` 的模型，JSON Schema 在 `contracts/schemas/<型別>.json`。
+> 契約版本 **3.1.0**。型別名稱都是 `smartcut/core/models.py` 的模型，JSON Schema 在 `contracts/schemas/<型別>.json`。
 > 伺服器（T24）照本文件實作；前端（T16 的 `web/js/api.js` 與 `mock_api.js`）照本文件呼叫。修改規則見 `docs/contracts.md` 第 1 節。
 
 ## 1. 共同規則
@@ -43,7 +43,7 @@
   | 409 | `CONFLICT` | 目標已鎖定，或建議無法套用（v2.2.0） |
   | 413 | `TOO_LARGE` | 本文太大（例如 `project.ui` 超過 256 KB）（v2.2.0） |
   | 421 | `BAD_HOST` | Host 不合法（v2.2.0 起附上 code） |
-  | 500 | `SAVE_FAILED` | 專案檔寫入失敗（v2.2.0） |
+  | 500 | `SAVE_FAILED` | 專案檔寫入失敗（v2.2.0；v3.1.0 起切換專案前自動存檔失敗也會回傳） |
   | 500 | `FFMPEG_NOT_FOUND`／`FFMPEG_ERROR` | 找不到 ffmpeg，或 ffmpeg 執行失敗（v2.2.0） |
   | 501 | `NOT_IMPLEMENTED` | 管線尚未接上（開發中）（v2.2.0） |
 
@@ -65,8 +65,8 @@ index.html 一律用相對路徑引用。
 |---|---|---|---|---|
 | GET | `/api/health` | — | `{"ok": true, "version": str, "contract_version": str}` | 不需要 token |
 | GET | `/api/env` | — | `EnvReport` | ffmpeg／ffprobe 版本、可用編碼器、videotoolbox 試跑、LLM SDK 與金鑰是否存在、`can_reveal` |
-| POST | `/api/project/new` | `NewProjectRequest` | `ProjectOpened` | 建立專案（尚未分析：`outline`、`cutlist` 為 null），寫入專案檔並加入最近清單。之後前端呼叫 `POST /api/analyze` |
-| POST | `/api/project/open` | `OpenProjectRequest` | `ProjectOpened` | 開啟專案檔；`warnings` 列出輸入檔搬移、變更、遷移等 |
+| POST | `/api/project/new` | `NewProjectRequest` | `ProjectOpened` | 建立專案（尚未分析：`outline`、`cutlist` 為 null），寫入專案檔並加入最近清單。之後前端呼叫 `POST /api/analyze`。原專案有未存修改時先自動存檔，失敗回 `500 SAVE_FAILED` 且不切換；帶 `discard_unsaved=true` 可跳過存檔（v3.1.0） |
+| POST | `/api/project/open` | `OpenProjectRequest` | `ProjectOpened` | 開啟專案檔；`warnings` 列出輸入檔搬移、變更、遷移等。原專案有未存修改時先自動存檔，失敗回 `500 SAVE_FAILED` 且不切換；帶 `discard_unsaved=true` 可跳過存檔（v3.1.0） |
 | GET | `/api/project` | — | `Project` | 目前專案；header `X-Project-Path` 是專案檔路徑（UTF-8 百分比編碼，用 `decodeURIComponent` 解開）（v2.2.0） |
 | PUT | `/api/project/ui` | JSON 物件（≤ 256 KB） | `EditResponse`（`item` = ui） | 取代 `project.ui`；分析中也可以；不影響確認 hash（v2.2.0） |
 | POST | `/api/project/save` | — | `SavedResponse` | 立即存檔（平常靠自動存檔） |

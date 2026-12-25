@@ -161,20 +161,19 @@ class ServerState:
             return project.updated_at
 
     def flush(self) -> None:
-        """有還沒寫出的修改就立刻寫。"""
+        """有還沒寫出的修改就立刻寫；存檔失敗時丟 OSError 或 ValueError。"""
         with self.lock:
-            if self._dirty:
-                self._cancel_timer()
-                self._autosave(swallow=(OSError,))  # ValueError 往上丟，擋住換專案，才不會丟掉修改
+            if self._dirty and self._project is not None:
+                self.save_now()
 
-    def _autosave(self, swallow: tuple[type[Exception], ...] = (OSError, ValueError)) -> None:
+    def _autosave(self) -> None:
         with self.lock:
             if not self._dirty or self._project is None or self._path is None:
                 return
             try:
                 save_project(self._project, self._path)
                 self._dirty = False
-            except swallow:
+            except (OSError, ValueError):
                 log.error("自動存檔失敗：%s", self._path, exc_info=True)
 
     def _cancel_timer(self) -> None:
@@ -185,4 +184,7 @@ class ServerState:
     def close(self) -> None:
         """伺服器結束：取消背景工作並寫出尚未存的修改。"""
         self.jobs.shutdown()
-        self.flush()
+        try:
+            self.flush()
+        except (OSError, ValueError):
+            log.error("關閉伺服器時存檔失敗：%s", self._path, exc_info=True)
