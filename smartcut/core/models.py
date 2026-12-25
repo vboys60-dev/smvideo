@@ -21,7 +21,7 @@ from typing import Annotated, Any, Literal, Union
 
 from pydantic import BaseModel, ConfigDict, Field, NonNegativeInt, model_validator
 
-CONTRACT_VERSION = "3.0.0"
+CONTRACT_VERSION = "3.1.0"
 """資料契約版本（semver）。契約有任何變更就遞增，記錄在 docs/contracts-changelog.md。"""
 
 PROJECT_SCHEMA = "smartcut/project"
@@ -1109,10 +1109,12 @@ class NewProjectRequest(Model):
     outline: str
     output_dir: str | None = None
     name: str | None = None  # null 時用課程名稱或影片檔名
+    discard_unsaved: bool = False  # 為 true 時跳過切換前的自動存檔
 
 
 class OpenProjectRequest(Model):
     path: str
+    discard_unsaved: bool = False  # 為 true 時跳過切換前的自動存檔
 
 
 class ProjectOpened(Model):

@@ -75,13 +75,22 @@ def _remember(path: Path, name: str) -> None:
         log.warning("無法更新最近開啟清單", exc_info=True)
 
 
-def open_project_file(state: ServerState, raw_path: str) -> ProjectOpened:
+def _flush_before_switch(state: ServerState, *, discard_unsaved: bool = False) -> None:
+    if discard_unsaved:
+        return
+    try:
+        state.flush()
+    except (OSError, ValueError) as exc:
+        raise api_error(500, "SAVE_FAILED", f"切換專案前存檔失敗：{exc}") from exc
+
+
+def open_project_file(state: ServerState, raw_path: str, *, discard_unsaved: bool = False) -> ProjectOpened:
     path = Path(os.path.abspath(os.path.expanduser(raw_path)))
     with state.lock:
         state.ensure_switchable()
         if not path.is_file():
             raise api_error(404, "NOT_FOUND", f"找不到專案檔：{path}")
-        state.flush()  # 重新開啟同一個檔案時，先寫出尚未存的修改再讀
+        _flush_before_switch(state, discard_unsaved=discard_unsaved)  # 重新開啟同一個檔案時，先寫出尚未存的修改再讀
         try:
             project, warnings = load_project(path)
         except (ValueError, OSError) as exc:
@@ -177,7 +186,7 @@ def new_project(request: NewProjectRequest, state: State):
         state.ensure_switchable()
         project, path = _build_project(request)
         ensure_serializable(project)  # 要在 _set_aside 改名舊專案之前檢查
-        state.flush()
+        _flush_before_switch(state, discard_unsaved=request.discard_unsaved)
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
             _set_aside(path)
@@ -192,7 +201,7 @@ def new_project(request: NewProjectRequest, state: State):
 @router.post("/api/project/open")
 def open_project(request: OpenProjectRequest, state: State):
     with state.lock:  # 序列化回應時專案不能被改
-        return reply(open_project_file(state, request.path))
+        return reply(open_project_file(state, request.path, discard_unsaved=request.discard_unsaved))
 
 
 @router.get("/api/project")

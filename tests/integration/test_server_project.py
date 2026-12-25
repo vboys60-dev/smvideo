@@ -373,3 +373,90 @@ def test_autosave_survives_value_error(opened, project_path, monkeypatch, caplog
     monkeypatch.setattr(state_mod, "save_project", original)
     server.flush()  # 修改還在，恢復後可以存
     assert read_project(project_path).cutlist.segments[0].note == "未存"
+
+
+@pytest.mark.parametrize(
+    "exc",
+    [FileNotFoundError("模擬目錄消失"), OSError("模擬磁碟已滿"), ValueError("模擬無法序列化")],
+)
+def test_open_save_failed_preserves_project_and_allows_discard(
+    opened, project_path, tmp_path, monkeypatch, exc  # noqa: F811
+):
+    from smartcut.server import state as state_mod
+
+    server = opened.app.state.server
+    server.autosave_delay = 60
+    original_id = opened.get("/api/project").json()["id"]
+    opened.patch("/api/segments/S0001", json={"note": "未存修改"})
+    other = make_project(tmp_path / "另一個")
+
+    def broken(*args):
+        raise exc
+
+    monkeypatch.setattr(state_mod, "save_project", broken)
+
+    # 預設（discard_unsaved=False）：自動存檔失敗應回 500 SAVE_FAILED，不切換專案
+    response = opened.post("/api/project/open", json={"path": str(other)})
+    assert response.status_code == 500 and _code(response) == "SAVE_FAILED", response.text
+    current = opened.get("/api/project").json()
+    assert current["id"] == original_id
+    assert current["cutlist"]["segments"][0]["note"] == "未存修改"
+    assert server._dirty is True
+
+    # 帶 discard_unsaved=True：跳過 flush，成功切換到另一個專案
+    response = opened.post("/api/project/open", json={"path": str(other), "discard_unsaved": True})
+    assert response.status_code == 200, response.text
+    assert response.json()["path"] == str(other)
+    assert opened.get("/api/project").json()["output_dir"] == str(other.parent)
+    assert server._dirty is False
+    assert read_project(project_path).cutlist.segments[0].note != "未存修改"
+
+
+@pytest.mark.ffmpeg
+def test_new_project_save_failed_preserves_project_and_allows_discard(
+    opened, project_path, inputs, tmp_path, monkeypatch  # noqa: F811
+):
+    from smartcut.server import state as state_mod
+
+    server = opened.app.state.server
+    server.autosave_delay = 60
+    original_id = opened.get("/api/project").json()["id"]
+    opened.patch("/api/segments/S0001", json={"note": "未存修改"})
+
+    def broken(*args):
+        raise OSError("模擬寫入失敗")
+
+    monkeypatch.setattr(state_mod, "save_project", broken)
+
+    out_dir = tmp_path / "新輸出"
+    request = {**inputs, "output_dir": str(out_dir), "name": "新專案"}
+    response = opened.post("/api/project/new", json=request)
+    assert response.status_code == 500 and _code(response) == "SAVE_FAILED", response.text
+    assert not out_dir.exists()
+    current = opened.get("/api/project").json()
+    assert current["id"] == original_id
+    assert current["cutlist"]["segments"][0]["note"] == "未存修改"
+    assert server._dirty is True
+
+    response = opened.post("/api/project/new", json={**request, "discard_unsaved": True})
+    assert response.status_code == 200, response.text
+    assert response.json()["project"]["name"] == "新專案"
+    assert opened.get("/api/project").json()["name"] == "新專案"
+    assert server._dirty is False
+
+
+@pytest.mark.parametrize("exc", [OSError("模擬磁碟失敗"), ValueError("模擬序列化失敗")])
+def test_close_swallows_flush_errors(opened, monkeypatch, caplog, exc):  # noqa: F811
+    from smartcut.server import state as state_mod
+
+    server = opened.app.state.server
+    server.autosave_delay = 60
+    opened.patch("/api/segments/S0001", json={"note": "關閉前未存"})
+
+    def broken(*args):
+        raise exc
+
+    monkeypatch.setattr(state_mod, "save_project", broken)
+    with caplog.at_level("ERROR", logger="smartcut.server"):
+        server.close()  # 不得拋出例外
+    assert "存檔失敗" in caplog.text

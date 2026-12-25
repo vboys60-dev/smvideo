@@ -4,6 +4,24 @@
 > 每次變更新增一節（最新的在最上面），寫明變更內容、原因、影響的任務。由協調者（Opus）審核並遞增 `CONTRACT_VERSION`。
 > 版本規則：新增欄位或端點＝minor；改名、刪除、改語意＝major；只改說明＝patch。
 
+## 3.1.0（2026-12-25，切換專案前自動存檔失敗保護與放棄未存修改選項）
+
+新增請求欄位，沒有刪改既有欄位或端點，所以是 minor。
+
+**`models.py`**
+
+- `NewProjectRequest`、`OpenProjectRequest` 新增 `discard_unsaved: bool = False`。為 `true` 時，切換專案前跳過自動存檔（放棄目前專案未存的修改）。
+
+**端點**（`docs/api.md` 第 1.2 節與第 2 節）
+
+- **`POST /api/project/new`**、**`POST /api/project/open`**：目前專案有未存修改且 `discard_unsaved=false` 時，切換前會先存檔；存檔失敗（`OSError`、`ValueError`）回 `500 SAVE_FAILED`，原專案與未存修改保持不變。
+
+**`web/js/api.js`**（`mock_api.js` 同步）、**`web/js/store.js`**
+
+- `openProject(path, { discardUnsaved = false })` 支援傳入 `discardUnsaved`（為 `true` 時請求本文帶 `discard_unsaved: true`）。`newProject(request)` 直接透傳 `request.discard_unsaved`。
+
+**`contracts/`**：`generate_schemas.py` 重新產生，`NewProjectRequest.json`、`OpenProjectRequest.json` 新增 `discard_unsaved`，40 個 schema 的 `x-contract-version` 與 `index.json` 的 `contract_version` 改為 `3.1.0`。
+
 ## 3.0.0（2026-12-25，PR #12 空檔改用 effective 範圍）
 
 語意改變（Gap 的計算依據、重新分析時的 decision 行為），依版本規則為 major。沒有刪改欄位名稱。

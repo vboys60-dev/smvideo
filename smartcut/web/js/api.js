@@ -63,7 +63,8 @@ export function createHttpApi({ baseUrl = "", fetchImpl } = {}) {
     health: () => get("/api/health"),
     env: () => get("/api/env"),
     newProject: (request) => post("/api/project/new", request),
-    openProject: (path) => post("/api/project/open", { path }),
+    openProject: (path, { discardUnsaved = false } = {}) =>
+      post("/api/project/open", discardUnsaved ? { path, discard_unsaved: true } : { path }),
     getProject: () => get("/api/project"),
     /** 目前的專案與專案檔路徑（標頭 X-Project-Path）。 */
     async getOpenProject() {

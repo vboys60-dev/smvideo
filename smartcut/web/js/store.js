@@ -332,9 +332,9 @@ export function createStore(api, { pollMs = 500, syncDelayMs = 300, uiDelayMs = 
     return loadCurrent("reload");
   }
 
-  async function openProject(path) {
+  async function openProject(path, options) {
     await flush();
-    const opened = await api.openProject(path);
+    const opened = await api.openProject(path, options);
     await setProject(opened.project, { path: opened.path, warnings: opened.warnings, reason: "open" });
     return opened;
   }

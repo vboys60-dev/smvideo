@@ -1,6 +1,7 @@
 // 專案畫面（T31）：新增專案（影片／逐字稿／大綱）、開啟既有專案、分析進度與取消、
 // 最近專案、環境檢查、解析警告。介面與慣例見 docs/frontend.md。
 import { h, clear, formatBytes } from "../../components/dom.js";
+import { confirmDialog } from "../../components/modal.js";
 import { createProgress } from "../../components/progress.js";
 import { toast, toastError } from "../../components/toast.js";
 import { EVENTS, pendingCount } from "../store.js";
@@ -203,6 +204,13 @@ function build(ctx) {
 
   // ---- 建立／重新分析／開啟 -----------------------------------------------
 
+  async function confirmDiscardUnsaved(error, actionLabel) {
+    return confirmDialog(
+      `目前專案有尚未儲存的修改，無法自動存檔（${error.message}）。仍要放棄未存的修改並${actionLabel}嗎？`,
+      { title: "自動存檔失敗", okLabel: `放棄修改並${actionLabel}`, danger: true, signal },
+    );
+  }
+
   async function create() {
     const missing = REQUIRED.filter((key) => !form[key].trim());
     for (const key of REQUIRED) inputs[key].classList.toggle("is-invalid", missing.includes(key));
@@ -211,15 +219,23 @@ function build(ctx) {
       inputs[missing[0]].focus();
       return;
     }
+    const request = {
+      video: form.video.trim(),
+      srt: form.srt.trim(),
+      outline: form.outline.trim(),
+      output_dir: form.outputDir.trim() || null,
+    };
     creating = true;
     refreshAll();
     try {
-      await store.newProject({
-        video: form.video.trim(),
-        srt: form.srt.trim(),
-        outline: form.outline.trim(),
-        output_dir: form.outputDir.trim() || null,
-      });
+      try {
+        await store.newProject(request);
+      } catch (error) {
+        if (error?.code !== "SAVE_FAILED") throw error;
+        const ok = await confirmDiscardUnsaved(error, "建立新專案");
+        if (!ok || signal.aborted) return;
+        await store.newProject({ ...request, discard_unsaved: true });
+      }
       if (signal.aborted) return;
       await store.startAnalyze({ keep_edits: true });
     } catch (error) {
@@ -241,7 +257,14 @@ function build(ctx) {
 
   async function openPath(path) {
     try {
-      await store.openProject(path);
+      try {
+        await store.openProject(path);
+      } catch (error) {
+        if (error?.code !== "SAVE_FAILED") throw error;
+        const ok = await confirmDiscardUnsaved(error, "開啟其他專案");
+        if (!ok || signal.aborted) return;
+        await store.openProject(path, { discardUnsaved: true });
+      }
     } catch (error) {
       toastError(error, "開啟專案失敗");
     }
