@@ -5,9 +5,10 @@
 
 ## 1. 目前狀態（2026-12-25）
 
-- 三方審查（Codex Astra 6.3、Opus、agy Carbon）的前 5 項修復已完成並合併到 `main`，規格在 `review-fixes-plan.md`。沒有進行中的任務。
-- 契約：`CONTRACT_VERSION` 3.3.0，`PROJECT_SCHEMA_VERSION` 1（與 3.2.0 專案檔互通）。
-- 測試（Mac）：unit＋integration 1374 通過、22 略過（slow 與 `/proc`）；e2e 35 通過、1 xfail；slow 20 通過、1 略過；`smartcut/web/test.html` 43 通過。
+- 三方審查（Codex Astra 6.3、Opus、agy Carbon）的前 5 項修復已完成並合併到 `main`，規格在 `review-fixes-plan.md`。
+- #07、#13、#14 也已修復合併，規格在 `fix-07-13-14-plan.md`。沒有進行中的任務。
+- 契約：`CONTRACT_VERSION` 3.3.1，`PROJECT_SCHEMA_VERSION` 1（與 3.2.0 專案檔互通）。
+- 測試（Mac）：unit＋integration 1384 通過、22 略過（slow 與 `/proc`）；e2e 35 通過、1 xfail；slow 20 通過、1 略過；`smartcut/web/test.html` 43 通過。
 - 小法拜師成品是修復前輸出的：精華（重新編碼）12641 格；10 支單元片段（copy 模式）18 個接點使用者在 QuickTime 確認正常。其他來源影片的 copy 接點未驗證。
 - 在 worktree 跑腳本（非 `-m`）要加 `PYTHONPATH=.`，否則 `.venv` 會匯入主 repo。
 
@@ -52,7 +53,6 @@
 - Linux `/proc` 記憶體測試未在 Mac 驗證。
 
 **審查發現、這次沒修**（編號見 `review-fixes-plan.md`；原報告在暫存資料夾，未入庫）
-- #07 精華主軸標題遺失；#13 LLM 匯入可改到未送出的候選、舊建議可推翻已拒絕的決定；#14 取消勾選的主軸仍送進 LLM。
 - #12 LLM 匯出仍是 GET；#11 匯出跟隨符號連結；#19 取消後仍可能寫入建議；#20 工作紀錄不淘汰。
 - M4「納入成品」文案易誤解；M6 HEVC 預覽漏 `hvc1`。
 - 同一空檔反覆調整會累積 `GAP_RESET` 提示；第二次存檔衝突會蓋掉第一份「未存的修改」。
