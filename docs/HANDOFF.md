@@ -71,7 +71,6 @@
 
 **較早的待辦（動手前先查現況）**
 - `GET /api/plan`、`POST /api/render` 持 `state.lock`，對其他 API 的延遲未實測。
-- 另一批審查 nit（#9、#10、#11、#13）：只剩編號，git 歷史也沒有內容。
 - 測試：`_resolve_pair` 與不相鄰重疊的屬性測試；29.97fps 與真實 mkv（B-frame）的 copy 切點實測；輸出途中改來源的真實 ffmpeg 端到端測試。
 - `keyframes._scan_packets` 加逾時與取消。
 - Mac 驗收剩餘：VLC 播放與載入外掛 SRT、videotoolbox 與 libx264 畫質比較、2 小時 1GB 記憶體量測、copy 版約 0.067 秒影音偏移是否可察覺。
