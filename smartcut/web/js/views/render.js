@@ -793,6 +793,7 @@ export function mount(el, ctx) {
     if (running) blockers.push("輸出進行中。");
     if (S.plan && !S.plan.length) blockers.push("沒有要輸出的項目。");
     if (S.planError) blockers.push("無法取得輸出規劃。");
+    if (store.getState().reanalyzeNeeded) blockers.push("需要先重新分析。");
 
     const notices = [];
     if (S.notice) notices.push(S.notice);
@@ -844,7 +845,7 @@ export function mount(el, ctx) {
             )
           : null,
         store.getState().reanalyzeNeeded
-          ? h("p", { class: "v-render-warning" }, "⚠ 分析參數已修改但尚未重新分析，目前的剪輯清單是舊參數的結果。")
+          ? h("p", { class: "v-render-warning" }, "⚠ 大綱或分析參數已修改但尚未重新分析，目前的剪輯清單是舊的結果。")
           : null,
         ...notices.map((text) => h("p", { class: "v-render-notice", role: "alert" }, text)),
         h(

@@ -21,7 +21,7 @@ from typing import Annotated, Any, Literal, Union
 
 from pydantic import BaseModel, ConfigDict, Field, NonNegativeInt, model_validator
 
-CONTRACT_VERSION = "3.1.0"
+CONTRACT_VERSION = "3.2.0"
 """資料契約版本（semver）。契約有任何變更就遞增，記錄在 docs/contracts-changelog.md。"""
 
 PROJECT_SCHEMA = "smartcut/project"
@@ -901,6 +901,7 @@ class Project(Model):
     settings: Settings = Field(default_factory=Settings)
     outline: OutlineTree | None = None
     cutlist: Cutlist | None = None
+    reanalyze_needed: bool = False  # 大綱或分析參數改過、cutlist 還沒重建；分析成功才清除，true 時不能確認（v3.2.0 新增）
     selections: Selections = Field(default_factory=Selections)
     highlights: HighlightsState = Field(default_factory=HighlightsState)
     typos: list[TypoCandidate] = Field(default_factory=list)

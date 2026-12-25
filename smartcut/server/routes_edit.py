@@ -77,6 +77,9 @@ def _done(state: ServerState, item: Any, *, reanalyze: bool = False, status: int
 
 
 def _commit(state: ServerState, draft: Project, item: Any, *, reanalyze: bool = False, status: int = 200):
+    if reanalyze:  # 只設不清：分析成功才清除（routes_jobs、pipeline.analyze）
+        draft.reanalyze_needed = True
+        draft.review = ReviewState()  # 有些觸發條件不在確認 hash 裡，舊的確認要一起作廢，否則仍可直接輸出
     state.commit(draft)
     return _done(state, item, reanalyze=reanalyze, status=status)
 
@@ -230,16 +233,17 @@ def patch_typo(typo_id: str, patch: TypoPatch, state: State):
 # ---------------------------------------------------------------------------
 
 
+def _analysis_params(settings: Settings) -> tuple[Any, ...]:
+    """改了要重新分析的設定。``unreviewed_policy`` 在規劃時即時套用，不必重新分析。"""
+    return settings.silence, settings.heuristics.model_dump(exclude={"unreviewed_policy"})
+
+
 @router.put("/api/settings")
 def put_settings(settings: Settings, state: State):
     with _locked(state):
         draft = state.draft()
-        old = draft.settings
         # 尚未分析時本來就要分析，不必提示
-        reanalyze = draft.cutlist is not None and (old.silence, old.heuristics) != (
-            settings.silence,
-            settings.heuristics,
-        )
+        reanalyze = draft.cutlist is not None and _analysis_params(draft.settings) != _analysis_params(settings)
         draft.settings = settings
         return _commit(state, draft, settings, reanalyze=reanalyze)
 
@@ -347,6 +351,8 @@ def confirm(request: ConfirmRequest, state: State):
         state.try_load_cues()
         edits.require_cutlist(state.require())
         draft = state.draft()
+        if draft.reanalyze_needed:
+            raise api_error(409, "REANALYZE_REQUIRED", "大綱或分析參數改過，剪輯清單還是舊的結果，請先重新分析再確認")
         if request.hash != compute_confirm_hash(draft):
             raise api_error(409, "HASH_MISMATCH", "確認後內容又有修改，請重新確認")
         now = datetime.now().astimezone().isoformat(timespec="seconds")

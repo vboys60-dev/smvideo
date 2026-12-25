@@ -4,6 +4,39 @@
 > 每次變更新增一節（最新的在最上面），寫明變更內容、原因、影響的任務。由協調者（Opus）審核並遞增 `CONTRACT_VERSION`。
 > 版本規則：新增欄位或端點＝minor；改名、刪除、改語意＝major；只改說明＝patch。
 
+## 3.2.0（2026-12-25，需要重新分析的狀態存進專案檔）
+
+新增欄位與錯誤碼，沒有刪改既有欄位或端點，所以是 minor。`PROJECT_SCHEMA_VERSION` 維持 1，不寫遷移。
+
+**`models.py`**
+
+- `Project` 新增 `reanalyze_needed: bool = False`：大綱或分析參數改過、剪輯清單尚未重建的狀態，存進專案檔，預設 `false`。不計入 `compute_confirm_hash`，也不放進 `project.ui`。
+- `contracts/examples/project.example.json` 補上 `"reanalyze_needed": false`。
+
+**設定、清除與作廢舊確認**
+
+- 透過伺服器編輯大綱或設定且本次編輯需要重新分析時，設 `project.reanalyze_needed = true` 並清空 `project.review`。
+- 作廢舊確認的原因：部分觸發重新分析的修改（例如 `heuristics.repeat_sim` 或已編輯細項只改 `student_note` 文字）不改變確認 hash；若不清空舊確認，已確認的專案仍可直接呼叫 `POST /api/render` 或 CLI `render` 輸出舊結果。清空後既有的確認檢查會直接擋下（`/api/render` 回 `409 CONFIRM_REQUIRED`）。
+- `PUT /api/settings` 判斷是否需要重新分析時排除 `heuristics.unreviewed_policy`（它在規劃時即時套用，與 `cutlist.py` 的 `params_hash` 一致）。
+- `EditResponse.reanalyze_needed` 的語意不變，仍代表「這一次編輯」是否觸發重新分析；專案的累積狀態以 `Project.reanalyze_needed` 為準。
+- 只有分析成功並套用後才清除為 `false`（`pipeline.analyze` 與 `POST /api/analyze` 完成套用處）。一般編輯、分析失敗、分析取消，以及把設定改回原值都不清除。
+
+**端點與 CLI**
+
+- **`POST /api/confirm`**：`project.reanalyze_needed` 為 `true` 時回 `409 REANALYZE_REQUIRED`（新增錯誤碼），早於 `HASH_MISMATCH` 檢查。
+- **CLI `smartcut render`**：`project.reanalyze_needed` 為 `true` 時一律拒絕輸出（包含 `--yes`），且不改動專案檔。
+
+**前端（`web/js/store.js`、`web/js/views/render.js`、`web/js/mock_api.js`）**
+
+- `store.js` 載入或同步專案時以 `project.reanalyze_needed` 為準；`render.js` 在旗標為真時阻止確認並顯示更新後的提示文字；`mock_api.js` 同步後端行為。
+
+**相容性**
+
+- 舊專案檔可直接開啟，缺 `reanalyze_needed` 欄位視為 `false`（先前遺失的未重新分析提示無法補回）。
+- 模型禁止未知欄位，存檔又一定寫出 `reanalyze_needed`，因此**用 3.2.0 存過的專案檔（即使是 `false`），舊版程式都打不開**：舊版 GUI 回 `422 INVALID_PROJECT`；舊版 CLI 對同一資料夾執行 `analyze` 時會把它當成別的專案，改名保留後另建新檔。做法與 2.4.0 新增 `LlmSettings` 欄位時相同，不遞增 `PROJECT_SCHEMA_VERSION`。
+
+**`contracts/`**：`generate_schemas.py` 重新產生，`Project.json`、`ProjectOpened.json` 新增 `reanalyze_needed`，40 個 schema 的 `x-contract-version` 與 `index.json` 的 `contract_version` 改為 `3.2.0`。
+
 ## 3.1.0（2026-12-25，切換專案前自動存檔失敗保護與放棄未存修改選項）
 
 新增請求欄位，沒有刪改既有欄位或端點，所以是 minor。

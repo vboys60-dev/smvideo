@@ -353,6 +353,7 @@ def analyze(project: Project, on_progress: ProgressCallback | None = None, cance
     on_speed(Progress(0.0))
     _measure_speed(result, video, cache, cancel)
     result.review = ReviewState()
+    result.reanalyze_needed = False
     on_speed(Progress(1.0, eta_s=0.0))
     return result
 

@@ -222,7 +222,7 @@ export function createStore(api, { pollMs = 500, syncDelayMs = 300, uiDelayMs = 
       try {
         const project = keepUi(await api.getProject());
         if (started !== generation || sameProject(project, state.project)) return;
-        set({ project });
+        set({ project, reanalyzeNeeded: Boolean(project.reanalyze_needed) });
         changed([{ type: "all" }], reason);
       } catch (error) {
         console.warn("同步專案失敗", error);
@@ -295,11 +295,13 @@ export function createStore(api, { pollMs = 500, syncDelayMs = 300, uiDelayMs = 
         project.cutlist ? api.getEstimates().catch(() => null) : null,
       ]);
     }
-    set({ project: sameId ? keepUi(project) : project, projectPath: path, warnings, cues, estimates });
+    set({
+      project: sameId ? keepUi(project) : project, projectPath: path, warnings, cues, estimates,
+      reanalyzeNeeded: Boolean(project?.reanalyze_needed), // 以伺服器存的為準，重開專案也還在
+    });
     if (!sameId) {
       const { active_product: product } = project?.ui ?? {};
       set({
-        reanalyzeNeeded: false,
         activeProduct: PRODUCTS.includes(product) ? product : "condensed",
         activeKey: null,
         // 已結束的工作屬於上一個專案，留著會被當成這個專案的結果

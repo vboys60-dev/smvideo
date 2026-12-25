@@ -216,6 +216,10 @@ export async function createMockApi({
     need();
     if (running("analyze")) fail(409, "JOB_RUNNING", "分析工作執行中，暫時不能編輯");
     const item = mutate();
+    if (extra.reanalyze_needed) {
+      project.reanalyze_needed = true;
+      project.review = { confirmed_at: null, confirmed_hash: null };
+    }
     project.updated_at = now();
     return { item: clone(item), estimates: estimates(), reanalyze_needed: false, ...extra };
   }
@@ -457,7 +461,7 @@ export async function createMockApi({
         id: crypto.randomUUID(), media: null, outline: null, cutlist: null,
         highlights: { candidates: [], order: [] }, typos: [], suggestions: [], last_render: [],
         selections: { unit_clips: {}, axis_clips: {}, condensed: {}, highlights: {} },
-        review: { confirmed_at: null, confirmed_hash: null },
+        review: { confirmed_at: null, confirmed_hash: null }, reanalyze_needed: false,
         output_dir: request.output_dir || example.output_dir,
       });
       project.inputs.video.path = request.video;
@@ -642,7 +646,7 @@ export async function createMockApi({
       }),
 
     async putSettings(settings) {
-      const stale = (s) => JSON.stringify([s.silence, s.heuristics]);
+      const stale = (s) => JSON.stringify([s.silence, { ...s.heuristics, unreviewed_policy: null }]);
       const reanalyze = Boolean(project?.cutlist) && stale(project.settings) !== stale(settings);
       return edit(() => (project.settings = clone(settings)), { reanalyze_needed: reanalyze });
     },
@@ -682,6 +686,7 @@ export async function createMockApi({
     },
     async confirm(hash) {
       await step();
+      if (need().reanalyze_needed) fail(409, "REANALYZE_REQUIRED", "大綱或分析參數改過，剪輯清單還是舊的結果，請先重新分析再確認");
       if (hash !== currentHash()) fail(409, "HASH_MISMATCH", "確認後內容又有修改，請重新確認");
       project.review = { confirmed_at: now(), confirmed_hash: hash };
       return reviewStatus();
@@ -701,6 +706,7 @@ export async function createMockApi({
             }
           }
           target.review = { confirmed_at: null, confirmed_hash: null };
+          target.reanalyze_needed = false;
           return { project_updated: true };
         },
       });

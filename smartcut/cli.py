@@ -300,6 +300,8 @@ def _cmd_render(args: argparse.Namespace) -> int:
 
     project, project_path = _load(args.project)
     _require_cutlist(project)
+    if project.reanalyze_needed:
+        raise CliError("大綱或分析參數改過，剪輯清單還是舊的結果；請先在 GUI 按「重新分析（保留我的修改）」，或重新執行 smartcut analyze。")
     _cues_of(project)
     specs = pipeline.select_specs(pipeline.plan(project), args.only)
     if not pipeline.is_confirmed(project):

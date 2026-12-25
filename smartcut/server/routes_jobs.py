@@ -57,6 +57,7 @@ def _analyze_job(state: ServerState, snapshot: Project, generation: int):
                         "output_dir": current.output_dir,
                         "last_render": current.last_render,
                         "review": ReviewState(),
+                        "reanalyze_needed": False,
                     }
                 ),
                 save_now=True,

@@ -163,6 +163,24 @@
       await store.flush();
     });
 
+    test("需要重新分析：重開仍在、擋下確認、一般編輯不清除、分析完成才清除", async () => {
+      const { api, store } = await setup();
+      await store.confirm((await api.getReview()).current_hash);
+      await store.updateSettings((s) => { s.silence.noise_db = -30; });
+      await store.patchGap("G001", { decision: "delete" });
+      await store.flush();
+      const again = createStore(api, { pollMs: 10 });
+      await again.loadCurrent();
+      assert(again.getState().reanalyzeNeeded, "重開後旗標應還在");
+      const code = await again.confirm((await api.getReview()).current_hash).catch((e) => e.code);
+      equal(code, "REANALYZE_REQUIRED");
+      equal(await again.startRender().catch((e) => e.code), "CONFIRM_REQUIRED", "舊的確認應一起作廢");
+      await again.trackJob(await again.startAnalyze());
+      assert(!again.getState().reanalyzeNeeded, "分析完成應清除");
+      await again.confirm((await api.getReview()).current_hash);
+      again.destroy();
+    });
+
     test("selection:changed", async () => {
       const { store, of } = await setup();
       store.select("S0001", { source: "a" });

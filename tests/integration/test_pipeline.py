@@ -880,8 +880,9 @@ def test_reanalysis_clears_confirmation_and_unblocks(course: Path, analyzed: Pro
     os.replace(course / "新.mp4", course / "課程.mp4")
     with pytest.raises(ValueError, match="重新分析"):
         pipeline.render_all(project, ["unit:U01"])
+    project.reanalyze_needed = True
     again = pipeline.analyze(project)
-    assert again.review.confirmed_hash is None
+    assert again.review.confirmed_hash is None and again.reanalyze_needed is False
     assert [r.status for r in pipeline.render_all(confirm(again), ["unit:U01"])] == ["done"]
 
 
