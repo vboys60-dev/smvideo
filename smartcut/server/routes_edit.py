@@ -234,8 +234,9 @@ def patch_typo(typo_id: str, patch: TypoPatch, state: State):
 
 
 def _analysis_params(settings: Settings) -> tuple[Any, ...]:
-    """改了要重新分析的設定。``unreviewed_policy`` 在規劃時即時套用，不必重新分析。"""
-    return settings.silence, settings.heuristics.model_dump(exclude={"unreviewed_policy"})
+    """改了要重新分析的設定。``unreviewed_policy`` 在規劃時即時套用，不必重新分析。
+    ``snap``（前後緩衝）算進剪輯清單與精華的邊界，與 ``cutlist.params_hash`` 一致。"""
+    return settings.silence, settings.snap, settings.heuristics.model_dump(exclude={"unreviewed_policy"})
 
 
 @router.put("/api/settings")

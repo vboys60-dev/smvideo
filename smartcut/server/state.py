@@ -23,6 +23,7 @@ from smartcut.core.models import (
     Product,
     ProductEstimate,
     Project,
+    ReviewState,
 )
 from smartcut.core.project_io import ensure_serializable, save_project
 
@@ -105,7 +106,10 @@ class ServerState:
             probe = project.model_copy(update={"inputs": project.inputs.model_copy(deep=True)})
             cues = self.facade.load_cues(probe)
             if probe.inputs.srt != project.inputs.srt:
-                self.commit(project.model_copy(update={"inputs": probe.inputs}))
+                update: dict = {"inputs": probe.inputs}
+                if project.cutlist is not None:  # 換了字幕，剪輯清單還是用舊字幕算的
+                    update.update(reanalyze_needed=True, review=ReviewState())
+                self.commit(project.model_copy(update=update))
             return cues
 
     def try_load_cues(self) -> list[Cue] | None:

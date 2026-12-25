@@ -134,3 +134,19 @@ def test_cli_render_refuses_flagged_project(opened, project_path, capsys):  # no
     assert cli.main(["render", str(project_path), "--yes"]) == cli.EXIT_ERROR
     assert "重新分析" in capsys.readouterr().err
     assert project_path.read_bytes() == before
+
+
+def test_snap_change_sets_flag(opened):  # noqa: F811
+    settings = _project(opened)["settings"]
+    settings["snap"]["pre_pad_ms"] += 100
+    assert opened.put("/api/settings", json=settings).json()["reanalyze_needed"] is True
+    assert _code(_confirm(opened)) == "REANALYZE_REQUIRED"
+
+
+def test_srt_change_sets_flag(opened):  # noqa: F811
+    srt = _project(opened)["inputs"]["srt"]["path"]
+    with open(srt, "a", encoding="utf-8") as fh:
+        fh.write("\n\n99\n00:00:01,000 --> 00:00:02,000\n新增的一句\n")
+    assert opened.get("/api/review").status_code == 200
+    assert _project(opened)["reanalyze_needed"] is True
+    assert _code(_confirm(opened)) == "REANALYZE_REQUIRED"
