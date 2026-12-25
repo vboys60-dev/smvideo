@@ -161,12 +161,17 @@ Wave 0–3 與聲音修正已合併到 main。下一步是 T50，先向我要 HA
 - 15 個失敗在 main 上也全部失敗（既有問題，未查根因）：render、media 掃描、環境檢查相關。
 - 單元與整合測試的指令需要 `SMARTCUT_FIXTURES` 指向 `.fixtures_cache`（或在 repo 根目錄存在）。`.fixtures_cache` 由 `tests/fixtures/gen/make_all.py` 產生，已 gitignore。
 
-**待辦（依優先順序）**
-1. ~~實作「來源中途換檔」偵測~~（已完成，`72263b4`）。剩下：用真實 ffmpeg 在輸出途中改來源的端到端測試（目前只有模擬測試）。
-2. **T50 剩餘項目**：QuickTime 與 VLC 播放接點、VLC 載入外掛 SRT、videotoolbox 與 libx264 畫質比較、2 小時 1GB 記憶體量測、copy 版約 0.067 秒的影音偏移是否會被察覺。
-3. **查 Mac 上 15 個既有失敗的根因**（render、media 掃描、環境）。
-4. **改善計劃其餘項目**（`docs/improvement-plan.md` 第二節，#6–#12）：未逐項確認是否已完成，需要逐一核對。
-5. 第 9 節第 1、2、6 項（屬性測試、29.97fps 實測、`keyframes._scan_packets` 逾時）未處理，仍然有效。
+**待辦（依優先順序，2026-12-25 更新）**
+1. **真實 ffmpeg 的端到端測試**：輸出途中改來源，確認該支標為失敗、檔案保留。目前只有模擬測試（`tests/unit/test_render_source_check.py`，實作於 `72263b4`）。
+2. **查 Mac 上 15 個既有失敗的根因**（render、media 掃描、環境）。main 上也失敗，尚未查根因。
+3. **T50 剩餘項目**：QuickTime 與 VLC 播放接點、VLC 載入外掛 SRT、videotoolbox 與 libx264 畫質比較、2 小時 1GB 記憶體量測、copy 版約 0.067 秒的影音偏移是否會被察覺。
+4. **改善計劃 #6–#12**（`docs/improvement-plan.md` 第二節）：尚未逐項核對是否已完成。
+5. **第 9 節第 1、2、6 項仍有效**：`_resolve_pair` 屬性測試、29.97fps 實測、`keyframes._scan_packets` 逾時與取消。
+
+**已完成或已決定不做（不再列入待辦）**
+- 第 10 節的殘留問題 2（最後一支輸出途中換片）：已於 `72263b4` 實作。
+- 第 10 節的殘留問題 3（`.work/source.mp4` 為資料夾）：決定不處理。
+- agy 明確選用模式：決定維持不支援（`f0014b8`）。
 
 **環境與注意事項**
 - 在 Codex MCP 連線失敗時，改用 Bash 的 `codex exec`（結尾加 `</dev/null`）。本次未使用。
