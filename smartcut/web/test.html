@@ -48,7 +48,7 @@
 
     async function setup(options = {}) {
       const api = await createMockApi({ delayMs: 0, jobMs: 120, ...options });
-      const store = createStore(api, { pollMs: 10, syncDelayMs: 10 });
+      const store = createStore(api, { pollMs: 10, syncDelayMs: 10, statusDelayMs: 20 });
       const log = [];
       for (const event of Object.values(EVENTS)) store.on(event, (detail) => log.push({ event, detail }));
       await store.loadCurrent();
@@ -118,11 +118,63 @@
       assert(store.getState().project !== before, "project 應換新參照");
       equal(store.find("G001").decision, "delete");
       equal(before.cutlist.gaps[0].decision, "pending", "舊物件不可被修改");
-      equal(of(EVENTS.SAVE_CHANGED).map((x) => x.state), ["saving", "saved"]);
+      equal(of(EVENTS.SAVE_CHANGED).map((x) => x.state), ["saving", "sent"]);
       assert(of(EVENTS.ESTIMATES_CHANGED).length >= 2);
       await store.flush();
       equal(pendingCount(store.getState().project), pending - 1, "同步後待確認應減一");
       equal(of(EVENTS.PROJECT_CHANGED).at(-1).reason, "sync");
+      await until(() => store.getState().saveState === "saved");
+      equal(of(EVENTS.SAVE_CHANGED).map((x) => x.state), ["saving", "sent", "saved"]);
+    });
+
+    test("checkStatus：status 回傳 save_error 時顯示 error，而且不重複提示", async () => {
+      const { api, store, of } = await setup();
+      api.getProjectStatus = async () => ({
+        dirty: false,
+        save_error: "磁碟空間不足",
+        changed_on_disk: false,
+        warnings: [],
+      });
+      await store.patchGap("G001", { decision: "delete" });
+      equal(of(EVENTS.SAVE_CHANGED).map((x) => x.state), ["saving", "sent"]);
+      await until(() => store.getState().saveState === "error", "延遲後應透過 checkStatus 回報存檔失敗");
+      const errors = of(EVENTS.SAVE_CHANGED).filter((x) => x.state === "error");
+      equal(errors.length, 1);
+      equal(errors[0].error.message, "磁碟空間不足");
+      await store.checkStatus();
+      equal(of(EVENTS.SAVE_CHANGED).filter((x) => x.state === "error").length, 1, "已是 error 時不應重複提示");
+      store.destroy();
+    });
+
+    test("checkStatus：status 回傳 changed_on_disk 時 diskChanged 為真", async () => {
+      const { api, store, of } = await setup();
+      equal(store.getState().diskChanged, false);
+      const warning = { code: "INPUT_CHANGED", message: "大綱檔內容已變更", path: "/a.docx" };
+      api.getProjectStatus = async () => ({
+        dirty: false,
+        save_error: null,
+        changed_on_disk: true,
+        warnings: [warning],
+      });
+      await store.checkStatus();
+      equal(store.getState().diskChanged, true);
+      equal(store.getState().warnings, [warning]);
+      const count = of(EVENTS.PROJECT_CHANGED).length;
+      equal(count, 1, "狀態有變化時應發事件");
+      await store.checkStatus();
+      equal(of(EVENTS.PROJECT_CHANGED).length, count, "狀態未變化時不重發事件");
+      store.destroy();
+    });
+
+    test("checkStatus 與 sync 收到 PROJECT_MISMATCH 時回報 error", async () => {
+      const { api, store, of } = await setup();
+      api.getProjectStatus = async () => {
+        throw new ApiError("已開啟另一個專案", { status: 409, code: "PROJECT_MISMATCH" });
+      };
+      await store.checkStatus();
+      equal(store.getState().saveState, "error");
+      equal(of(EVENTS.SAVE_CHANGED).at(-1).error.code, "PROJECT_MISMATCH");
+      store.destroy();
     });
 
     test("編輯失敗回 null、不丟例外，save:changed 帶錯誤", async () => {
@@ -476,6 +528,27 @@
       const api = createHttpApi({ fetchImpl: async () =>
         new Response('{"id":"p"}', { status: 200, headers: { "X-Project-Path": encodeURIComponent(path) } }) });
       equal(await api.getOpenProject(), { path, project: { id: "p" } });
+    });
+
+    test("api.js：設定專案 ID 後，patchSegment 有帶 X-Project-Id，openProject 沒有帶", async () => {
+      const calls = [];
+      const api = createHttpApi({
+        fetchImpl: async (url, init) => {
+          calls.push({ url, headers: init.headers });
+          return new Response("{}", { status: 200 });
+        },
+      });
+      api.setProjectId("proj-123");
+      await api.patchSegment("S0001", { locked: true });
+      await api.getProjectStatus();
+      await api.openProject("/x/project.smartcut.json");
+      await api.newProject({ video: "/a.mp4", srt: "/a.srt", outline: "/a.docx" });
+      await api.getOpenProject();
+      equal(calls[0].headers["X-Project-Id"], "proj-123");
+      equal(calls[1].headers["X-Project-Id"], "proj-123");
+      equal(calls[2].headers["X-Project-Id"], undefined);
+      equal(calls[3].headers["X-Project-Id"], undefined);
+      equal(calls[4].headers["X-Project-Id"], undefined);
     });
 
     test("快捷鍵：滑鼠點過的按鈕按空白鍵只觸發快捷鍵；鍵盤焦點按 K 照常", async () => {

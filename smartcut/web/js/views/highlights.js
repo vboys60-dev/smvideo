@@ -7,6 +7,7 @@
 import { h, clear } from "../../components/dom.js";
 import { confirmDialog } from "../../components/modal.js";
 import { emptyState } from "../../components/placeholder.js";
+import { buildGroups } from "../../components/segment_layer.js";
 import { EVENTS, effectiveSpan } from "../store.js";
 import { formatDuration, formatTime } from "../util/time.js";
 
@@ -493,6 +494,7 @@ function nudgePanel(env) {
   }
   const span = effectiveSpan(focus);
   const mediaMs = project.media?.duration_ms ?? null;
+  const groups = buildGroups(cues);
   const unit = env.units.find((u) => u.id === focus.unit_id);
   const sideRow = (key, label) =>
     h(
@@ -501,7 +503,7 @@ function nudgePanel(env) {
       h("span", { class: "v-highlights-side-label" }, label),
       h("span", { class: "mono v-highlights-side-time" }, formatTime(key === "start" ? span.start_ms : span.end_ms, { digits: 1 })),
       ["cue-", "fine-", "fine+", "cue+"].map((action) => {
-        const next = computeNudge(span, key, action, cues, mediaMs);
+        const next = computeNudge(span, key, action, groups, mediaMs);
         return h(
           "button",
           {

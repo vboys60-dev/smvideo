@@ -37,10 +37,17 @@ const query = (params) =>
 const KEEPALIVE_CHARS = 20_000; // 瀏覽器限制 keepalive 請求最多 64KB（中文一字 3 bytes）
 
 export function createHttpApi({ baseUrl = "", fetchImpl } = {}) {
-  async function send(method, path, { json, body, headers = {}, keepalive = false } = {}) {
-    const init = { method, headers, credentials: "same-origin", keepalive };
+  let projectId = null;
+
+  async function send(method, path, { json, body, headers = {}, keepalive = false, withProject = true } = {}) {
+    const init = {
+      method,
+      headers: withProject && projectId ? { "X-Project-Id": projectId, ...headers } : { ...headers },
+      credentials: "same-origin",
+      keepalive,
+    };
     if (json !== undefined) {
-      init.headers = { "Content-Type": "application/json", ...headers };
+      init.headers = { "Content-Type": "application/json", ...init.headers };
       init.body = JSON.stringify(json);
     } else if (body !== undefined) init.body = body;
     let response;
@@ -59,19 +66,26 @@ export function createHttpApi({ baseUrl = "", fetchImpl } = {}) {
   const patch = (path, json) => call("PATCH", path, { json });
 
   return {
+    setProjectId(value) {
+      projectId = value ?? null;
+    },
     // 專案
     health: () => get("/api/health"),
     env: () => get("/api/env"),
-    newProject: (request) => post("/api/project/new", request),
+    newProject: (request) => call("POST", "/api/project/new", { json: request, withProject: false }),
     openProject: (path, { discardUnsaved = false } = {}) =>
-      post("/api/project/open", discardUnsaved ? { path, discard_unsaved: true } : { path }),
+      call("POST", "/api/project/open", {
+        json: discardUnsaved ? { path, discard_unsaved: true } : { path },
+        withProject: false,
+      }),
     getProject: () => get("/api/project"),
     /** 目前的專案與專案檔路徑（標頭 X-Project-Path）。 */
     async getOpenProject() {
-      const response = await send("GET", "/api/project");
+      const response = await send("GET", "/api/project", { withProject: false });
       const path = response.headers.get("X-Project-Path");
       return { path: path === null ? null : decodeURIComponent(path), project: await response.json() };
     },
+    getProjectStatus: () => get("/api/project/status"),
     /** 整份取代 project.ui（介面狀態）。 */
     putProjectUi: (ui) =>
       call("PUT", "/api/project/ui", {

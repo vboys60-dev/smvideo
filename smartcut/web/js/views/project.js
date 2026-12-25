@@ -1,7 +1,7 @@
 // 專案畫面（T31）：新增專案（影片／逐字稿／大綱）、開啟既有專案、分析進度與取消、
 // 最近專案、環境檢查、解析警告。介面與慣例見 docs/frontend.md。
 import { h, clear, formatBytes } from "../../components/dom.js";
-import { confirmDialog } from "../../components/modal.js";
+import { confirmDialog, openModal } from "../../components/modal.js";
 import { createProgress } from "../../components/progress.js";
 import { toast, toastError } from "../../components/toast.js";
 import { EVENTS, pendingCount } from "../store.js";
@@ -211,6 +211,15 @@ function build(ctx) {
     );
   }
 
+  const normDir = (d) => d.trim().replace(/[/\\]+$/, "");
+  const defaultOutDir = (videoPath) => {
+    const s = videoPath.trim();
+    const slash = Math.max(s.lastIndexOf("/"), s.lastIndexOf("\\"));
+    const dot = s.lastIndexOf(".");
+    const base = dot > slash + 1 ? s.slice(0, dot) : s;
+    return `${base}_剪輯輸出`;
+  };
+
   async function create() {
     const missing = REQUIRED.filter((key) => !form[key].trim());
     for (const key of REQUIRED) inputs[key].classList.toggle("is-invalid", missing.includes(key));
@@ -225,6 +234,15 @@ function build(ctx) {
       outline: form.outline.trim(),
       output_dir: form.outputDir.trim() || null,
     };
+    const current = project();
+    const targetDir = normDir(request.output_dir || defaultOutDir(request.video));
+    if (current && targetDir && targetDir === normDir(current.output_dir ?? "")) {
+      const ok = await confirmDialog(
+        "輸出資料夾與目前開啟的專案相同。這會建立沒有修改的新專案，舊專案檔會改名保留。若要保留既有修改，請改按「重新分析」。確定要繼續嗎？",
+        { title: "建立新專案", okLabel: "建立新專案", signal },
+      );
+      if (!ok || signal.aborted) return;
+    }
     creating = true;
     refreshAll();
     try {
@@ -247,6 +265,41 @@ function build(ctx) {
   }
 
   async function reanalyze() {
+    const p = project();
+    if (!p) return;
+    const changed = REQUIRED.filter((key) => form[key].trim() !== (p.inputs?.[key]?.path ?? ""));
+    if (changed.length) {
+      const body = h(
+        "div",
+        { class: "stack" },
+        h("p", {}, "重新分析只會讀取目前專案登記的檔案，不會採用表單中變更的路徑："),
+        h(
+          "ul",
+          {},
+          REQUIRED.map((key) =>
+            h("li", {}, `${LABELS[key]}：`, h("span", { class: "mono" }, p.inputs?.[key]?.path ?? "")),
+          ),
+        ),
+        h("p", {}, "要更換內容並保留修改，請用新檔覆蓋原本登記的檔案，再按「重新分析」。"),
+      );
+      const { result } = openModal({
+        title: "表單路徑與目前專案不同",
+        body,
+        signal,
+        actions: [
+          { label: "關閉", value: "close" },
+          { label: "還原表單", value: "restore", primary: true },
+        ],
+      });
+      if ((await result) === "restore" && !signal.aborted) {
+        const latest = project();
+        if (latest) {
+          for (const key of REQUIRED) setField(key, latest.inputs?.[key]?.path ?? "");
+          setField("outputDir", latest.output_dir ?? "");
+        }
+      }
+      return;
+    }
     try {
       await store.startAnalyze({ keep_edits: true });
     } catch (error) {

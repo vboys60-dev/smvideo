@@ -434,6 +434,7 @@ export async function createMockApi({
   // ---- API -----------------------------------------------------------------
 
   return {
+    setProjectId() {},
     async health() {
       await step();
       return { ok: true, version: "mock", contract_version: "2.0.0" };
@@ -482,6 +483,11 @@ export async function createMockApi({
     async getOpenProject() {
       await step();
       return { path: projectPath, project: clone(need()) };
+    },
+    async getProjectStatus() {
+      await step();
+      need();
+      return { dirty: false, save_error: null, changed_on_disk: false, warnings: [] };
     },
     async putProjectUi(ui) {
       await step();

@@ -3,6 +3,7 @@ import { createStore, EVENTS, pendingCount } from "./store.js";
 import { createHttpApi } from "./api.js";
 import { createHost } from "./host.js";
 import { h, clear } from "../components/dom.js";
+import { confirmDialog } from "../components/modal.js";
 import { emptyState } from "../components/placeholder.js";
 import { toast, toastError } from "../components/toast.js";
 
@@ -16,7 +17,7 @@ export const TABS = [
   { id: "render", label: "輸出", views: ["render"], requiresProject: true },
 ];
 
-const SAVE_TEXT = { idle: "已儲存", saving: "儲存中…", saved: "已儲存", error: "儲存失敗" };
+const SAVE_TEXT = { idle: "已儲存", saving: "儲存中…", sent: "儲存中…", saved: "已儲存", error: "儲存失敗" };
 const styles = new Map();
 
 function loadStyle(href) {
@@ -179,14 +180,34 @@ export function createRouter({
   };
 }
 
+async function reloadFromDisk(store) {
+  const { projectPath } = store.getState();
+  if (!projectPath) return;
+  const ok = await confirmDialog(
+    "專案檔已被其他程式修改。重新載入會改用磁碟上的最新版本；若這裡有未存的修改，系統已另存一份（project.smartcut.未存的修改.json）以免覆寫。確定要重新載入嗎？",
+    { title: "重新載入專案", okLabel: "重新載入" },
+  );
+  if (!ok) return;
+  try {
+    await store.openProject(projectPath, { discardUnsaved: true });
+    toast("已重新載入專案", { type: "success" });
+  } catch (error) {
+    toastError(error, "重新載入失敗");
+  }
+}
+
 function renderStatus(el, store, mock) {
-  const { project, saveState, reanalyzeNeeded } = store.getState();
+  const { project, saveState, reanalyzeNeeded, diskChanged } = store.getState();
   const pending = pendingCount(project);
   clear(el).append(
     ...[
       mock ? h("span", { class: "badge badge-info" }, "模擬模式") : null,
       project ? h("span", { class: "app-project-name", title: project.name }, project.name) : null,
       project ? h("span", { class: `app-save app-save-${saveState}` }, SAVE_TEXT[saveState]) : null,
+      project && diskChanged ? h("span", { class: "badge badge-warn" }, "專案檔已被其他程式修改") : null,
+      project && diskChanged
+        ? h("button", { type: "button", class: "btn btn-small", onclick: () => reloadFromDisk(store) }, "重新載入")
+        : null,
       reanalyzeNeeded ? h("span", { class: "badge badge-warn" }, "需要重新分析") : null,
       project
         ? h("span", { class: `badge${pending ? " badge-pending" : ""}` }, `待確認 ${pending}`)
@@ -235,6 +256,8 @@ async function boot() {
   const store = createStore(api);
   // 關閉或重新整理前，把還在等待的介面狀態送出去
   window.addEventListener("pagehide", () => store.saveUiNow());
+  // 視窗回到焦點時檢查專案檔與大綱是否被外部程式修改
+  window.addEventListener("focus", () => store.checkStatus());
   const host = createHost(api);
 
   nav.append(...TABS.map((t) => h("a", { class: "app-tab", href: `#/${t.id}`, dataset: { tab: t.id } }, t.label)));

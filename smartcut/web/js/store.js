@@ -100,6 +100,7 @@ const initialState = () => ({
   project: null,
   projectPath: null,
   warnings: [],
+  diskChanged: false,
   cues: [],
   estimates: null,
   reanalyzeNeeded: false,
@@ -130,9 +131,9 @@ const sameProject = (a, b) =>
 
 /**
  * @param {object} api createHttpApi() 或 createMockApi() 的回傳值。
- * @param {{pollMs?: number, syncDelayMs?: number, uiDelayMs?: number}} [options]
+ * @param {{pollMs?: number, syncDelayMs?: number, uiDelayMs?: number, statusDelayMs?: number}} [options]
  */
-export function createStore(api, { pollMs = 500, syncDelayMs = 300, uiDelayMs = 500 } = {}) {
+export function createStore(api, { pollMs = 500, syncDelayMs = 300, uiDelayMs = 500, statusDelayMs = 1300 } = {}) {
   let state = initialState();
   const listeners = new Map();
   const tracking = new Map();
@@ -141,6 +142,7 @@ export function createStore(api, { pollMs = 500, syncDelayMs = 300, uiDelayMs = 
   let generation = 0;
   let syncTimer = null;
   let uiTimer = null; // 不是 null＝project.ui 有還沒送出的變更
+  let statusTimer = null;
   let destroyed = false;
 
   // ---- 事件 ----------------------------------------------------------------
@@ -212,6 +214,50 @@ export function createStore(api, { pollMs = 500, syncDelayMs = 300, uiDelayMs = 
     syncTimer = setTimeout(() => sync(), syncDelayMs);
   }
 
+  function scheduleStatus() {
+    clearTimeout(statusTimer);
+    statusTimer = setTimeout(() => checkStatus(), statusDelayMs);
+  }
+
+  /** 檢查伺服器存檔狀態、磁碟專案檔是否被外部修改，以及目前有效的警告。 */
+  async function checkStatus() {
+    clearTimeout(statusTimer);
+    statusTimer = null;
+    if (!state.project || destroyed || !api.getProjectStatus) return null;
+    const started = generation;
+    let status;
+    try {
+      status = await api.getProjectStatus();
+    } catch (error) {
+      if (destroyed || started !== generation) return null;
+      if (error?.code === "PROJECT_MISMATCH") {
+        if (state.saveState !== "error") setSave("error", error);
+      } else {
+        console.warn("檢查專案狀態失敗", error);
+      }
+      return null;
+    }
+    if (destroyed || started !== generation || !state.project) return null;
+
+    const warnings = status.warnings ?? [];
+    const diskChanged = Boolean(status.changed_on_disk);
+    const metaChanged =
+      diskChanged !== state.diskChanged || JSON.stringify(warnings) !== JSON.stringify(state.warnings);
+    if (metaChanged) {
+      set({ warnings, diskChanged });
+      changed([{ type: "status" }], "status");
+    }
+
+    if (status.save_error) {
+      if (state.saveState !== "error") setSave("error", new Error(status.save_error));
+    } else if (status.dirty) {
+      scheduleStatus();
+    } else if (!pendingEdits) {
+      setSave("saved");
+    }
+    return status;
+  }
+
   /** 重新抓整份專案，同步伺服器端的連帶變更（issues、flags、cutlist 重建…）。 */
   function sync(reason = "sync") {
     clearTimeout(syncTimer);
@@ -225,7 +271,11 @@ export function createStore(api, { pollMs = 500, syncDelayMs = 300, uiDelayMs = 
         set({ project, reanalyzeNeeded: Boolean(project.reanalyze_needed) });
         changed([{ type: "all" }], reason);
       } catch (error) {
-        console.warn("同步專案失敗", error);
+        if (error?.code === "PROJECT_MISMATCH") {
+          if (state.saveState !== "error") setSave("error", error);
+        } else {
+          console.warn("同步專案失敗", error);
+        }
       }
     });
   }
@@ -256,7 +306,16 @@ export function createStore(api, { pollMs = 500, syncDelayMs = 300, uiDelayMs = 
     return enqueue(async () => {
       if (destroyed || requestedFor !== generation || uiTimer === null) return;
       uiTimer = null;
-      await api.putProjectUi(state.project.ui).catch((error) => console.warn("儲存介面狀態失敗", error));
+      try {
+        await api.putProjectUi(state.project.ui);
+        if (!destroyed && requestedFor === generation) scheduleStatus();
+      } catch (error) {
+        if (error?.code === "PROJECT_MISMATCH") {
+          if (state.saveState !== "error") setSave("error", error);
+        } else {
+          console.warn("儲存介面狀態失敗", error);
+        }
+      }
     });
   }
 
@@ -274,11 +333,12 @@ export function createStore(api, { pollMs = 500, syncDelayMs = 300, uiDelayMs = 
     await queue;
     if (syncTimer !== null) await sync();
     await queue;
+    if (statusTimer !== null) await checkStatus();
   }
 
   // ---- 專案 ----------------------------------------------------------------
 
-  async function setProject(project, { path = null, warnings = [], reason }) {
+  async function setProject(project, { path = null, warnings = [], diskChanged = false, reason }) {
     const sameId = project && state.project?.id === project.id;
     if (!sameId) {
       generation += 1; // 換專案：還在排隊的舊編輯作廢
@@ -287,6 +347,9 @@ export function createStore(api, { pollMs = 500, syncDelayMs = 300, uiDelayMs = 
     }
     clearTimeout(syncTimer);
     syncTimer = null;
+    clearTimeout(statusTimer);
+    statusTimer = null;
+    api.setProjectId?.(project?.id ?? null);
     let cues = [];
     let estimates = null;
     if (project) {
@@ -296,8 +359,14 @@ export function createStore(api, { pollMs = 500, syncDelayMs = 300, uiDelayMs = 
       ]);
     }
     set({
-      project: sameId ? keepUi(project) : project, projectPath: path, warnings, cues, estimates,
+      project: sameId ? keepUi(project) : project,
+      projectPath: path,
+      warnings,
+      diskChanged,
+      cues,
+      estimates,
       reanalyzeNeeded: Boolean(project?.reanalyze_needed), // 以伺服器存的為準，重開專案也還在
+      ...(!pendingEdits ? { saveState: "idle" } : {}),
     });
     if (!sameId) {
       const { active_product: product } = project?.ui ?? {};
@@ -323,8 +392,17 @@ export function createStore(api, { pollMs = 500, syncDelayMs = 300, uiDelayMs = 
       if (error.code !== "NO_PROJECT") throw error;
     }
     const { project, path } = current;
-    const warnings = project?.id === state.project?.id ? state.warnings : [];
-    await setProject(project, { path, warnings, reason });
+    api.setProjectId?.(project?.id ?? null);
+    let warnings = [];
+    let diskChanged = false;
+    if (project) {
+      const status = await api.getProjectStatus?.().catch(() => null);
+      if (status) {
+        warnings = status.warnings ?? [];
+        diskChanged = Boolean(status.changed_on_disk);
+      }
+    }
+    await setProject(project, { path, warnings, diskChanged, reason });
     return project;
   }
 
@@ -350,7 +428,11 @@ export function createStore(api, { pollMs = 500, syncDelayMs = 300, uiDelayMs = 
 
   async function save() {
     await flush();
-    return api.saveProject();
+    const res = await api.saveProject();
+    clearTimeout(statusTimer);
+    statusTimer = null;
+    setSave("saved");
+    return res;
   }
 
   // ---- 編輯 ----------------------------------------------------------------
@@ -366,10 +448,17 @@ export function createStore(api, { pollMs = 500, syncDelayMs = 300, uiDelayMs = 
     setSave("saving");
     return enqueue(async () => {
       let failed = false;
+      let stale = false;
       try {
-        if (requestedFor !== generation) return null; // 期間換了專案
+        if (requestedFor !== generation) {
+          stale = true;
+          return null; // 期間換了專案
+        }
         const response = await run();
-        if (requestedFor !== generation) return response;
+        if (requestedFor !== generation) {
+          stale = true;
+          return response;
+        }
         set({ project: merge(state.project, response.item) });
         if (response.reanalyze_needed) set({ reanalyzeNeeded: true });
         if (response.estimates && Object.keys(response.estimates).length) setEstimates(response.estimates);
@@ -382,7 +471,10 @@ export function createStore(api, { pollMs = 500, syncDelayMs = 300, uiDelayMs = 
         return null;
       } finally {
         pendingEdits -= 1;
-        if (!pendingEdits && !failed) setSave("saved");
+        if (!pendingEdits && !failed && !stale) {
+          setSave("sent");
+          scheduleStatus();
+        }
       }
     });
   }
@@ -689,13 +781,14 @@ export function createStore(api, { pollMs = 500, syncDelayMs = 300, uiDelayMs = 
     destroyed = true;
     clearTimeout(syncTimer);
     clearTimeout(uiTimer);
+    clearTimeout(statusTimer);
     listeners.clear();
   }
 
   return {
     getState: () => state,
     on, off, once, emit,
-    loadCurrent, reload, openProject, newProject, save, flush,
+    loadCurrent, reload, openProject, newProject, save, flush, checkStatus,
     patchOutlineNode, patchSegment, patchGap, patchRemoval, addRemoval, applyEdits,
     setSelections, setNodesIncluded,
     patchHighlight, setHighlightOrder, regenerateHighlights,

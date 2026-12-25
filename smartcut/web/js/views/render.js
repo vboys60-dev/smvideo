@@ -805,6 +805,9 @@ export function mount(el, ctx) {
     if (store.getState().reanalyzeNeeded) blockers.push("需要先重新分析。");
 
     const notices = [];
+    for (const w of store.getState().warnings ?? []) {
+      if (w.code === "INPUT_CHANGED" && w.message) notices.push(w.message);
+    }
     if (S.notice) notices.push(S.notice);
     else if (review?.confirmed_hash && !review.up_to_date) {
       notices.push("上次確認之後內容又有修改，需要重新確認。");
@@ -1144,6 +1147,7 @@ export function mount(el, ctx) {
   );
 
   dispose = () => clearTimeout(S.timer);
+  store.checkStatus();
   renderAll();
   refresh();
 }

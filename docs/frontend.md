@@ -131,7 +131,7 @@ export function unmount() {
 
 ## 4. store
 
-`createStore(api, { pollMs = 500, syncDelayMs = 300 })`，view 從 `ctx.store` 取得。
+`createStore(api, { pollMs = 500, syncDelayMs = 300, uiDelayMs = 500, statusDelayMs = 1300 })`，view 從 `ctx.store` 取得。
 
 ### 4.1 狀態 `getState()`（唯讀）
 
@@ -139,7 +139,8 @@ export function unmount() {
 |---|---|
 | `project` | `Project` 或 null |
 | `projectPath` | 專案檔路徑（啟動時取自 `GET /api/project` 的 `X-Project-Path`） |
-| `warnings` | 開啟／建立時 `ProjectOpened` 的警告；啟動時直接讀到的專案是空陣列 |
+| `warnings` | 開啟／建立時 `ProjectOpened` 的警告，或啟動／`checkStatus()` 由 `GET /api/project/status` 取得的警告（含即時比對大綱變更） |
+| `diskChanged` | `bool`；專案檔是否在上次讀寫後被外部程式修改（由 `GET /api/project/status` 更新） |
 | `cues` | `Cue[]`（原文；要套用錯字修正用 `ctx.api.getCues({fixed: true})`） |
 | `estimates` | `LengthEstimates` 或 null |
 | `reanalyzeNeeded` | 大綱或分析參數改了、要重新分析才生效；載入與同步時以 `project.reanalyze_needed` 為準 |
@@ -147,7 +148,7 @@ export function unmount() {
 | `playhead` | `{ms, playing, source}` |
 | `activeProduct`、`activeKey` | 目前檢視的成品（預設 `condensed`）與單支輸出 key |
 | `jobs` | `{id: Job}` |
-| `saveState` | `idle`／`saving`／`saved`／`error` |
+| `saveState` | `idle`／`saving`／`sent`／`saved`／`error`（編輯送出後先轉 `sent`，約 1.3 秒後經 `checkStatus()` 確認寫檔才轉 `saved`） |
 
 不要修改拿到的物件。store 每次更新都換新的物件參照，所以可以用 `===` 判斷某一列有沒有變；
 不要跨事件保留舊的陣列或物件，重新從 `getState()` 讀。
@@ -159,7 +160,7 @@ export function unmount() {
 | 事件 | detail | 何時 |
 |---|---|---|
 | `project:loaded` | `{project, path, reason}`；reason：`startup`／`open`／`new`／`reload`／`analyze` | 整份專案換掉（`project` 可能是 null）。整頁重畫 |
-| `project:changed` | `{project, changes: [{type, id?}], reason, reanalyzeNeeded}`；reason：`edit`／`sync`／`render`／`llm` | 局部修改。type：`node`、`segment`、`gap`、`removal`、`selections`（id=成品）、`highlight`、`highlights`、`typo`、`settings`、`outputs`、`student`、`suggestion`、`review`、`all` |
+| `project:changed` | `{project, changes: [{type, id?}], reason, reanalyzeNeeded}`；reason：`edit`／`sync`／`render`／`llm`／`status` | 局部修改。type：`node`、`segment`、`gap`、`removal`、`selections`（id=成品）、`highlight`、`highlights`、`typo`、`settings`、`outputs`、`student`、`suggestion`、`review`、`status`、`all` |
 | `selection:changed` | `{items, source}` | 反白項目改變 |
 | `playhead:changed` | `{ms, playing, source}` | 播放中每個畫格可能一次，處理要輕 |
 | `job:update` | `{job}` | 每次輪詢與結束時 |
@@ -199,6 +200,7 @@ export function unmount() {
 |---|---|
 | `openProject(path, { discardUnsaved })`、`newProject(request)` | 回 `ProjectOpened` |
 | `save()` | 立即存檔 |
+| `checkStatus()` | 查詢 `GET /api/project/status`，更新 `warnings` 與 `diskChanged`（有變化才發 `project:changed`），並同步自動存檔結果與 `PROJECT_MISMATCH` |
 | `reload()` | 直接用 `ctx.api` 改了專案（CSV 匯回、LLM 匯入）之後重新載入 |
 | `flush()` | 等排隊中的編輯與同步完成 |
 | `confirm(hash)` | `POST /api/confirm` |
