@@ -48,10 +48,15 @@ def _analyze_job(state: ServerState, snapshot: Project, generation: int):
             if state.generation != generation:
                 raise JobFailed("分析期間專案已經換掉，結果沒有套用")
             current = state.require()
-            # 分析期間只有 ui 能改；輸出資料夾以專案檔所在處為準；分析後需要重新確認
+            # 分析期間只有 ui 與 last_render（輸出完成寫回）可能變動；輸出資料夾以專案檔所在處為準；分析後需要重新確認
             state.commit(
                 result.model_copy(
-                    update={"ui": current.ui, "output_dir": current.output_dir, "review": ReviewState()}
+                    update={
+                        "ui": current.ui,
+                        "output_dir": current.output_dir,
+                        "last_render": current.last_render,
+                        "review": ReviewState(),
+                    }
                 ),
                 save_now=True,
             )

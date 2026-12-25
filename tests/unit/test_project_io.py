@@ -272,6 +272,34 @@ def test_inputs_found_through_relative_paths_after_moving_folder(
     assert all(w.path for w in warnings)
 
 
+def test_save_preserves_rel_path_when_inputs_missing_after_move(
+    tmp_path: Path, example_project_data: dict[str, Any]
+) -> None:
+    folder, project = _prepare(tmp_path / "原位置", example_project_data)
+    pio.save_project(project, project_file(folder))
+
+    new_folder = tmp_path / "搬到這裡" / "課程"
+    new_folder.mkdir(parents=True)
+    new_proj = project_file(new_folder)
+    shutil.move(str(project_file(folder)), str(new_proj))
+    stash = tmp_path / "暫存素材"
+    shutil.move(str(folder / "素材"), str(stash))
+
+    loaded, warnings = pio.load_project(new_proj)
+    assert _codes(warnings) == [ProjectWarningCode.INPUT_MISSING] * 3
+
+    pio.save_project(loaded, new_proj)
+    pio.save_project(loaded, new_proj)
+
+    shutil.move(str(stash), str(new_folder / "素材"))
+    relocated, warnings_after = pio.load_project(new_proj)
+
+    assert _codes(warnings_after) == [ProjectWarningCode.INPUT_RELOCATED] * 3
+    assert relocated.inputs.video.path == str(new_folder / "素材" / "2026-12-21小法課程.mp4")
+    assert relocated.inputs.srt.path == str(new_folder / "素材" / "2026-12-21小法課程.srt")
+    assert relocated.inputs.outline.path == str(new_folder / "素材" / "2026-12-21小法課程內容.docx")
+
+
 def test_missing_input_is_reported_not_raised(prepared: tuple[Path, Project]) -> None:
     folder, project = prepared
     path = project_file(folder)
@@ -516,6 +544,11 @@ def _edit_item_time(p: Project) -> None:
     item.edited = True
 
 
+def _edit_item_student_note(p: Project) -> None:
+    item = next(i for u in p.outline.units for i in u.items if i.edited)
+    item.student_note = None if item.student_note is not None else "學生版編註"
+
+
 AFFECTING: dict[str, Callable[[Project], None]] = {
     "cutlist segment effective": _shift_segment,
     "gap decision": _flip_gap,
@@ -537,6 +570,7 @@ AFFECTING: dict[str, Callable[[Project], None]] = {
     "settings.heuristics.unreviewed_policy": _unreviewed_gap,
     "outline edited unit title": _edit_unit_title,
     "outline edited item time": _edit_item_time,
+    "outline edited item student_note": _edit_item_student_note,
 }
 
 
@@ -638,6 +672,42 @@ def test_hash_ignores_ui_even_with_big_change(base: Project) -> None:
     changed = base.model_copy(deep=True)
     changed.ui = {"anything": list(range(1000))}
     assert pio.compute_confirm_hash(changed) == before
+
+
+def test_edited_item_student_note_confirm_hash_and_student_variant(base: Project, example_cues: list) -> None:
+    from smartcut.core.plan import plan_outputs
+
+    def _item(p: Project):
+        return next(i for u in p.outline.units for i in u.items if i.id == "U08-02")
+
+    base.student.mode = StudentMode.CUT
+    _item(base).edited = True
+    assert _item(base).student_note is not None
+
+    # 改文字內容但維持非 None：hash 不變（布林，不是文字）
+    reworded = base.model_copy(deep=True)
+    _item(reworded).student_note = "另一段編註文字"
+    assert pio.compute_confirm_hash(reworded) == pio.compute_confirm_hash(base)
+
+    # 清空 student_note：hash 必須改變；再新增回來：hash 變回原值
+    cleared = base.model_copy(deep=True)
+    _item(cleared).student_note = None
+    assert pio.compute_confirm_hash(cleared) != pio.compute_confirm_hash(base)
+
+    readded = cleared.model_copy(deep=True)
+    _item(readded).student_note = "重新加上編註"
+    assert pio.compute_confirm_hash(readded) != pio.compute_confirm_hash(cleared)
+    assert pio.compute_confirm_hash(readded) == pio.compute_confirm_hash(base)
+
+    # 只在 outputs.student_variant=True（學生版）時才影響輸出規劃
+    base.outputs.student_variant = False
+    cleared.outputs.student_variant = False
+    assert plan_outputs(base, example_cues, None) == plan_outputs(cleared, example_cues, None)
+
+    base.outputs.student_variant = True
+    cleared.outputs.student_variant = True
+    assert pio.compute_confirm_hash(cleared) != pio.compute_confirm_hash(base)
+    assert plan_outputs(base, example_cues, None) != plan_outputs(cleared, example_cues, None)
 
 
 def test_input_content_change_changes_hash_but_path_does_not() -> None:

@@ -218,6 +218,28 @@ def test_analyze_failure_keeps_project(opened, facade):  # noqa: F811
     assert opened.get("/api/project").json() == before
 
 
+def test_analyze_preserves_last_render_written_during_analyze(opened, facade, project_path):  # noqa: F811
+    from smartcut.core.models import RenderResult, RenderStatus
+    from smartcut.server.routes_jobs import _save_results
+
+    facade.gate.clear()
+    response = opened.post("/api/analyze", json={"keep_edits": True})
+    assert response.status_code == 202
+    job = response.json()
+    wait_job(opened, job["id"], until={"running"})
+
+    new_results = [RenderResult(key="condensed", status=RenderStatus.DONE, duration_ms=12345)]
+    server = opened.app.state.server
+    _save_results(server, new_results, server.generation)
+    assert read_project(project_path).last_render == new_results
+
+    facade.gate.set()
+    done = wait_job(opened, job["id"])
+    assert done["status"] == "done"
+    assert read_project(project_path).last_render == new_results
+    assert opened.get("/api/project").json()["last_render"][0]["duration_ms"] == 12345
+
+
 def test_analyze_missing_input(opened, project_path):  # noqa: F811
     (project_path.parent.parent / "大綱.docx").unlink()
     response = opened.post("/api/analyze")

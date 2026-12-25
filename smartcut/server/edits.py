@@ -55,7 +55,7 @@ _NODE_FIELDS: dict[type, frozenset[str]] = {
     Item: frozenset({"title", "ranges", "desc", "student_note"}),
 }
 _NOT_NULL = ("title", "ranges", "unit_nos", "desc")
-_TIME_FIELDS = frozenset({"range", "ranges", "student_note"})  # 改了要重建剪輯清單
+_TIME_FIELDS = frozenset({"range", "ranges", "student_note", "unit_nos"})  # 改了要重建剪輯清單
 
 
 # ---------------------------------------------------------------------------
