@@ -1,6 +1,6 @@
 # smartcut 本機 REST API
 
-> 契約版本 **3.1.0**。型別名稱都是 `smartcut/core/models.py` 的模型，JSON Schema 在 `contracts/schemas/<型別>.json`。
+> 契約版本 **3.2.0**。型別名稱都是 `smartcut/core/models.py` 的模型，JSON Schema 在 `contracts/schemas/<型別>.json`。
 > 伺服器（T24）照本文件實作；前端（T16 的 `web/js/api.js` 與 `mock_api.js`）照本文件呼叫。修改規則見 `docs/contracts.md` 第 1 節。
 
 ## 1. 共同規則
@@ -32,6 +32,7 @@
   | 404 | `NOT_FOUND` | ID 或檔案不存在 |
   | 409 | `CONFIRM_REQUIRED` | 尚未確認，或確認後又有修改（hash 不一致） |
   | 409 | `HASH_MISMATCH` | `POST /api/confirm` 送的 hash 不是目前的 hash |
+  | 409 | `REANALYZE_REQUIRED` | `POST /api/confirm`：大綱或分析參數改過、剪輯清單尚未重建，須先重新分析再確認（v3.2.0） |
   | 409 | `INPUT_CHANGED` | 來源影片內容與分析時不同（v2.5.0）。須重新分析並確認後再輸出 |
 | 409 | `JOB_RUNNING` | 已有同類工作在執行（分析中不能編輯剪輯清單、渲染中不能再開渲染） |
   | 412 | `LLM_UNAVAILABLE` | 沒有安裝 `smartcut[llm]` 或沒有金鑰；或指定的 CLI 未安裝、不支援自動執行 |
@@ -49,6 +50,7 @@
 
 - **編輯回應**：所有修改專案的 PATCH／PUT／POST 端點都回 `EditResponse`：
   `{"item": <更新後的物件>, "estimates": LengthEstimates, "reanalyze_needed": bool}`。
+  回應中的 `reanalyze_needed` 只表示**這次編輯**是否需要重新分析；專案的累積狀態記在 `Project.reanalyze_needed`（v3.2.0）。
   `estimates` 是 `{"unit_clips": {"count", "total_ms"}, "axis_clips": …, "condensed": …, "highlights": …}`。
 - **PATCH 語意**：只套用請求本文中**有出現**的欄位；明確送 `null` 代表清除（例如 `SegmentPatch.user: null` 清除手動調整）。
 - **自動存檔**：每次成功修改後 debounce 1 秒寫入專案檔，並更新 `updated_at`。
@@ -89,7 +91,7 @@ index.html 一律用相對路徑引用。
 
 | 方法 | 路徑 | 請求 | `EditResponse.item` | 說明 |
 |---|---|---|---|---|
-| PATCH | `/api/outline/nodes/{node_id}` | `OutlineNodePatch` | `Axis`／`Unit`／`Item` | 設 `edited=true`。改到時間時，伺服器以快取的靜音結果重建 cutlist（`build_cutlist(prev=舊 cutlist)`）；沒有快取時 `reanalyze_needed=true` |
+| PATCH | `/api/outline/nodes/{node_id}` | `OutlineNodePatch` | `Axis`／`Unit`／`Item` | 設 `edited=true`。改到時間時，伺服器以快取的靜音結果重建 cutlist（`build_cutlist(prev=舊 cutlist)`）；沒有快取時 `reanalyze_needed=true`，並將 `Project.reanalyze_needed` 設為 `true` 存進專案、同時作廢舊確認（清空 `review`）（v3.2.0） |
 | PATCH | `/api/segments/{id}` | `SegmentPatch` | `Segment` | 改 `user` 時自動 `locked=true`；切點落在句子中間時加 `MID_CUE_MANUAL`；`verdict` 送出時 `match.method=user` |
 | PATCH | `/api/gaps/{id}` | `GapPatch` | `Gap` | |
 | PATCH | `/api/removals/{id}` | `RemovalPatch` | `Removal` | |
@@ -100,7 +102,7 @@ index.html 一律用相對路徑引用。
 | PUT | `/api/highlights/order` | `OrderRequest` | `EditResponse` | 拖曳排序（v2.2.0 更正：和其他修改端點一樣回 `EditResponse`） |
 | POST | `/api/highlights/regenerate` | — | `EditResponse` | 重新產生候選（保留 `source=user` 與使用者調整過的候選） |
 | PATCH | `/api/typos/{id}` | `TypoPatch` | `TypoCandidate` | `decision=fixed` 且沒有 `fixed_text` 時用 `suggestion`；`add_to_dict=true` 時寫入錯字詞庫 |
-| PUT | `/api/settings` | `Settings` | `Settings` | 改了 `silence` 或 `heuristics` 時 `reanalyze_needed=true` |
+| PUT | `/api/settings` | `Settings` | `Settings` | 改了 `silence` 或 `heuristics`（`unreviewed_policy` 除外）時 `reanalyze_needed=true`，並將 `Project.reanalyze_needed` 設為 `true` 存進專案、同時作廢舊確認（清空 `review`）（v3.2.0） |
 | PUT | `/api/outputs` | `Outputs` | `Outputs` | 成品勾選、編碼模式、字幕格式、檔名覆寫 |
 | PUT | `/api/student` | `StudentSettings` | `StudentSettings` | 學生版三種模式與逐一決定 |
 | POST | `/api/suggestions/{id}/accept` | — | `Suggestion` | 套用建議（payload 語意見 contracts.md 4.4），目標已 locked 時回 409 |
@@ -108,13 +110,13 @@ index.html 一律用相對路徑引用。
 | GET | `/api/estimates` | — | `LengthEstimates` | 即時預估（不考慮關鍵影格），大綱畫面用 |
 | GET | `/api/plan` | — | `RenderSpec[]` | 完整規劃（含關鍵影格調整、檔名、預估秒數、warnings） |
 | GET | `/api/review` | — | `ReviewStatus` | 目前 hash、確認狀態與未處理項目數 |
-| POST | `/api/confirm` | `ConfirmRequest` | `ReviewStatus` | 送出前端從 `/api/review` 取得的 `current_hash`；不一致回 `409 HASH_MISMATCH`。成功時寫入 `review.confirmed_at/confirmed_hash` |
+| POST | `/api/confirm` | `ConfirmRequest` | `ReviewStatus` | 若 `Project.reanalyze_needed=true` 先回 `409 REANALYZE_REQUIRED`（v3.2.0）；再比對前端從 `/api/review` 取得的 `current_hash`，不一致回 `409 HASH_MISMATCH`。成功時寫入 `review.confirmed_at/confirmed_hash` |
 
 ## 5. 背景工作
 
 | 方法 | 路徑 | 請求 | 回應 | 說明 |
 |---|---|---|---|---|
-| POST | `/api/analyze` | `AnalyzeRequest` | `Job`（202） | 步驟權重：probe 2%、大綱 3%、SRT 2%、關鍵影格 20%、音訊掃描 60%、剪輯清單 13%。完成後專案已更新，`review` 清空。分析或 LLM 工作執行中回 `409 JOB_RUNNING`（LLM 部分 v2.4.0） |
+| POST | `/api/analyze` | `AnalyzeRequest` | `Job`（202） | 步驟權重：probe 2%、大綱 3%、SRT 2%、關鍵影格 20%、音訊掃描 60%、剪輯清單 13%。完成後專案已更新，`review` 清空；成功時清除 `reanalyze_needed`，失敗或取消保持原狀（v3.2.0）。分析或 LLM 工作執行中回 `409 JOB_RUNNING`（LLM 部分 v2.4.0） |
 | POST | `/api/render` | `RenderRequest` | `Job`（202） | 先檢查來源影片是否與分析時相同（不同回 `409 INPUT_CHANGED`，v2.5.0），再檢查確認 hash，不一致回 `409 CONFIRM_REQUIRED`。`children` 是各 RenderSpec.key。完成後 `result.results` 是 `RenderResult[]`，並依 key 合併寫入 `project.last_render`（部分輸出會保留先前仍有效的紀錄，依 key 覆蓋，非整份取代） |
 | GET | `/api/jobs` | — | `Job[]` | 新到舊 |
 | GET | `/api/jobs/{id}` | — | `Job` | 每 500ms 輪詢 |

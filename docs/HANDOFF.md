@@ -145,7 +145,7 @@ Wave 0–3 與聲音修正已合併到 main。下一步是 T50，先向我要 HA
 **目前狀態**
 - `main` 含 `76b1ac5`（確認 hash 納入主軸 `unit_nos`、升級說明）與其後的文件 commit；之前的批次一、E、A 與審查後小修（`b3bbfef`）都已合併。沒有開著的 PR。
 - 已合併：PR #9、#10（第 9 節）、#12（空檔 effective，`63fc52e`）、#13（CSV 按鈕，`998be69`）、#14、#15（第 10 節）。
-- 契約版本 **3.1.0**（`CONTRACT_VERSION`；原 3.0.0 後已於切換專案前自動存檔失敗保護與 `discard_unsaved` 升為 3.1.0，見 `docs/contracts-changelog.md`）。
+- 契約版本 **3.2.0**（`CONTRACT_VERSION`；3.1.0 為切換專案前自動存檔失敗保護與 `discard_unsaved`，3.2.0 新增 `Project.reanalyze_needed` 存進專案檔與確認／輸出阻擋，見 `docs/contracts-changelog.md`）。
 - **確認 hash**：已納入編輯過細項的 `student_note` 有無與編輯過主軸的 `unit_nos`。契約不升版。編輯過這些節點的已確認專案，更新後要重新確認一次（README 第 1.5 節）。
 
 **今天的決定與結果**
@@ -156,10 +156,14 @@ Wave 0–3 與聲音修正已合併到 main。下一步是 T50，先向我要 HA
 - **匯入 CSV（PR #13）**：前端改傳原始 File，修正 Big5 亂碼。瀏覽器實測通過（預覽 1 項變更、0 列退回；套用後備註寫入）。
 - **`--window` 匯出（PR #13）**：WKWebView 不處理 `<a download>`，改用 pywebview 原生存檔對話框（`smartcut/server/native.py`，`js_api`）。手動測試：按儲存寫出正確檔案（與匯出位元組相同，有 BOM）；按取消不寫檔、無錯誤。`SAVE_DIALOG` 已改為 `FileDialog.SAVE`。
 - **agy**：**維持不支援**（路徑 B）。實測結論：有效的 deny 動作為 `command`、`write_file`、`read_file`、`read_url`、`mcp`；工具清單名稱（如 `run_command`、`search_web`）無效，會被忽略。以有效動作全部封鎖後，shell、寫檔、讀檔、網址、子代理、編輯工具皆被擋，但 `search_web` 仍會執行，無法達成全部封鎖。記錄於 `docs/improvement-plan.md`（commit `f0014b8`）。
+- **「需要重新分析」旗標存進專案檔（契約 3.2.0，`claude/reanalyze-flag`）**：`Project.reanalyze_needed`（預設 `false`）存進專案檔；大綱（無靜音快取）或分析參數（`silence`、`heuristics`，排除即時套用的 `unreviewed_policy`）修改時設為 `true` 並作廢舊確認（避免不影響確認 hash 的修改直接繞過確認輸出）；`POST /api/confirm` 回 `409 REANALYZE_REQUIRED`，CLI `render`（含 `--yes`）拒絕輸出；僅分析成功並套用後清除。相容性：舊專案可直接開啟（缺欄位視為 `false`），但用 3.2.0 存過的專案檔（即使是 `false`），舊版程式都打不開（GUI 回 `422 INVALID_PROJECT`，舊版 CLI `analyze` 改名保留後另建新檔）。已知限制：
+  - `settings.snap`（前後緩衝）也影響剪輯清單，但現有邏輯不把它列為需要重新分析。GUI 的「套用並重新分析」會接著跑分析，只有分析失敗、取消或直接呼叫 API 時有落差；是否納入由使用者決定。
+  - 換掉 SRT 檔會讓確認失效，但不設這個旗標，維持現況。
 
 **測試狀態（Mac）**
 - `tests/unit tests/integration`：`b119a0b` 時實跑為 1305 通過、0 失敗、22 略過；合併後 main `731b240` 實跑為 1326 通過、0 失敗、22 略過；先前紀錄的 15 個失敗已不存在）。e2e（`-m e2e`）：35 通過、1 xfail。
 - `76b1ac5` 實跑：`tests/unit tests/integration` 1329 通過、0 失敗、22 略過；`-m e2e` 35 通過、1 xfail。
+- `claude/reanalyze-flag`（`b8a9699`）實跑：`tests/unit tests/integration` 1340 通過、0 失敗、22 略過；`-m e2e` 35 通過、1 xfail；`test.html` 36 通過、0 失敗；`generate_schemas.py --check` 40 個檔案最新。
 - `-m slow`：`b3bbfef` 實跑為 20 通過、0 失敗、1 略過，71 秒。略過的是 `tests/integration/test_pipeline.py:814`，需要 Linux 的 `/proc`，Mac 上沒有。
 - （先前紀錄的 15 個失敗已過時並結案。）
 - 單元與整合測試的指令需要 `SMARTCUT_FIXTURES` 指向 `.fixtures_cache`（或在 repo 根目錄存在）。`.fixtures_cache` 由 `tests/fixtures/gen/make_all.py` 產生，已 gitignore。

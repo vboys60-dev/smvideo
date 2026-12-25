@@ -142,7 +142,7 @@ export function unmount() {
 | `warnings` | 開啟／建立時 `ProjectOpened` 的警告；啟動時直接讀到的專案是空陣列 |
 | `cues` | `Cue[]`（原文；要套用錯字修正用 `ctx.api.getCues({fixed: true})`） |
 | `estimates` | `LengthEstimates` 或 null |
-| `reanalyzeNeeded` | 設定改了、要重新分析才生效 |
+| `reanalyzeNeeded` | 大綱或分析參數改了、要重新分析才生效；載入與同步時以 `project.reanalyze_needed` 為準 |
 | `selection` | `{items: [{kind, id}], source}`：**介面上反白的項目**，和 `project.selections`（成品勾選表）無關 |
 | `playhead` | `{ms, playing, source}` |
 | `activeProduct`、`activeKey` | 目前檢視的成品（預設 `condensed`）與單支輸出 key |
