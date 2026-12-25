@@ -13,6 +13,7 @@ from smartcut.core.models import (
     JobKind,
     JobStatus,
     Project,
+    ProjectWarningCode,
     RenderRequest,
     RenderResult,
     RenderStatus,
@@ -63,6 +64,7 @@ def _analyze_job(state: ServerState, snapshot: Project, generation: int):
                 ),
                 save_now=True,
             )
+            state.warnings = [w for w in state.warnings if w.code != ProjectWarningCode.INPUT_CHANGED]
         return {"project_updated": True}
 
     return run

@@ -13,7 +13,7 @@ from urllib.parse import quote, unquote
 import pytest
 
 from smartcut.core.paths import cache_root
-from smartcut.core.project_io import compute_confirm_hash
+from smartcut.core.project_io import compute_confirm_hash, save_project
 from smartcut.server import picker
 from test_server_support import (  # noqa: F401
     client,
@@ -460,3 +460,42 @@ def test_close_swallows_flush_errors(opened, monkeypatch, caplog, exc):  # noqa:
     with caplog.at_level("ERROR", logger="smartcut.server"):
         server.close()  # 不得拋出例外
     assert "存檔失敗" in caplog.text
+
+
+def test_external_change_is_not_overwritten(opened, project_path):  # noqa: F811
+    other = read_project(project_path)
+    other.cutlist.segments[0].note = "CLI 改的"
+    save_project(other, project_path)
+    assert opened.put("/api/project/ui", json={"tab": "x"}).status_code == 200
+    assert opened.post("/api/project/save").status_code == 500
+    assert read_project(project_path).cutlist.segments[0].note == "CLI 改的"
+    status = opened.get("/api/project/status").json()
+    assert status["changed_on_disk"] and status["dirty"] and "其他程式" in status["save_error"]
+    aside = project_path.with_name("project.smartcut.未存的修改.json")
+    assert read_project(aside).ui == {"tab": "x"}
+    assert opened.post("/api/project/open", json={"path": str(project_path), "discard_unsaved": True}).status_code == 200
+    status = opened.get("/api/project/status").json()
+    assert not (status["changed_on_disk"] or status["dirty"] or status["save_error"])
+    assert opened.get("/api/project").json()["cutlist"]["segments"][0]["note"] == "CLI 改的"
+
+
+def test_status_reports_changed_outline(opened, tmp_path):  # noqa: F811
+    server = opened.app.state.server
+    path = tmp_path / "大綱.docx"
+    path.write_bytes(b"new")
+    draft = server.draft()
+    draft.inputs.outline.path, draft.inputs.outline.sha1 = str(path), "0" * 40
+    server.commit(draft)
+    (warning,) = [w for w in opened.get("/api/project/status").json()["warnings"] if w["path"] == str(path)]
+    assert warning["code"] == "INPUT_CHANGED" and "舊版大綱" in warning["message"]
+
+
+def test_requests_for_another_project_are_rejected(opened):  # noqa: F811
+    current = opened.get("/api/project").json()["id"]
+    body = {"note": "x"}
+    segment = opened.get("/api/project").json()["cutlist"]["segments"][0]["id"]
+    url = f"/api/segments/{segment}"
+    response = opened.patch(url, json=body, headers={"X-Project-Id": "other"})
+    assert response.status_code == 409 and response.json()["detail"]["code"] == "PROJECT_MISMATCH"
+    assert opened.patch(url, json=body, headers={"X-Project-Id": current}).status_code == 200
+    assert opened.patch(url, json=body).status_code == 200  # 沒帶 header 的呼叫端照舊

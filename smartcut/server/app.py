@@ -29,7 +29,7 @@ log = logging.getLogger("smartcut.server")
 def create_app(facade: "PipelineFacade", token: str, port: int) -> "FastAPI":
     """建立 FastAPI app：掛上 ``security`` 中介層（token、Host 檢查）、所有 ``routes_*`` 路由、
     ``/media/video``、靜態檔 ``smartcut/web/``（``/`` 回 index.html）、JobManager 與自動存檔（debounce 1 秒）。"""
-    from fastapi import FastAPI, Request
+    from fastapi import Depends, FastAPI, Request
     from fastapi.responses import JSONResponse
     from fastapi.staticfiles import StaticFiles
 
@@ -38,6 +38,7 @@ def create_app(facade: "PipelineFacade", token: str, port: int) -> "FastAPI":
     from smartcut.core.runner import FFmpegError
     from smartcut.core.srt import SrtError
     from smartcut.server import routes_cli, routes_edit, routes_io, routes_jobs, routes_media, routes_project, security
+    from smartcut.server.common import check_project_id
     from smartcut.server.jobs import JobManager
     from smartcut.server.state import ServerState
 
@@ -75,7 +76,7 @@ def create_app(facade: "PipelineFacade", token: str, port: int) -> "FastAPI":
         app.add_exception_handler(exception, handler(status, code))
 
     for module in (routes_project, routes_media, routes_edit, routes_jobs, routes_io, routes_cli):
-        app.include_router(module.router)
+        app.include_router(module.router, dependencies=[Depends(check_project_id)])
 
     mimetypes.add_type("text/javascript", ".js")  # ES module 需要正確的型別
     app.mount("/", StaticFiles(directory=WEB_DIR, html=True), name="web")

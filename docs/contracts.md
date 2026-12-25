@@ -1,6 +1,6 @@
 # smartcut 資料契約
 
-> 契約版本：**3.2.0**（`smartcut.core.models.CONTRACT_VERSION`）；專案檔結構版本：**1**（`PROJECT_SCHEMA_VERSION`）。
+> 契約版本：**3.3.0**（`smartcut.core.models.CONTRACT_VERSION`）；專案檔結構版本：**1**（`PROJECT_SCHEMA_VERSION`）。
 > 權威來源是 `smartcut/core/models.py`；本文件說明語意與共同規則。JSON Schema 在 `contracts/schemas/`，
 > 由 `python contracts/generate_schemas.py` 產生。變更紀錄見 `docs/contracts-changelog.md`，REST API 見 `docs/api.md`。
 
@@ -70,6 +70,7 @@
 ### 4.3 剪輯清單 Cutlist（2.4）
 - **Segment**：`outline` 是大綱原始時間，`snapped` 是吸附＋緩衝＋重疊分配後的自動結果，`user` 是使用者手動調整；
   **實際生效範圍 `effective = user ?? snapped`**（`Segment.effective` 屬性）。`locked=true` 的 Segment 重新分析時不覆蓋。
+  重新分析時若大綱節點 ID 位移，勾選、學生版決定、段落與檔名設定會跟著內容換成新 ID，並清空 `last_render`；若大綱時間改變，非啟發式 `match` 會重算並記 `MATCH_RESET`（info）。
 - `range_index` 對應 `Item.ranges[range_index]`；細項沒有時間、改用單元範圍時為 0、`item_id=null`。
 - `cue_ids` 是實際生效範圍內第一句與最後一句的 cue ID；範圍內沒有字幕時為 null（並加 `NO_CUES`）。
 - **重疊**：吸附後相鄰兩段（不同細項）`A.end > B.start` 時，重疊區內的句子判給大綱原始範圍交集較多的一段，平手判給較早的一段（Q2）。
@@ -77,7 +78,7 @@
   兩段都加 `OVERLAP_TRIMMED`，各自在 `overlap[]` 記一筆：`with` 是另一段的 ID、`original` 是裁切前的重疊區、`assigned` 是重疊區句子判給誰（`self`＝本段）。
   若重疊區內**沒有任何字幕**（只是兩邊的緩衝相碰），直接取中點，不加旗標、不記 `overlap`。
   一段完全包含另一段時不裁切，標 `PENDING_REVIEW`。大綱本身的重疊（OutlineIssue）另外在 `issues` 記一筆 `OVERLAP_ASSIGNED`。
-- **Gap**：以 `effective`（使用者手動調整優先，否則 `snapped`）計算的空白中含有字幕者。重新分析時，若空白範圍超出舊 Gap 範圍（新露出字幕），舊 `decision` 重設為 `pending` 並記 `GAP_RESET`（info）。`decision` 的意義：
+- **Gap**：以 `effective`（使用者手動調整優先，否則 `snapped`）計算的空白中含有字幕者。修改段落 `user` 或匯入 CSV 時會立即重算空檔；重新分析或重算時，若空白範圍超出舊 Gap 範圍（新露出字幕），舊 `decision` 重設為 `pending` 並記 `GAP_RESET`（info）。`decision` 的意義：
 
   | decision | 章節短片（單元／主軸） | 精簡版 |
   |---|---|---|
@@ -95,9 +96,10 @@
   | `reject` | 保留 |
   | `pending` | 依 `settings.heuristics.unreviewed_policy[kind]`；預設 silence=apply，restart／repeat／offtopic=keep（Q4）；`manual` 一律視為 apply |
 
-  使用者手動新增的 Removal：`kind=manual`、`source=user`、預設 `decision=apply`。
+  使用者手動新增的 Removal：`kind=manual`、`source=user`、預設 `decision=apply`。修改既有 Removal 的範圍後 `source` 亦會設為 `user`，重新分析時保留。
 - **Issue.code** 建議值（自由字串，GUI 以 code 決定圖示）：`OVERLAP_ASSIGNED`、`MISMATCH_SUSPECT`、`ITEM_NO_TIME`、`GAP_PENDING`、
-  `AXIS_UNIT_TIME_MISMATCH`、`MID_CUE_MANUAL`、`NO_CUES`、`OUT_OF_UNIT_RANGE`、`ORPHAN`、`COPY_REMOVAL_INEFFECTIVE`、`REVIEW_NOTE`、`GAP_RESET`。
+  `AXIS_UNIT_TIME_MISMATCH`、`MID_CUE_MANUAL`、`NO_CUES`、`OUT_OF_UNIT_RANGE`、`ORPHAN`、`COPY_REMOVAL_INEFFECTIVE`、`REVIEW_NOTE`、`GAP_RESET`、
+  `OUTLINE_IDS_MOVED`、`OUTLINE_MATCH_UNSURE`、`OUTLINE_NODE_LOST`、`MATCH_RESET`。
   `severity=pending` 的數量就是 GUI 頂列的「待確認」。
 - **Flag** `ORPHAN`：重新分析後對應的大綱節點已不存在，舊 Segment 保留並標示，讓使用者決定。
 
@@ -110,6 +112,7 @@
 - **TypoCandidate**：只有 `decision=fixed` 而且 `fixed_text` 不是 null 時才套用；`text[char_start:char_end] != original`（原文已變）時略過。
 - **StudentSettings**：`mark` 只標記；`cut` 剪掉所有有 `student_note` 的細項；`per_item` 依 `per_item[item_id]`（未列入者視為 keep）。
   `cut`／`per_item` 時另外輸出一套到 `variant_subdir`（預設「學生版」）子資料夾，一般版照常輸出（Q6），此時 `outputs.student_variant=true`。
+  學生版剪除細項時，與相鄰段落的重疊區一律剪掉（除非該段已手動調整 `user`）；細項缺時間剪不到、尚未逐一決定或無編註卻被剪時於 `RenderSpec.warnings` 提示；copy 模式片尾貼近剪除區時改用重新編碼。
 - **Outputs**：`products` 一定包含四種成品、依固定順序（缺少的自動補預設）。`sidecar_srt` 固定 true。
   `filename_overrides` 的 key 是 RenderSpec.key，值是檔名主幹（不含副檔名，仍會經過 `naming.sanitize`）。
 - **Suggestion.payload**（依 `task`）：
@@ -118,7 +121,8 @@
   - `disfluency`：`{kind, span, reason}`，target 是 Removal ID 或 cue ID；接受後新增或更新 Removal。
   - `highlight`：`{span, reason, score}`，target 是單元 ID；接受後新增 HighlightCandidate（`source=llm`）。
   - LLM task 名稱（CLI `--task`）與 Suggestion.task 的對應：`match→match`、`typos→typo`、`disfluency→disfluency`、`highlights→highlight`（`llm/schema.py: TASK_TO_SUGGESTION`）。
-- **ReviewState**：`confirmed_hash` 由 `project_io.compute_confirm_hash()` 計算（涵蓋範圍見該函式 docstring）。輸出前重新計算，不一致就要求重新確認（「未經確認不得輸出」）。
+- **ReviewState**：`confirmed_hash` 由 `project_io.compute_confirm_hash()` 計算（涵蓋範圍見該函式 docstring）。輸出前重新計算，不一致就要求重新確認（「未經確認不得輸出」）。字幕檔換過時，`render_all` 與 CLI 拒絕輸出。
+- **存檔保護**：專案檔被外部程式改過時，伺服器存檔不覆寫，改另存為 `project.smartcut.未存的修改.json`。CSV 匯入拒絕有改動且起訖相同的零長度範圍。
 - `ui`：純介面狀態（目前分頁、縮放等），不影響輸出、不計入確認 hash；內容由前端自訂。
 
 ### 4.5 輸出規劃 RenderSpec／RenderResult（2.6）
@@ -128,6 +132,7 @@
 - `RenderResult.measured` 是渲染後實測的對應（`MeasuredPiece`，帶 `labels`），字幕重新計時與章節都用它。
   原始影片版章節用恆等映射（`out_offset_ms = src_start_ms`）。
 - `duration_error_ms` = 實際長度 − expected（可為負），僅供參考。copy 的判準是和各段實測長度總和比 ±2000（copy 每段固定多出 B-frame 延遲與片尾 2～3 格，片段多時和規劃長度的差一定超過 2 秒）；重新編碼以影格數 ±1 判定。
+- 驗證未通過或輸出途中來源影片被改時，影片與字幕改名為 `<檔名>（驗證未通過）.*` 而不覆寫正式檔（`RenderResult.files` 指向新檔名）。同一輸出資料夾同時只能有一個輸出執行。
 
 ### 4.6 背景工作 Job（2.7）
 `progress` 0–1；`children` 是多支輸出時各 RenderSpec 的進度；`result` 在完成後放摘要（analyze：`{"project_updated": true}`；render：`{"results": RenderResult[]}`；llm：ImportReport）。前端每 500ms 輪詢。

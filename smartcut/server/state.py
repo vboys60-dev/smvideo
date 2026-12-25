@@ -10,8 +10,9 @@ from __future__ import annotations
 
 import logging
 import threading
+from collections.abc import Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from fastapi import HTTPException
 
@@ -23,9 +24,11 @@ from smartcut.core.models import (
     Product,
     ProductEstimate,
     Project,
+    ProjectWarning,
+    ProjectWarningCode,
     ReviewState,
 )
-from smartcut.core.project_io import ensure_serializable, save_project
+from smartcut.core.project_io import ensure_serializable, file_stamp, outline_warning, save_project
 
 if TYPE_CHECKING:
     from smartcut.core.audio_scan import PeaksFile
@@ -62,6 +65,10 @@ class ServerState:
         self._path: Path | None = None
         self._dirty = False
         self._timer: threading.Timer | None = None
+        self._stamp: tuple[int, int] | None = None  # 上次讀寫專案檔之後的檔案狀態
+        self._save_error: str | None = None
+        self.warnings: list[ProjectWarning] = []
+        """開啟專案時的警告；重新分析成功後移除「內容已變更」類。"""
 
     # -- 讀取 --------------------------------------------------------------
 
@@ -133,11 +140,12 @@ class ServerState:
 
     # -- 寫入與存檔 --------------------------------------------------------
 
-    def open(self, project: Project, path: Path) -> None:
+    def open(self, project: Project, path: Path, warnings: Sequence[ProjectWarning] = ()) -> None:
         """換成另一個專案（呼叫端先 ``flush()``）。"""
         with self.lock:
             self._cancel_timer()
             self._project, self._path, self._dirty = project, path, False
+            self._stamp, self._save_error, self.warnings = file_stamp(path), None, list(warnings)
             self.generation += 1
 
     def commit(self, project: Project, *, save_now: bool = False) -> None:
@@ -160,9 +168,39 @@ class ServerState:
             project = self.require()
             assert self._path is not None
             self._cancel_timer()
-            save_project(project, self._path)
-            self._dirty = False
+            self._write(project)
             return project.updated_at
+
+    def _write(self, project: Project) -> None:
+        """存檔。專案檔在上次讀寫後被別的程式（CLI）改過時不覆寫：這裡的版本另存一份，丟 OSError。"""
+        assert self._path is not None
+        try:
+            if self.changed_on_disk():
+                aside = self._path.with_name(f"{self._path.stem}.未存的修改{self._path.suffix}")
+                save_project(project, aside)
+                raise OSError(f"專案檔已被其他程式修改，沒有覆寫；這裡的修改另存在 {aside.name}，請重新載入專案")
+            save_project(project, self._path)
+        except (OSError, ValueError) as exc:
+            self._save_error = str(exc)
+            raise
+        self._dirty, self._save_error, self._stamp = False, None, file_stamp(self._path)
+
+    def changed_on_disk(self) -> bool:
+        now = file_stamp(self._path) if self._path is not None else None
+        return now is not None and now != self._stamp
+
+    def status(self) -> dict[str, Any]:
+        """``GET /api/project/status``：存檔是否完成、專案檔是否被外部改過、目前仍有效的警告。"""
+        with self.lock:
+            project = self.require()
+            outline = outline_warning(project)
+            kept = [w for w in self.warnings if not (w.code == ProjectWarningCode.INPUT_CHANGED and w.path == project.inputs.outline.path)]
+            return {
+                "dirty": self._dirty,
+                "save_error": self._save_error,
+                "changed_on_disk": self.changed_on_disk(),
+                "warnings": [*kept, *([outline] if outline else [])],
+            }
 
     def flush(self) -> None:
         """有還沒寫出的修改就立刻寫；存檔失敗時丟 OSError 或 ValueError。"""
@@ -175,8 +213,7 @@ class ServerState:
             if not self._dirty or self._project is None or self._path is None:
                 return
             try:
-                save_project(self._project, self._path)
-                self._dirty = False
+                self._write(self._project)
             except (OSError, ValueError):
                 log.error("自動存檔失敗：%s", self._path, exc_info=True)
 

@@ -45,7 +45,7 @@ from smartcut.core.models import (
     StudentItemChoice,
     TypoDecision,
 )
-from smartcut.core.project_io import compute_confirm_hash, load_project
+from smartcut.core.project_io import compute_confirm_hash, load_project, save_project
 from smartcut.core.progress import Cancelled, CancelToken, Progress
 from smartcut.core.srt import read_srt, write_srt
 from smartcut.server import app as app_mod
@@ -1030,3 +1030,19 @@ def test_failed_output_keeps_previous_file_and_chapters(monkeypatch, course: Pat
     assert failed.status == RenderStatus.FAILED and results["unit:U01"].status == RenderStatus.DONE
     assert video.read_bytes() == before and chapters.read_text(encoding="utf-8") == text
     assert all("驗證未通過" in Path(f.path).name and Path(f.path).is_file() for f in failed.files if f.kind != "report")
+
+
+def test_cli_render_keeps_edits_saved_meanwhile(monkeypatch, project_file: Path) -> None:
+    real = pipeline.render_all
+
+    def slow(project, *args):
+        results = real(project, *args)
+        other, _ = load_project(project_file)  # 輸出期間 GUI 存了檔
+        other.cutlist.segments[0].note = "GUI 改的"
+        save_project(other, project_file)
+        return results
+
+    monkeypatch.setattr(pipeline, "render_all", slow)
+    assert cli.main(["render", str(project_file), "--only", "unit:U01", "--yes"]) == cli.EXIT_OK
+    saved, _ = load_project(project_file)
+    assert saved.cutlist.segments[0].note == "GUI 改的" and saved.last_render[0].key == "unit:U01"

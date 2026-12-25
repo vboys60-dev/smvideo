@@ -128,6 +128,23 @@ def atomic_write_text(target: Path, text: str, *, backup: bool = False) -> None:
     _fsync_dir(target.parent)
 
 
+def file_stamp(path: str | PathLike[str]) -> tuple[int, int] | None:
+    """檔案的 ``(mtime_ns, 大小)``，用來判斷是否被別的程式改過；檔案不存在時回傳 None。"""
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    return st.st_mtime_ns, st.st_size
+
+
+def outline_warning(project: Project) -> ProjectWarning | None:
+    """磁碟上的大綱 docx 和分析時不同時的警告（輸出仍使用專案裡已解析的大綱）。"""
+    inp = project.inputs.outline
+    if inp.sha1 is None or not os.path.isfile(inp.path) or _file_sha1(Path(inp.path)) == inp.sha1:
+        return None
+    return _changed_warning("大綱", Path(inp.path))
+
+
 def _write_backup(target: Path) -> None:
     bak = target.with_name(target.name + ".bak")
     fd, tmp_name = tempfile.mkstemp(prefix=f".{bak.name}.", suffix=".tmp", dir=target.parent)
@@ -203,7 +220,11 @@ def _locate_input(
 def _changed_warning(label: str, found: Path) -> ProjectWarning:
     return ProjectWarning(
         code=ProjectWarningCode.INPUT_CHANGED,
-        message=f"{label}檔內容與專案記錄不同（可能已被修改），請重新分析並確認：{found}",
+        message=(
+            f"大綱檔內容已變更，目前的剪輯清單與輸出仍使用上次分析時的舊版大綱；要套用新內容請重新分析：{found}"
+            if label == "大綱"
+            else f"{label}檔內容與專案記錄不同（可能已被修改），請重新分析並確認：{found}"
+        ),
         path=str(found),
     )
 

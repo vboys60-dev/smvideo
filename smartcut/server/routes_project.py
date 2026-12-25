@@ -97,7 +97,7 @@ def open_project_file(state: ServerState, raw_path: str, *, discard_unsaved: boo
             raise api_error(422, "INVALID_PROJECT", f"無法開啟專案檔：{exc}") from exc
         # 專案可能整個資料夾搬過：輸出一律以專案檔所在資料夾為準
         project.output_dir = str(path.parent)
-        state.open(project, path)
+        state.open(project, path, warnings)
         _remember(path, project.name)
         return ProjectOpened(path=str(path), project=state.require(), warnings=warnings)
 
@@ -210,6 +210,11 @@ def get_project(state: State):
         project = state.require()
         header = quote(str(state.require_path()), safe="")
         return reply(project, headers={PROJECT_PATH_HEADER: header})
+
+
+@router.get("/api/project/status")
+def get_status(state: State):
+    return reply(state.status())
 
 
 @router.put("/api/project/ui")

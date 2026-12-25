@@ -228,12 +228,13 @@ def _existing_project(fresh: Project, project_path: Path) -> Project | None:
 
 def _cmd_analyze(args: argparse.Namespace) -> int:
     from smartcut.core import paths, pipeline
-    from smartcut.core.project_io import save_project
+    from smartcut.core.project_io import file_stamp, save_project
     from smartcut.core.recent import recent_add
     from smartcut.core.timecode import format_duration
 
     project = pipeline.create_project(args.video, args.srt, args.outline, args.out)
     project_path = paths.project_file(project.output_dir)
+    stamp = file_stamp(project_path)
     existing = _existing_project(project, project_path)
     if existing is not None:
         _note("輸出資料夾已有同一組檔案的專案：重新分析，並保留先前的修改。")
@@ -247,8 +248,8 @@ def _cmd_analyze(args: argparse.Namespace) -> int:
         finally:
             line.close()
     project_path.parent.mkdir(parents=True, exist_ok=True)
-    if existing is None and project_path.exists():
-        # 同一個資料夾裡是別的專案：改名保留，不直接蓋掉（和 GUI 建立專案相同）
+    if project_path.exists() and (existing is None or file_stamp(project_path) != stamp):
+        # 同一個資料夾裡是別的專案，或分析期間 GUI 存過檔：改名保留，不直接蓋掉（和 GUI 建立專案相同）
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
         backup = project_path.with_name(f"{project_path.stem}.{stamp}{project_path.suffix}")
         project_path.rename(backup)
@@ -295,7 +296,7 @@ def _print_render_summary(project: Project, specs: Sequence[RenderSpec]) -> None
 def _cmd_render(args: argparse.Namespace) -> int:
     from smartcut.core import pipeline
     from smartcut.core.models import RenderStatus, ReviewState
-    from smartcut.core.project_io import compute_confirm_hash, save_project
+    from smartcut.core.project_io import compute_confirm_hash, load_project, save_project
     from smartcut.core.timecode import format_duration
 
     project, project_path = _load(args.project)
@@ -322,8 +323,10 @@ def _cmd_render(args: argparse.Namespace) -> int:
             results = pipeline.render_all(project, args.only, line, cancel)
         finally:
             line.close()
-    project.last_render = pipeline.merge_results(project.last_render, results)
-    save_project(project, project_path)
+    # 輸出可能跑很久，期間 GUI 可能存過檔：重新讀取最新的專案檔，只更新輸出結果
+    latest, _ = load_project(project_path)
+    latest.last_render = pipeline.merge_results(latest.last_render, results)
+    save_project(latest, project_path)
 
     labels = {RenderStatus.DONE: "完成", RenderStatus.FAILED: "失敗", RenderStatus.CANCELLED: "已取消"}
     for result in results:
@@ -390,10 +393,14 @@ def _cmd_import_csv(args: argparse.Namespace) -> int:
 
 def _store_suggestions(project: Project, project_path: Path, report: ImportReport) -> None:
     """把通過驗證的建議加入專案、存檔並印出報告。"""
-    from smartcut.core.project_io import save_project
+    from smartcut.core.project_io import load_project, save_project
 
     if report.accepted:
-        project.suggestions = [*project.suggestions, *report.accepted]
+        # 分析可能跑很久，期間 GUI 可能存過檔：加到最新的專案檔上，建議的編號接在現有的後面
+        project, _ = load_project(project_path)
+        first = max((int(s.id[2:]) for s in project.suggestions if s.id[2:].isdigit()), default=0) + 1
+        added = [s.model_copy(update={"id": f"SG{first + n:03d}"}) for n, s in enumerate(report.accepted)]
+        project.suggestions = [*project.suggestions, *added]
         save_project(project, project_path)
     print(f"共 {report.total} 筆，{len(report.accepted)} 筆成為待接受的建議（在 GUI 接受後才生效）")
     if report.skipped_locked:

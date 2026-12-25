@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://smartcut.local/contracts/schemas/Selections.json",
-  "x-contract-version": "3.2.0",
+  "x-contract-version": "3.3.0",
   "additionalProperties": false,
   "description": "各輸出要包含哪些大綱節點。key 是節點 ID；**不在表內的節點視為 true（包含）**。\n\n勾選以細項為最小單位；單元或主軸的值是整體開關（false 時其下全部排除）。\n精華另以 ``HighlightCandidate.selected`` 決定片段，``highlights`` 只用來過濾候選範圍。",
   "properties": {

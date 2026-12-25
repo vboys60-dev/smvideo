@@ -1,6 +1,6 @@
 # smartcut 本機 REST API
 
-> 契約版本 **3.2.0**。型別名稱都是 `smartcut/core/models.py` 的模型，JSON Schema 在 `contracts/schemas/<型別>.json`。
+> 契約版本 **3.3.0**。型別名稱都是 `smartcut/core/models.py` 的模型，JSON Schema 在 `contracts/schemas/<型別>.json`。
 > 伺服器（T24）照本文件實作；前端（T16 的 `web/js/api.js` 與 `mock_api.js`）照本文件呼叫。修改規則見 `docs/contracts.md` 第 1 節。
 
 ## 1. 共同規則
@@ -33,6 +33,7 @@
   | 409 | `CONFIRM_REQUIRED` | 尚未確認，或確認後又有修改（hash 不一致） |
   | 409 | `HASH_MISMATCH` | `POST /api/confirm` 送的 hash 不是目前的 hash |
   | 409 | `REANALYZE_REQUIRED` | `POST /api/confirm`：大綱或分析參數改過、剪輯清單尚未重建，須先重新分析再確認（v3.2.0） |
+  | 409 | `PROJECT_MISMATCH` | 請求帶的 `X-Project-Id` 與伺服器目前開啟的專案不同（另一個分頁換了專案）（v3.3.0） |
   | 409 | `INPUT_CHANGED` | 來源影片內容與分析時不同（v2.5.0）。須重新分析並確認後再輸出 |
 | 409 | `JOB_RUNNING` | 已有同類工作在執行（分析中不能編輯剪輯清單、渲染中不能再開渲染） |
   | 412 | `LLM_UNAVAILABLE` | 沒有安裝 `smartcut[llm]` 或沒有金鑰；或指定的 CLI 未安裝、不支援自動執行 |
@@ -53,7 +54,8 @@
   回應中的 `reanalyze_needed` 只表示**這次編輯**是否需要重新分析；專案的累積狀態記在 `Project.reanalyze_needed`（v3.2.0）。
   `estimates` 是 `{"unit_clips": {"count", "total_ms"}, "axis_clips": …, "condensed": …, "highlights": …}`。
 - **PATCH 語意**：只套用請求本文中**有出現**的欄位；明確送 `null` 代表清除（例如 `SegmentPatch.user: null` 清除手動調整）。
-- **自動存檔**：每次成功修改後 debounce 1 秒寫入專案檔，並更新 `updated_at`。
+- **專案一致檢查（選用）**：請求可帶 header `X-Project-Id: <project.id>`；若與目前開啟專案的 `id` 不同，回 `409 PROJECT_MISMATCH`（v3.3.0）。未帶 header 的呼叫端照舊。
+- **自動存檔**：每次成功修改後 debounce 1 秒寫入專案檔，並更新 `updated_at`。若磁碟上的專案檔已被外部程式修改，則不覆寫，將記憶體中的修改另存為 `project.smartcut.未存的修改.json` 並記錄存檔錯誤（v3.3.0，可透過 `GET /api/project/status` 查詢）。
 - **確認失效**：任何會改變 `compute_confirm_hash()` 結果的修改，都會讓 `GET /api/review` 的 `up_to_date` 變成 false。
 - **輪詢**：背景工作不用 SSE，前端每 500ms 輪詢 `GET /api/jobs/{id}`。
 
@@ -70,6 +72,7 @@ index.html 一律用相對路徑引用。
 | POST | `/api/project/new` | `NewProjectRequest` | `ProjectOpened` | 建立專案（尚未分析：`outline`、`cutlist` 為 null），寫入專案檔並加入最近清單。之後前端呼叫 `POST /api/analyze`。原專案有未存修改時先自動存檔，失敗回 `500 SAVE_FAILED` 且不切換；帶 `discard_unsaved=true` 可跳過存檔（v3.1.0） |
 | POST | `/api/project/open` | `OpenProjectRequest` | `ProjectOpened` | 開啟專案檔；`warnings` 列出輸入檔搬移、變更、遷移等。原專案有未存修改時先自動存檔，失敗回 `500 SAVE_FAILED` 且不切換；帶 `discard_unsaved=true` 可跳過存檔（v3.1.0） |
 | GET | `/api/project` | — | `Project` | 目前專案；header `X-Project-Path` 是專案檔路徑（UTF-8 百分比編碼，用 `decodeURIComponent` 解開）（v2.2.0） |
+| GET | `/api/project/status` | — | `{"dirty": bool, "save_error": str\|null, "changed_on_disk": bool, "warnings": ProjectWarning[]}` | 存檔是否待寫入／失敗、專案檔是否被外部程式改過，以及目前仍有效的警告（含即時比對大綱 docx 變更）（v3.3.0） |
 | PUT | `/api/project/ui` | JSON 物件（≤ 256 KB） | `EditResponse`（`item` = ui） | 取代 `project.ui`；分析中也可以；不影響確認 hash（v2.2.0） |
 | POST | `/api/project/save` | — | `SavedResponse` | 立即存檔（平常靠自動存檔） |
 | GET | `/api/recent` | — | `RecentEntry[]` | 新到舊 |
@@ -92,9 +95,9 @@ index.html 一律用相對路徑引用。
 | 方法 | 路徑 | 請求 | `EditResponse.item` | 說明 |
 |---|---|---|---|---|
 | PATCH | `/api/outline/nodes/{node_id}` | `OutlineNodePatch` | `Axis`／`Unit`／`Item` | 設 `edited=true`。改到時間相關欄位（`range`、`ranges`、`unit_nos`、`student_note`）且專案已有 cutlist 時，伺服器以快取的靜音結果重建 cutlist（`build_cutlist(prev=舊 cutlist)`）；若沒有靜音快取，或讀不到字幕，則 `reanalyze_needed=true`，並將 `Project.reanalyze_needed` 設為 `true` 存進專案、同時作廢舊確認（清空 `review`）（v3.2.0）。只改標題等非時間欄位不會設旗標 |
-| PATCH | `/api/segments/{id}` | `SegmentPatch` | `Segment` | 改 `user` 時自動 `locked=true`；切點落在句子中間時加 `MID_CUE_MANUAL`；`verdict` 送出時 `match.method=user` |
+| PATCH | `/api/segments/{id}` | `SegmentPatch` | `Segment` | 改 `user` 時自動 `locked=true` 並立即重算空檔（`GAP_RESET` 規則不變，v3.3.0）；切點落在句子中間時加 `MID_CUE_MANUAL`；`verdict` 送出時 `match.method=user` |
 | PATCH | `/api/gaps/{id}` | `GapPatch` | `Gap` | |
-| PATCH | `/api/removals/{id}` | `RemovalPatch` | `Removal` | |
+| PATCH | `/api/removals/{id}` | `RemovalPatch` | `Removal` | 範圍改變時設 `source=user`（重新分析時保留，v3.3.0） |
 | POST | `/api/removals` | `RemovalCreate` | `Removal`（201） | 手動新增刪除 |
 | POST | `/api/cutlist/batch` | `{"ops": EditOp[]}`（1–50000 筆） | `EditResponse`（item 是整份 `Cutlist`） | 批次修改，全有全無；找不到 ID 404，內容不合法 400／422，分析中 409 `JOB_RUNNING`（v2.3.0） |
 | PUT | `/api/selections/{product}` | `{節點ID: bool}`（整份取代該成品的勾選表） | `Selections` | `product` ∈ unit_clips、axis_clips、condensed、highlights |
@@ -116,8 +119,8 @@ index.html 一律用相對路徑引用。
 
 | 方法 | 路徑 | 請求 | 回應 | 說明 |
 |---|---|---|---|---|
-| POST | `/api/analyze` | `AnalyzeRequest` | `Job`（202） | 步驟權重：probe 2%、大綱 3%、SRT 2%、關鍵影格 20%、音訊掃描 60%、剪輯清單 13%。完成後專案已更新，`review` 清空；成功時清除 `reanalyze_needed`，失敗或取消保持原狀（v3.2.0）。分析或 LLM 工作執行中回 `409 JOB_RUNNING`（LLM 部分 v2.4.0） |
-| POST | `/api/render` | `RenderRequest` | `Job`（202） | 先檢查來源影片是否與分析時相同（不同回 `409 INPUT_CHANGED`，v2.5.0），再檢查確認 hash，不一致回 `409 CONFIRM_REQUIRED`。`children` 是各 RenderSpec.key。完成後 `result.results` 是 `RenderResult[]`，並依 key 合併寫入 `project.last_render`（部分輸出會保留先前仍有效的紀錄，依 key 覆蓋，非整份取代） |
+| POST | `/api/analyze` | `AnalyzeRequest` | `Job`（202） | 步驟權重：probe 2%、大綱 3%、SRT 2%、關鍵影格 20%、音訊掃描 60%、剪輯清單 13%。大綱節點 ID 位移時，勾選、學生版決定、段落與檔名設定跟著內容換 ID 並清空 `last_render`（v3.3.0）。完成後專案已更新，`review` 清空；成功時清除 `reanalyze_needed` 並移除 `INPUT_CHANGED` 警告（v3.3.0），失敗或取消保持原狀（v3.2.0）。分析或 LLM 工作執行中回 `409 JOB_RUNNING`（LLM 部分 v2.4.0） |
+| POST | `/api/render` | `RenderRequest` | `Job`（202） | 先檢查字幕是否變更（變更時設 `reanalyze_needed` 並作廢確認，v3.3.0）與確認 hash（不一致回 `409 CONFIRM_REQUIRED`），再檢查來源影片是否與分析時相同（不同回 `409 INPUT_CHANGED`，v2.5.0）。同一輸出資料夾同時只能有一個輸出；驗證失敗或來源中途被改的檔案改名為「（驗證未通過）」而不覆寫正式檔（v3.3.0）。`children` 是各 RenderSpec.key。完成後 `result.results` 是 `RenderResult[]`，並依 key 合併寫入 `project.last_render`（部分輸出會保留先前仍有效的紀錄，依 key 覆蓋，非整份取代） |
 | GET | `/api/jobs` | — | `Job[]` | 新到舊 |
 | GET | `/api/jobs/{id}` | — | `Job` | 每 500ms 輪詢 |
 | POST | `/api/jobs/{id}/cancel` | — | `Job` | 設定取消；子行程在 2 秒內結束，未完成的輸出會刪除 |
@@ -127,7 +130,7 @@ index.html 一律用相對路徑引用。
 | 方法 | 路徑 | 請求 | 回應 | 說明 |
 |---|---|---|---|---|
 | GET | `/api/export/cutlist.csv` | — | `text/csv; charset=utf-8`（UTF-8 BOM、CRLF），`Content-Disposition: attachment; filename*=UTF-8''cutlist.csv` | 欄位見 `csvio.CSV_COLUMNS` |
-| POST | `/api/import/cutlist.csv?dry_run=0\|1` | CSV 原始內容（`text/csv`） | `DiffReport` | 依 ID 比對、只套用可編輯欄位；`dry_run=1` 只回報差異 |
+| POST | `/api/import/cutlist.csv?dry_run=0\|1` | CSV 原始內容（`text/csv`） | `DiffReport` | 依 ID 比對、只套用可編輯欄位；拒絕有改動且起訖相同的零長度範圍，套用後重算空檔（v3.3.0）；`dry_run=1` 只回報差異 |
 | GET | `/api/llm/export?task=match\|typos\|disfluency\|highlights` | — | `{"paths": [str, …]}` | 寫到 `<output_dir>/llm/`（路徑 B），回傳 prompt.md 與 input.json 的路徑 |
 | POST | `/api/llm/import` | 結果 JSON 原始內容 | `ImportReport` | 通過驗證的項目加入 `project.suggestions`（status=open） |
 | GET | `/api/llm/estimate?task=…` | — | `{"chars": int, "model": str}` | 路徑 C 送出前顯示資料量讓使用者確認 |

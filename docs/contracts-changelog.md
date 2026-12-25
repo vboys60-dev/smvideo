@@ -4,6 +4,29 @@
 > 每次變更新增一節（最新的在最上面），寫明變更內容、原因、影響的任務。由協調者（Opus）審核並遞增 `CONTRACT_VERSION`。
 > 版本規則：新增欄位或端點＝minor；改名、刪除、改語意＝major；只改說明＝patch。
 
+## 3.3.0（2026-12-25，審查問題修復：大綱對應、學生版、編輯與輸出／存檔保護）
+
+新增端點、選用 header、錯誤碼與 Issue code，並更新多項既有語意；沒有新增或刪改任何模型欄位，`PROJECT_SCHEMA_VERSION` 維持 1，與 3.2.0 的專案檔完全互通。
+
+**端點、header 與錯誤碼（`docs/api.md`）**
+
+- **新端點 `GET /api/project/status`**：回傳 `{"dirty": bool, "save_error": str | null, "changed_on_disk": bool, "warnings": ProjectWarning[]}`（一般 dict，不新增模型），即時檢查大綱 docx 是否變更與專案檔是否被外部程式修改。
+- **新 header `X-Project-Id`（選用）與錯誤碼 `409 PROJECT_MISMATCH`**：請求帶 `X-Project-Id` 且與伺服器目前開啟專案的 `id` 不同時回 `409 PROJECT_MISMATCH`；未帶 header 的呼叫端維持原狀。
+
+**新 Issue code（`docs/contracts.md`）**
+
+- `Issue.code` 建議值新增：`OUTLINE_IDS_MOVED`、`OUTLINE_MATCH_UNSURE`、`OUTLINE_NODE_LOST`、`MATCH_RESET`。
+
+**語意變更**
+
+- **重新分析**：docx 節點編號位移時，舊專案的勾選、學生版逐一決定、段落、精華候選與檔名設定跟著內容換成新 ID，並清空 `last_render`；大綱時間改變時重設非啟發式 `match` 並記 `MATCH_RESET`。
+- **學生版**：有學生版編註的細項與相鄰段落重疊時，重疊區在學生版一律剪掉（一般版分配規則不變）；細項缺時間剪不到、尚未逐一決定、或無編註卻被剪時加入 `RenderSpec.warnings`；copy 模式片尾貼近剪除區時改用重新編碼。
+- **編輯**：修改段落 `user` 會立即重算空檔（沿用既有決定與 `GAP_RESET` 規則）；修改刪除候選範圍後設 `source=user`；CSV 匯入拒絕有改動且起訖相同的零長度範圍。
+- **輸出**：驗證未通過或輸出途中來源影片被改時，影片與字幕改名為「`<檔名>（驗證未通過）.*`」而不覆寫正式檔；字幕換過時 `render_all` 與 CLI 拒絕輸出；同一輸出資料夾同時只能有一個輸出工作執行。
+- **存檔**：專案檔被外部程式（如 CLI）修改後，伺服器存檔不覆寫，另存成 `project.smartcut.未存的修改.json` 並回報存檔錯誤；CLI 輸出與匯入建議前會重讀專案檔合併寫回，避免覆寫 GUI 修改。
+
+**`contracts/`**：`generate_schemas.py` 重新產生，40 個 schema 僅 `x-contract-version` 改為 `3.3.0`、`index.json` 的 `contract_version` 改為 `3.3.0`，無其他結構變動。
+
 ## 3.2.0（2026-12-25，需要重新分析的狀態存進專案檔）
 
 新增欄位與錯誤碼，沒有刪改既有欄位或端點，所以是 minor。`PROJECT_SCHEMA_VERSION` 維持 1，不寫遷移。
