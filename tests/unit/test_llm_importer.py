@@ -259,3 +259,23 @@ def test_missing_srt_is_reported(project, monkeypatch):
     monkeypatch.setattr(srt, "read_srt", missing)
     with pytest.raises(ValueError, match="字幕檔"):
         import_result_data(project, LlmTask.MATCH, {"task": "match", "items": []})
+
+
+def test_lone_surrogate_items_are_rejected(project, example_cues):
+    segment = _open_segment(project, example_cues)
+    cue = _inside(example_cues, segment.effective)[0]
+    report = _run(
+        project,
+        LlmTask.MATCH,
+        _match(segment.id, [cue.id], reason="壞\ud800"),
+        _match("S\ud800", [cue.id]),  # ID 本身有問題：不能把它寫進報告
+        _match(segment.id, [cue.id], reason="成對的 \U0001f600 可以"),
+    )
+    assert [r.index for r in report.rejected] == [0, 1]
+    assert all("無法存檔的字元" in r.reason and r.id is None for r in report.rejected)
+    assert len(report.accepted) == 1
+    report.model_dump_json()  # 報告可以序列化
+
+    top = import_result_data(project, LlmTask.MATCH, {"task": "match", "items": [], "壞\ud800": 1})
+    assert not top.accepted and top.rejected[0].field is None and "無法存檔的字元" in top.rejected[0].reason
+    top.model_dump_json()

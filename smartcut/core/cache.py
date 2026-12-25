@@ -20,11 +20,15 @@ from smartcut.core import paths
 FINGERPRINT_EDGE_BYTES = 1024 * 1024
 
 
-def fingerprint(path: str | PathLike[str]) -> str:
-    """影片指紋 = sha1(檔案大小 + mtime_ns + 前 1MB + 後 1MB) 的 hex 字串。不讀整支檔案。"""
+def fingerprint(path: str | PathLike[str], mtime_ns: int | None = None) -> str:
+    """影片指紋 = sha1(檔案大小 + mtime_ns + 前 1MB + 後 1MB) 的 hex 字串。不讀整支檔案。
+
+    ``mtime_ns`` 有給時取代檔案目前的 mtime（用來和先前記錄的指紋比對內容）。
+    """
     with open(path, "rb") as fh:
         stat = os.fstat(fh.fileno())
-        digest = hashlib.sha1(f"{stat.st_size}:{stat.st_mtime_ns}:".encode("ascii"))
+        mtime_ns = stat.st_mtime_ns if mtime_ns is None else mtime_ns
+        digest = hashlib.sha1(f"{stat.st_size}:{mtime_ns}:".encode("ascii"))
         digest.update(fh.read(FINGERPRINT_EDGE_BYTES))
         fh.seek(max(0, stat.st_size - FINGERPRINT_EDGE_BYTES))
         digest.update(fh.read(FINGERPRINT_EDGE_BYTES))

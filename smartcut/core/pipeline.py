@@ -76,10 +76,12 @@ from smartcut.core.render import (
     AUDIO_BITRATE,
     MP4_COPY_AUDIO,
     REMUX_FORMATS,
+    WORK_DIRNAME,
     EncoderChoice,
     RenderContext,
     benchmark_speed,
     estimate_render_seconds,
+    is_input_file,
     render,
     select_encoder,
 )
@@ -100,7 +102,6 @@ ANALYZE_WEIGHTS: dict[str, float] = {
 }
 """分析工作各步驟的進度權重（PLAN 3.13），總和為 1。"""
 
-WORK_DIRNAME = ".work"
 CHAPTERS_FILENAME = "chapters.txt"
 REPORT_FILENAME = "report.md"
 CUTLIST_JSON_FILENAME = "cutlist.json"
@@ -654,10 +655,15 @@ def render_all(
     if not is_confirmed(project):
         raise ConfirmRequired("尚未確認剪輯清單，或確認後又有修改；請先確認再輸出")
     video = _require_file("影片", project.inputs.video.path)
+    changed_msg = f"來源影片的內容和分析時不同，請重新分析並確認後再輸出：{video}"
+    if project_io.video_changed(project.inputs.video):
+        raise ValueError(changed_msg)
     specs = select_specs(plan(project), keys)
     output_dir = Path(project.output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     work_root = output_dir / WORK_DIRNAME
+    if work_root.is_symlink():  # 暫存檔會寫到、刪到別的地方
+        raise ValueError(f"暫存資料夾不可以是符號連結：{work_root}")
     results: list[RenderResult] = []
     try:
         try:
@@ -669,6 +675,15 @@ def render_all(
             if cancel is not None and cancel.is_cancelled:
                 results.append(
                     RenderResult(key=spec.key, status=RenderStatus.CANCELLED, error="已取消", finished_at=_now_iso())
+                )
+                continue
+            try:
+                changed = project_io.video_changed(project.inputs.video)
+            except OSError:
+                changed = True
+            if changed:
+                results.append(
+                    RenderResult(key=spec.key, status=RenderStatus.FAILED, error=changed_msg, finished_at=_now_iso())
                 )
                 continue
             context = RenderContext(
@@ -703,6 +718,7 @@ def _render_sources(
         return shared
     work_root.mkdir(parents=True, exist_ok=True)
     target = work_root / "source.mp4"
+    target.unlink(missing_ok=True)
     audio = ["-map", "0:a:0"] if media.acodec else []
     if media.acodec and media.acodec not in MP4_COPY_AUDIO:
         bitrate = project.settings.encode.audio_bitrate or AUDIO_BITRATE
@@ -760,6 +776,9 @@ def _write_summaries(project: Project, results: list[RenderResult], output_dir: 
         writers.insert(0, (FileKind.CHAPTERS, chapters, lambda p: write_chapters(known, outline, p)))
     files, warnings = list(owner.files), list(owner.warnings)
     for kind, path, write in writers:
+        if is_input_file(project, path):
+            warnings.append(f"沒有寫入 {path.name}：會覆寫來源檔")
+            continue
         try:
             write(path)
             files.append(OutputFile(path=str(path), kind=kind, size=path.stat().st_size))

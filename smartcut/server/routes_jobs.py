@@ -19,7 +19,7 @@ from smartcut.core.models import (
     ReviewState,
 )
 from smartcut.core.progress import Cancelled, CancelToken, Progress, ProgressCallback
-from smartcut.core.project_io import compute_confirm_hash
+from smartcut.core.project_io import compute_confirm_hash, video_changed
 from smartcut.server.common import State, api_error, reply, to_json
 from smartcut.server.jobs import JobCancelled, JobFailed
 from smartcut.server.state import ServerState
@@ -138,6 +138,8 @@ def render(state: State, request: RenderRequest | None = None):
         if project.cutlist is None or project.review.confirmed_hash != compute_confirm_hash(project):
             raise api_error(409, "CONFIRM_REQUIRED", "尚未確認剪輯清單，或確認後又有修改")
         _require_inputs(project, "video", "srt")
+        if video_changed(project.inputs.video):
+            raise api_error(409, "INPUT_CHANGED", "來源影片的內容和分析時不同，請重新分析並確認後再輸出")
         snapshot = state.draft()
         specs = state.facade.plan(snapshot.model_copy(deep=True))
         if keys is not None:

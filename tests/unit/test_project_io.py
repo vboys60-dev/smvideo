@@ -662,3 +662,51 @@ def test_input_content_change_changes_hash_but_path_does_not() -> None:
         changed = base.model_copy(deep=True)
         mutate(changed)
         assert _hash(changed) != h0
+
+
+# ---------------------------------------------------------------------------
+# P1：節點 ID、影片變更、無法序列化的文字
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("kind", ["units", "axes"])
+@pytest.mark.parametrize("bad", ["/../../../victim", "..", "U1", "U01\n", "U01/x", ""])
+def test_load_rejects_unsafe_node_id(tmp_path: Path, example_project_data: dict[str, Any], kind: str, bad: str) -> None:
+    example_project_data["outline"][kind][0]["id"] = bad
+    path = tmp_path / "project.smartcut.json"
+    path.write_text(json.dumps(example_project_data, ensure_ascii=False), encoding="utf-8")
+    with pytest.raises(ValueError, match="ID 不合法"):
+        pio.load_project(path)
+
+
+def test_load_accepts_three_digit_node_id(tmp_path: Path, example_project_data: dict[str, Any]) -> None:
+    example_project_data["outline"]["units"][0]["id"] = "U100"
+    path = tmp_path / "project.smartcut.json"
+    path.write_text(json.dumps(example_project_data, ensure_ascii=False), encoding="utf-8")
+    assert pio.load_project(path)[0].outline.units[0].id == "U100"
+
+
+def test_video_changed_ignores_mtime_but_sees_same_size_content(prepared: tuple[Path, Project]) -> None:
+    folder, project = prepared
+    path = project_file(folder)
+    pio.save_project(project, path)
+    video = Path(project.inputs.video.path)
+
+    os.utime(video, ns=(1, 1))  # 只改時間戳記
+    assert not pio.video_changed(project.inputs.video)
+    assert pio.load_project(path)[1] == []
+
+    data = bytearray(video.read_bytes())
+    data[0] ^= 0xFF  # 大小相同、內容不同
+    video.write_bytes(data)
+    os.utime(video, ns=(project.inputs.video.mtime_ns, project.inputs.video.mtime_ns))
+    assert pio.video_changed(project.inputs.video)
+    assert _codes(pio.load_project(path)[1]) == [ProjectWarningCode.INPUT_CHANGED]
+
+
+def test_load_rejects_lone_surrogate(tmp_path: Path, example_project_data: dict[str, Any]) -> None:
+    example_project_data["name"] = "壞\ud800"
+    path = tmp_path / "project.smartcut.json"
+    path.write_text(json.dumps(example_project_data), encoding="utf-8")  # ensure_ascii：檔案裡是 \\ud800 跳脫字元
+    with pytest.raises(ValueError, match="無法存檔的字元"):
+        pio.load_project(path)

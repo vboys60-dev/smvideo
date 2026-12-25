@@ -41,7 +41,7 @@ from smartcut.core.models import (
     VideoInput,
 )
 from smartcut.core.probe import probe
-from smartcut.core.project_io import load_project, save_project
+from smartcut.core.project_io import ensure_serializable, load_project, save_project
 from smartcut.core.recent import recent_add, recent_list
 from smartcut.core.srt import SrtError, read_srt
 from smartcut.server import picker, security
@@ -176,6 +176,7 @@ def new_project(request: NewProjectRequest, state: State):
     with state.lock:
         state.ensure_switchable()
         project, path = _build_project(request)
+        ensure_serializable(project)  # 要在 _set_aside 改名舊專案之前檢查
         state.flush()
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -221,7 +222,7 @@ def save(state: State):
     with state.lock:
         try:
             saved_at = state.save_now()
-        except OSError as exc:
+        except (OSError, ValueError) as exc:
             raise api_error(500, "SAVE_FAILED", f"存檔失敗：{exc}") from exc
         return reply(SavedResponse(path=str(state.require_path()), saved_at=saved_at))
 
