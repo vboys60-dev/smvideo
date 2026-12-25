@@ -18,6 +18,9 @@ import {
 import { formatTime, formatDuration } from "../util/time.js";
 import { bindShortcuts } from "../util/keyboard.js";
 
+// 精華的大綱勾選只決定候選範圍，成品以精華頁勾選為準
+const selectionLabel = (product) => (product === "highlights" ? "精華候選" : PRODUCT_LABELS[product]);
+
 export const styles = ["css/views/cutlist_table.css"];
 
 const SOURCE = "cutlist_table";
@@ -152,7 +155,7 @@ function buildRows(cutlist) {
 function rowAction(row, project, product) {
   const { obj } = row;
   if (row.type === "segment") {
-    const title = `勾選對象：${PRODUCT_LABELS[product]}。以細項為單位，同細項的其他時間段會一起改變`;
+    const title = `勾選對象：${selectionLabel(product)}。以細項為單位，同細項的其他時間段會一起改變`;
     if (!isSegmentIncluded(project, product, obj)) {
       return { label: "刪除", tone: "delete", deleted: true, pending: false, title };
     }
@@ -505,9 +508,9 @@ export function mount(el, ctx) {
         .map((flag) => FLAG_LABELS[flag]);
       const project = store.getState().project;
       if (isAxisBlocked(project, product, obj)) {
-        notes.unshift(axes.length ? `所屬主軸未勾選（${PRODUCT_LABELS[product]}）` : "不屬於任何主軸");
+        notes.unshift(axes.length ? `所屬主軸未勾選（${selectionLabel(product)}）` : "不屬於任何主軸");
       }
-      if (!isNodeChecked(project, product, nodeOf(obj))) notes.unshift(`未勾選（${PRODUCT_LABELS[product]}）`);
+      if (!isNodeChecked(project, product, nodeOf(obj))) notes.unshift(`未勾選（${selectionLabel(product)}）`);
       if (obj.note) notes.push(obj.note);
       reason = notes.join("、") || "-";
       text = cueSummary(cues, span);
@@ -583,7 +586,7 @@ export function mount(el, ctx) {
   function updateToolbar() {
     const { activeProduct } = store.getState();
     countText.textContent = `顯示 ${visible.length} / ${allRows.length} 列`;
-    productText.textContent = `內容段勾選對象：${PRODUCT_LABELS[activeProduct]}`;
+    productText.textContent = `內容段勾選對象：${selectionLabel(activeProduct)}`;
     const rows = selectedRows();
     const hidden = selected.size - rows.length;
     const hiddenText = hidden > 0 ? `${hidden} 項被篩選隱藏，不會變更` : "";
@@ -773,7 +776,7 @@ export function mount(el, ctx) {
     const removalDecision = include ? "reject" : "apply";
 
     if (include && rows.some((r) => r.type === "segment" && isAxisBlocked(state.project, product, r.obj))) {
-      toast(`有內容段不在「${PRODUCT_LABELS[product]}」勾選的主軸內，請到「大綱與選用」的主軸檢視勾選主軸`, { type: "warn" });
+      toast(`有內容段不在「${selectionLabel(product)}」勾選的主軸內，請到「大綱與選用」的主軸檢視勾選主軸`, { type: "warn" });
     }
     const segments = rows.filter(
       (r) => r.type === "segment" && (saving || isNodeChecked(state.project, product, nodeOf(r.obj)) !== include),
