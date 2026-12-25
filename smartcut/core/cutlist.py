@@ -618,6 +618,7 @@ def _build_segments(
         old = prev_by_key.get(d.key)
         if d.locked and old is not None:
             seg = old.model_copy(deep=True)
+            seg.axis_ids = list(d.axis_ids)
             seg.flags = _sorted_flags(f for f in seg.flags if f is not Flag.ORPHAN)
             if (seg.outline.start_ms, seg.outline.end_ms) != (d.outline.start_ms, d.outline.end_ms):
                 issues.add(

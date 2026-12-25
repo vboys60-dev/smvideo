@@ -397,6 +397,23 @@ def test_reanalysis_with_changed_outline_keeps_ids_and_marks_orphans(synth, buil
     assert not any(s.item_id == "U03-04" and Flag.ORPHAN not in s.flags for s in back.segments)
 
 
+def test_locked_segment_updates_axis_ids_when_axis_unit_nos_change(synth, built):
+    outline, cues, media, silences = synth
+    seg = _seg(built, "U09-04")
+    assert seg.axis_ids == ["A01"]
+    user_span = Span(start_ms=seg.snapped.start_ms + 500, end_ms=seg.snapped.end_ms - 500)
+    cl = apply_edit(built, SegmentEditOp(target_id=seg.id, patch=SegmentPatch(user=user_span)))
+    assert next(s for s in cl.segments if s.id == seg.id).locked
+
+    axes = [a.model_copy(update={"unit_nos": [1, 4]}) if a.id == "A01" else a for a in outline.axes]
+    changed = outline.model_copy(update={"axes": axes})
+    again = build_cutlist(changed, cues, media, silences, Settings(), prev=cl)
+    updated = next(s for s in again.segments if s.id == seg.id)
+    assert updated.locked and updated.user == user_span
+    assert updated.axis_ids != ["A01"]
+    assert updated.axis_ids == []
+
+
 def test_keep_edits_false_means_fresh_build(synth, built):
     outline, cues, media, silences = synth
     fresh = build_cutlist(outline, cues, media, silences, Settings(), prev=None)

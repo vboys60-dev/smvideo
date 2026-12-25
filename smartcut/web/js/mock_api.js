@@ -415,6 +415,14 @@ export async function createMockApi({
     });
   }
 
+  function mergeRenderResults(previous, results) {
+    const current = new Set(results.map((r) => r.key));
+    const earlier = (previous ?? []).filter(
+      (r) => !current.has(r.key) && r.status === "done" && r.files?.some((f) => f.kind === "video"),
+    );
+    return [...earlier, ...results];
+  }
+
   function opened(warnings = []) {
     return { path: projectPath, project: clone(project), warnings };
   }
@@ -457,10 +465,9 @@ export async function createMockApi({
       project.inputs.outline.path = request.outline;
       return opened();
     },
-    async openProject(path, { discardUnsaved = false } = {}) {
+    async openProject(path) {
       await step();
       if (!path || path.includes("missing")) fail(404, "NOT_FOUND", "找不到專案檔");
-      void discardUnsaved;
       project = clone(example);
       return opened();
     },
@@ -712,7 +719,7 @@ export async function createMockApi({
         children: specs.map((s) => s.key),
         onDone: (finished) => {
           const results = renderResults(specs, finished);
-          target.last_render = results;
+          target.last_render = mergeRenderResults(target.last_render, results);
           return { results };
         },
       });
@@ -740,7 +747,7 @@ export async function createMockApi({
         });
         if (job.kind === "render") {
           const results = renderResults(entry.specs, job);
-          project.last_render = results;
+          project.last_render = mergeRenderResults(project.last_render, results);
           job.result = { results };
         }
       }
