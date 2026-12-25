@@ -138,6 +138,42 @@ Wave 0–3 與聲音修正已合併到 main。下一步是 T50，先向我要 HA
 1. 處理殘留問題 2、3（需先決定：最後一支輸出途中換片是否要偵測；`.work/source.mp4` 為資料夾的情況是否要拒絕）。
 2. 審閱 PR #12、#13。
 
+## 11. 交接（2026-12-25 晚：PR #12／#13 合併、agy 維持不支援）
+
+> 第 9 節的「PR #9、#10 等確認合併」與「PR #12、#13 未合併」已過時。以本節為準。
+
+**目前狀態**
+- `main` = `f0014b8`。沒有開著的 PR。
+- 已合併：PR #9、#10（第 9 節）、#12（空檔 effective，`63fc52e`）、#13（CSV 按鈕，`998be69`）、#14、#15（第 10 節）。
+- 契約版本 **3.0.0**（`CONTRACT_VERSION`）。3.0.0 是依 changelog 的規則把「Gap 依據改為 effective」視為改語意而升 major，如有異議可改為 2.6.0。
+
+**今天的決定與結果**
+- **空檔範圍**：用 `effective`。空檔範圍擴大時，舊決定重設為待定並記 `GAP_RESET`（info）。已合併（PR #12）。
+- **大綱 O001–O007**：不改原稿，程式照原樣處理。
+- **來源中途換檔**：決定「輸出完再檢查一次，變更就標該支失敗」。**尚未實作**，見下方待辦 1。
+- **`.work/source.mp4` 為資料夾**：不處理。
+- **匯入 CSV（PR #13）**：前端改傳原始 File，修正 Big5 亂碼。瀏覽器實測通過（預覽 1 項變更、0 列退回；套用後備註寫入）。
+- **`--window` 匯出（PR #13）**：WKWebView 不處理 `<a download>`，改用 pywebview 原生存檔對話框（`smartcut/server/native.py`，`js_api`）。手動測試：按儲存寫出正確檔案（與匯出位元組相同，有 BOM）；按取消不寫檔、無錯誤。`SAVE_DIALOG` 已改為 `FileDialog.SAVE`。
+- **agy**：**維持不支援**（路徑 B）。實測結論：有效的 deny 動作為 `command`、`write_file`、`read_file`、`read_url`、`mcp`；工具清單名稱（如 `run_command`、`search_web`）無效，會被忽略。以有效動作全部封鎖後，shell、寫檔、讀檔、網址、子代理、編輯工具皆被擋，但 `search_web` 仍會執行，無法達成全部封鎖。記錄於 `docs/improvement-plan.md`（commit `f0014b8`）。
+
+**測試狀態（Mac）**
+- 全部測試（`tests` 目錄，含 slow）：1278 通過、15 失敗、22 略過。e2e（`-m e2e`）：35 通過、1 xfail。
+- 15 個失敗在 main 上也全部失敗（既有問題，未查根因）：render、media 掃描、環境檢查相關。
+- 單元與整合測試的指令需要 `SMARTCUT_FIXTURES` 指向 `.fixtures_cache`（或在 repo 根目錄存在）。`.fixtures_cache` 由 `tests/fixtures/gen/make_all.py` 產生，已 gitignore。
+
+**待辦（依優先順序）**
+1. **實作「來源中途換檔」偵測**（今天的決定 C）：每支輸出完成後重新檢查來源指紋，變更就把該支標為失敗，檔案保留。約數行，需補測試。
+2. **T50 剩餘項目**：QuickTime 與 VLC 播放接點、VLC 載入外掛 SRT、videotoolbox 與 libx264 畫質比較、2 小時 1GB 記憶體量測、copy 版約 0.067 秒的影音偏移是否會被察覺。
+3. **查 Mac 上 15 個既有失敗的根因**（render、media 掃描、環境）。
+4. **改善計劃其餘項目**（`docs/improvement-plan.md` 第二節，#6–#12）：未逐項確認是否已完成，需要逐一核對。
+5. 第 9 節第 1、2、6 項（屬性測試、29.97fps 實測、`keyframes._scan_packets` 逾時）未處理，仍然有效。
+
+**環境與注意事項**
+- 在 Codex MCP 連線失敗時，改用 Bash 的 `codex exec`（結尾加 `</dev/null`）。本次未使用。
+- agy 的實測消耗了使用者的 agy 額度（數次呼叫）。agy 不支援後不需要再呼叫。
+- `啟動smartcut.command` 是未追蹤檔，不要 commit（第 9 節）。
+- 測試用的合成專案與腳本放在 scratch 目錄（`$TMPDIR/csvcheck`、`$TMPDIR/agy-lab`），不在 repo 內。
+
 ## Wave 1 完成後給 Wave 2 的注意事項（協調者整理）
 
 Wave 1（T10–T17）已合併，契約 2.1.0（見 `docs/contracts-changelog.md`）。開工前請先讀這節。
