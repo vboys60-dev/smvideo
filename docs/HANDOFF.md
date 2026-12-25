@@ -54,7 +54,7 @@
 - 前端 mock 的 `patchOutlineNode` 不模擬「沒有靜音快取或讀不到字幕」。
 - 「重新載入訊息不會短暫出現」沒有自動測試。
 - Linux `/proc` 記憶體測試未在 Mac 驗證。
-- HEVC 預覽代理檔（`hvc1`）沒有在 Safari 實際播放確認。
+- HEVC 預覽代理檔（`hvc1`）：macOS AVFoundation 確認可播放（`hev1` 不可播放），沒有在 Safari 實際播放。
 - CLI `llm-run`／`llm-auto` 在最後一塊完成到存檔之間按 Ctrl-C，建議仍可能寫入（毫秒級空窗）。
 
 **審查發現、這次沒修**（編號見 `review-fixes-plan.md`；原報告在暫存資料夾，未入庫）
