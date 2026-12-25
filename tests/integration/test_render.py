@@ -20,6 +20,7 @@ from pathlib import Path
 
 import pytest
 
+from smartcut.core import pipeline
 from smartcut.core import render as render_mod
 from smartcut.core.ffbin import find_ffmpeg
 from smartcut.core.keyframes import list_frame_times_us, list_keyframes
@@ -42,6 +43,7 @@ from smartcut.core.models import (
     Project,
     RenderSpec,
     RenderStatus,
+    ReviewState,
     Segment,
     Span,
     SrtInput,
@@ -56,8 +58,9 @@ from smartcut.core.models import (
 )
 from smartcut.core.naming import SPEECH_SRT_SUFFIX, TITLE_SRT_SUFFIX
 from smartcut.core.progress import CancelToken, Progress
+from smartcut.core.project_io import compute_confirm_hash
 from smartcut.core.render import EncoderChoice, RenderContext, estimate_render_seconds, render, select_encoder
-from smartcut.core.srt import read_srt
+from smartcut.core.srt import read_srt, write_srt
 
 pytestmark = pytest.mark.ffmpeg
 
@@ -898,3 +901,135 @@ def test_input_appearing_during_render_is_not_overwritten(monkeypatch, mp4: Medi
     result = render(spec, make_ctx(project, mp4.cues, out))
     assert result.status == RenderStatus.FAILED and target.read_text(encoding="utf-8") == "原始字幕"
     assert [p.name for p in target.parent.iterdir()] == [target.name]
+
+
+def _confirmed_render_project(mp4: Media, video: Path, srt: Path, outline: Path, out: Path) -> Project:
+    span = Span(start_ms=mp4.cues[1].start_ms - 300, end_ms=mp4.cues[3].end_ms + 300)
+    segments = [Segment(id="S0001", unit_id="U01", item_id="U01-01", outline=span, snapped=span)]
+    project = make_project(video, out, segments=segments)
+    project.inputs.srt.path = str(srt)
+    project.inputs.outline.path = str(outline)
+    pipeline.load_cues(project)
+    review = ReviewState(confirmed_at="2026-12-24T00:00:00+08:00", confirmed_hash=compute_confirm_hash(project))
+    return project.model_copy(update={"review": review})
+
+
+@pytest.mark.parametrize("kind", ["video", "srt", "outline"])
+def test_render_all_refuses_input_inside_work_dir(mp4: Media, tmp_path: Path, kind: str) -> None:
+    out = tmp_path / "out"
+    work = out / ".work"
+    work.mkdir(parents=True)
+    src = tmp_path / "src"
+    src.mkdir()
+    video = src / "source.mp4"
+    srt = src / "sub.srt"
+    outline = src / "outline.docx"
+    shutil.copyfile(mp4.path, video)
+    write_srt(mp4.cues, srt)
+    outline.write_bytes(b"outline-content")
+
+    if kind == "video":
+        target = work / "source.mp4"
+        video.rename(target)
+        video = target
+    elif kind == "srt":
+        target = work / "sub.srt"
+        srt.rename(target)
+        srt = target
+    else:
+        target = work / "outline.docx"
+        outline.rename(target)
+        outline = target
+
+    before = target.read_bytes()
+    project = _confirmed_render_project(mp4, video, srt, outline, out)
+    with pytest.raises(ValueError, match="暫存資料夾"):
+        pipeline.render_all(project, ["unit:U01"])
+    assert target.is_file() and target.read_bytes() == before
+
+
+def test_render_all_refuses_input_inside_work_dir_different_case(mp4: Media, tmp_path: Path) -> None:
+    probe = tmp_path / "case_probe"
+    probe.write_text("x")
+    if not (tmp_path / "CASE_PROBE").exists():
+        pytest.skip("檔案系統區分大小寫")
+
+    out = tmp_path / "out"
+    work = out / ".work"
+    work.mkdir(parents=True)
+    src = tmp_path / "src"
+    src.mkdir()
+    target = work / "source.mp4"
+    srt = src / "sub.srt"
+    outline = src / "outline.docx"
+    shutil.copyfile(mp4.path, target)
+    write_srt(mp4.cues, srt)
+    outline.write_bytes(b"outline-content")
+
+    before = target.read_bytes()
+    video_upper_work = out / ".WORK" / "source.mp4"
+    project = _confirmed_render_project(mp4, video_upper_work, srt, outline, out)
+    with pytest.raises(ValueError, match="暫存資料夾"):
+        pipeline.render_all(project, ["unit:U01"])
+    assert target.is_file() and target.read_bytes() == before
+
+
+@pytest.mark.parametrize("kind", ["video", "srt", "outline"])
+def test_render_all_refuses_input_symlink_into_work_dir(mp4: Media, tmp_path: Path, kind: str) -> None:
+    out = tmp_path / "out"
+    work = out / ".work"
+    work.mkdir(parents=True)
+    src = tmp_path / "src"
+    src.mkdir()
+    video = src / "source.mp4"
+    srt = src / "sub.srt"
+    outline = src / "outline.docx"
+    shutil.copyfile(mp4.path, video)
+    write_srt(mp4.cues, srt)
+    outline.write_bytes(b"outline-content")
+
+    if kind == "video":
+        target = work / "source.mp4"
+        video.rename(target)
+        link = src / "alias.mp4"
+        link.symlink_to(target)
+        video = link
+    elif kind == "srt":
+        target = work / "sub.srt"
+        srt.rename(target)
+        link = src / "alias.srt"
+        link.symlink_to(target)
+        srt = link
+    else:
+        target = work / "outline.docx"
+        outline.rename(target)
+        link = src / "alias.docx"
+        link.symlink_to(target)
+        outline = link
+
+    before = target.read_bytes()
+    project = _confirmed_render_project(mp4, video, srt, outline, out)
+    with pytest.raises(ValueError, match="暫存資料夾"):
+        pipeline.render_all(project, ["unit:U01"])
+    assert target.is_file() and target.read_bytes() == before
+    assert link.is_symlink()
+
+
+@pytest.mark.parametrize("where", ["outside", "output_dir"])
+def test_render_all_allows_input_outside_work_dir(mp4: Media, tmp_path: Path, where: str) -> None:
+    out = tmp_path / "out"
+    src = tmp_path / "src" if where == "outside" else out
+    src.mkdir(parents=True, exist_ok=True)
+    video = src / "source.mp4"
+    srt = src / "sub.srt"
+    outline = src / "outline.docx"
+    shutil.copyfile(mp4.path, video)
+    write_srt(mp4.cues, srt)
+    outline.write_bytes(b"outline-content")
+    before = (video.read_bytes(), srt.read_bytes(), outline.read_bytes())
+
+    project = _confirmed_render_project(mp4, video, srt, outline, out)
+    results = pipeline.render_all(project, ["unit:U01"])
+    assert [r.status for r in results] == [RenderStatus.DONE], [r.error for r in results]
+    assert (video.read_bytes(), srt.read_bytes(), outline.read_bytes()) == before
+    assert not (out / ".work").exists()

@@ -664,6 +664,13 @@ def render_all(
     work_root = output_dir / WORK_DIRNAME
     if work_root.is_symlink():  # 暫存檔會寫到、刪到別的地方
         raise ValueError(f"暫存資料夾不可以是符號連結：{work_root}")
+    for source in (project.inputs.video, project.inputs.srt, project.inputs.outline):
+        if not source.path or not work_root.exists():
+            continue
+        # 比對實際資料夾，不比對字串：macOS 的 realpath 不統一大小寫與 Unicode 正規化
+        paths_ = (Path(os.path.abspath(source.path)), Path(os.path.realpath(source.path)))
+        if any(os.path.exists(d) and os.path.samefile(d, work_root) for p in paths_ for d in (p, *p.parents)):
+            raise ValueError(f"來源檔位於暫存資料夾之下，輸出會刪除來源：{source.path}")
     results: list[RenderResult] = []
     try:
         try:
