@@ -284,3 +284,51 @@ Wave 1（T10–T17）已合併，契約 2.1.0（見 `docs/contracts-changelog.md
 - `list_keyframes`、`benchmark_speed` 沒有取消參數。
 - 全套 `pytest -q` 超過 1 分鐘的目標（約 2 分鐘），可再把慢的測試標 `slow`。
 - 沒做 540p 預覽代理檔；多實例共用 cookie 名稱；`refresh_with_cues` 不更新 `NO_CUES`。
+
+## 12. 交接（2026-12-25 深夜：本輪修復合併與未完成事項）
+
+### 12.1 目前狀態
+- 分支 `main`，與 `origin/main` 同步於 `0daeda1`。工作區乾淨，沒有殘留 worktree 或 impl 分支。
+- 契約：`CONTRACT_VERSION` 3.2.0，`PROJECT_SCHEMA_VERSION` 1。舊版程式打不開 3.2.0 的專案（`extra_forbidden`），README 與 changelog 已說明。
+- 測試基準（目前）：
+  - unit＋integration：1349 通過、22 略過
+  - e2e：35 通過、1 xfail
+  - slow：20 通過、1 略過（略過的是需要 Linux `/proc` 的記憶體測試，Mac 上未驗證）
+  - 前端 `smartcut/web/test.html`：38 通過
+  - `contracts/generate_schemas.py --check`：OK，40 個檔案皆為最新
+
+### 12.2 本輪合併的項目（新到舊）
+- `0daeda1` 精華少 2 格（項目 1）：根因是 open-GOP 來源切片時，`-ss` 跳到較晚的關鍵影格。`_encode_all` 改為兩段式 seek，輸入端提早 16 格（`REENCODE_PREROLL_FRAMES`），輸出端精確裁切。真實專案以 h264_videotoolbox 與 libx264 重跑，皆為 12641 格，狀態 done。±1 容許值、`_verify`、copy 模式都未改。
+- `1b3307c`、`9459212` 「需要重新分析」的低嚴重度修正：render.js 收到 `REANALYZE_REQUIRED` 時先取消勾選再重新載入，畫面只顯示「需要先重新分析」；README 補上學生版編註與「讀不到字幕」兩種觸發條件。
+- `aead83f`、`b8a9699` 「需要重新分析」旗標（項目 2，契約 3.2.0）：旗標存進專案檔。設定與大綱編輯時設旗標；只有分析成功套用才清除；一般編輯、失敗或取消都不清。`/api/confirm` 與 CLI 自動確認回 409 `REANALYZE_REQUIRED`。改分析參數時會清空舊確認，使 `/api/render` 也被擋下。
+- `f3d7a8b` mock 修正（項目 4、5）：mock 的取消結果寫入工作所屬的專案，不再寫入目前專案；test.html 新增合併測試。
+- 之前已合併的批次一、E、A：見 §9、§10、§11。
+
+### 12.3 尚未完成／需要注意
+- **真實專案的精華仍是 failed**：需要重新輸出一次，確認 12641 格、狀態 done。
+- **修正前的重新編碼成品可能有 1 格誤差**（開頭少 1 格、結尾多 1 格，總數正確但內容錯一格）：建議重新輸出。
+- **`settings.snap` 與換 SRT 檔不設旗標**：目前列為已知限制，是否納入需要使用者決定。
+- **文件條件不完整**：`docs/api.md` 第 94 行與本檔 §11 附近的觸發條件只寫「沒有快取」，沒有列出學生版編註、讀不到字幕、主軸單元。
+- **本檔 §11 的測試數字與 main 版本已過時**：目前 unit＋integration 為 1349，main 為 `0daeda1`。
+- **copy 模式多段串接**：可能在接點破圖（出現 `Could not find ref with POC`）。只用簡化指令觀察，未用播放器確認，也未跑 smartcut 完整流程。
+- **mock 的 `patchOutlineNode`**：不模擬「沒有靜音快取或讀不到字幕」的情況，與伺服器有既有差異。
+- **mock 的順序斷言**：「通用重新載入訊息不會短暫出現」尚未用 MutationObserver 之類的方式斷言。
+- **GUI 測試的副作用**：先前用系統層級按鍵測試時，剪貼簿被覆寫，部分按鍵可能送到其他 app。需要使用者自行檢查。
+- **診斷素材**：`scratchpad/diag_frames/`（約 570 MB）含私人教材片段，`real_vt/`（約 295 MB）含真實成品。建議結案後刪除，待使用者決定。
+- **伺服器記憶體測試**：Mac 上未驗證。
+
+### 12.4 工具與流程備註
+- Codex：MCP 連線失敗，改用 Bash `codex exec -m gpt-6.1-sol --sandbox read-only "…" </dev/null`。
+- agy：需 `--dangerously-skip-permissions`（已獲使用者授權）。提示用 `--print="$(cat …)"` 傳入，輸出在程序結束時才寫入，啟動的背景通知不代表完成。
+- Opus：指 Claude Code 的 opus 子代理（`model: opus`、`effort: high`）。
+- Sonnet：用於低嚴重度修正，與 agy 同樣走獨立 worktree 與分支。
+- Git 身分：機器未設定，commit 用 `git -c user.name=李安時 -c user.email=lianshi@MacBook-AIR.local`，結尾 `Co-Authored-By: Claude Haiku 5.5 <noreply@anthropic.com>`。
+- 工作流程：Opus 規劃或寫規格 → agy／Sonnet 實作（獨立 worktree 與分支）→ Opus 驗收 → fast-forward 合併到本機 main → 使用者確認後才 push。
+- 只有使用者能拍板的項目才列出選項，Opus 給建議。
+
+### 12.5 建議的下一步
+1. 重新輸出小法拜師專案的精華，確認 12641 格且狀態為 done。
+2. 修正 §11 與 `docs/api.md` 第 94 行的觸發條件描述與測試數字。
+3. 決定 `settings.snap` 是否納入旗標。
+4. 用播放器確認 copy 模式的接點，決定是否另立項目。
+5. 決定是否刪除 `scratchpad/diag_frames/` 與 `real_vt/`。
