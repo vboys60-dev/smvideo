@@ -22,7 +22,7 @@ class NativeApi:
             raise RuntimeError("視窗尚未就緒")
         # 檔名只取最後一段，避免前端傳入路徑
         name = Path(filename).name or "export.bin"
-        chosen = self.window.create_file_dialog(webview.SAVE_DIALOG, save_filename=name, file_types=("CSV (*.csv)",) if name.lower().endswith(".csv") else ())
+        chosen = self.window.create_file_dialog(webview.FileDialog.SAVE,save_filename=name, file_types=("CSV (*.csv)",) if name.lower().endswith(".csv") else ())
         if not chosen:
             return None
         path = Path(chosen[0] if isinstance(chosen, (list, tuple)) else chosen)
