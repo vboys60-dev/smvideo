@@ -242,7 +242,9 @@ def test_reanalyze_keeps_user_edits(course: Path, analyzed: Project) -> None:
     result = pipeline.analyze(project)
     again = next(s for s in result.cutlist.segments if s.id == segment.id)
     assert again.locked and again.user == segment.user
-    assert result.cutlist.gaps[0].decision == GapDecision.MERGE_PREV
+    # 使用者縮小鎖定段落後會多出新的空檔（字幕露出來），所以用空檔範圍找回原來那個，而不是依索引
+    original = next(g for g in result.cutlist.gaps if g.span == project.cutlist.gaps[0].span)
+    assert original.decision == GapDecision.MERGE_PREV
     assert next(t for t in result.typos if t.id == typo.id).fixed_text == "法服"
     assert [u.title for u in result.outline.units[:2]] == ["新的第一單元標題", "我改的標題"]
     assert result.outline.units[1].edited and not result.outline.units[0].edited

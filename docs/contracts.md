@@ -77,7 +77,7 @@
   兩段都加 `OVERLAP_TRIMMED`，各自在 `overlap[]` 記一筆：`with` 是另一段的 ID、`original` 是裁切前的重疊區、`assigned` 是重疊區句子判給誰（`self`＝本段）。
   若重疊區內**沒有任何字幕**（只是兩邊的緩衝相碰），直接取中點，不加旗標、不記 `overlap`。
   一段完全包含另一段時不裁切，標 `PENDING_REVIEW`。大綱本身的重疊（OutlineIssue）另外在 `issues` 記一筆 `OVERLAP_ASSIGNED`。
-- **Gap**：以 `snapped` 計算的空白中含有字幕者。`decision` 的意義：
+- **Gap**：以 `effective`（使用者手動調整優先，否則 `snapped`）計算的空白中含有字幕者。重新分析時，若空白範圍超出舊 Gap 範圍（新露出字幕），舊 `decision` 重設為 `pending` 並記 `GAP_RESET`（info）。`decision` 的意義：
 
   | decision | 章節短片（單元／主軸） | 精簡版 |
   |---|---|---|
@@ -97,7 +97,7 @@
 
   使用者手動新增的 Removal：`kind=manual`、`source=user`、預設 `decision=apply`。
 - **Issue.code** 建議值（自由字串，GUI 以 code 決定圖示）：`OVERLAP_ASSIGNED`、`MISMATCH_SUSPECT`、`ITEM_NO_TIME`、`GAP_PENDING`、
-  `AXIS_UNIT_TIME_MISMATCH`、`MID_CUE_MANUAL`、`NO_CUES`、`OUT_OF_UNIT_RANGE`、`ORPHAN`、`COPY_REMOVAL_INEFFECTIVE`、`REVIEW_NOTE`。
+  `AXIS_UNIT_TIME_MISMATCH`、`MID_CUE_MANUAL`、`NO_CUES`、`OUT_OF_UNIT_RANGE`、`ORPHAN`、`COPY_REMOVAL_INEFFECTIVE`、`REVIEW_NOTE`、`GAP_RESET`。
   `severity=pending` 的數量就是 GUI 頂列的「待確認」。
 - **Flag** `ORPHAN`：重新分析後對應的大綱節點已不存在，舊 Segment 保留並標示，讓使用者決定。
 

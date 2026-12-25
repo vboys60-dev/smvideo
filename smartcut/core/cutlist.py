@@ -11,7 +11,7 @@
    ``A.snapped.end == B.snapped.start``。R 內有字幕時兩段都加 ``OVERLAP_TRIMMED``、記 ``overlap``，並記 Issue
    ``OVERLAP_ASSIGNED``；R 內沒有字幕（只是緩衝相碰）時直接取中點，不加旗標。一段完全包含另一段時不裁切，
    兩段都標 ``PENDING_REVIEW``（Issue ``OVERLAP_CONTAINED``，待確認）。
-3. **空檔**：``[0, 影片長度]`` 扣掉所有（非孤兒）段落 ``snapped`` 的聯集。含字幕者建成 Gap（附字幕原文）；
+3. **空檔**：``[0, 影片長度]`` 扣掉所有（非孤兒）段落 ``effective`` 的聯集（使用者手動調整優先，否則為 ``snapped``）。含字幕者建成 Gap（附字幕原文）；
    不含字幕的空檔不建 Gap（交給靜音處理），長於「前後緩衝＋0.5 秒」者另記一筆 info Issue ``GAP_NO_CUES``。
 4. **刪除候選**：靜音（扣掉 ``keep_ms``、扣掉句子、不足 300ms 捨棄）＋ ``disfluency`` 的口誤重來、重複、離題。
    口誤／離題的範圍擴大到所在句子組（相接的 cue 一起刪），使切點不會落在句子中間；範圍完全相同的候選合併成一筆。
@@ -370,7 +370,7 @@ def _build_gaps(
     issues: _Issues,
 ) -> list[Gap]:
     live = [s for s in segments if Flag.ORPHAN not in s.flags]
-    holes = subtract([Span(start_ms=0, end_ms=duration)], [s.snapped for s in live])
+    holes = subtract([Span(start_ms=0, end_ms=duration)], [s.effective for s in live])
     ignore_ms = settings.snap.pre_pad_ms + settings.snap.post_pad_ms + GAP_IGNORE_EXTRA_MS
     fresh: list[Gap] = []
     for hole in holes:
@@ -383,8 +383,8 @@ def _build_gaps(
                     f"{_span_clock(hole)}（{hole.duration_ms / 1000:.1f} 秒）沒有被大綱涵蓋、也沒有字幕，交給靜音處理。",
                 )
             continue
-        prev_seg = max((s for s in live if s.snapped.end_ms <= hole.start_ms), key=lambda s: (s.snapped.end_ms, s.snapped.start_ms), default=None)
-        next_seg = min((s for s in live if s.snapped.start_ms >= hole.end_ms), key=lambda s: (s.snapped.start_ms, s.snapped.end_ms), default=None)
+        prev_seg = max((s for s in live if s.effective.end_ms <= hole.start_ms), key=lambda s: (s.effective.end_ms, s.effective.start_ms), default=None)
+        next_seg = min((s for s in live if s.effective.start_ms >= hole.end_ms), key=lambda s: (s.effective.start_ms, s.effective.end_ms), default=None)
         fresh.append(
             Gap(
                 id="",
@@ -422,6 +422,15 @@ def _build_gaps(
         if old is not None:
             gap.id = old.id
             gap.decision = old.decision
+            # 空檔超出舊範圍（新露出的字幕）時，舊決定不適用，重設為待定讓使用者重選
+            if (gap.span.start_ms < old.span.start_ms or gap.span.end_ms > old.span.end_ms) and old.decision is not GapDecision.PENDING:
+                gap.decision = GapDecision.PENDING
+                issues.add(
+                    IssueSeverity.INFO,
+                    "GAP_RESET",
+                    f"空檔 {old.id} 範圍擴大（{_span_clock(gap.span)}），原本的決定「{old.decision}」已重設為待定，請重新選擇。",
+                    [old.id],
+                )
         else:
             gap.id = f"G{next_no:03d}"
             next_no += 1
