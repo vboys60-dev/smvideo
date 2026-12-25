@@ -427,10 +427,57 @@ def test_accept_typo_on_cue_disfluency_and_highlight(opened):  # noqa: F811
     assert new["source"] == "llm" and new["selected"] and highlights["order"][-1] == new["id"]
 
 
+def test_old_suggestion_does_not_override_user_decisions(opened):  # noqa: F811
+    """建議產生之後使用者才做的決定，接受舊建議時不能被推翻。"""
+    state = opened.app.state.server
+    project = state.draft()
+    removal = next(r for r in project.cutlist.removals if r.kind != "silence")
+    removal.decision = "reject"
+    silence = next(r for r in project.cutlist.removals if r.kind == "silence" and r.decision == "pending")
+    untouched = next(
+        r for r in project.cutlist.removals
+        if r.kind in ("restart", "repeat", "offtopic")
+        and r.decision == "pending"
+        and r.source != "user"
+        and r.span.start_ms > removal.span.end_ms
+    )
+    typo = project.typos[0]
+    typo.decision, typo.fixed_text = "ignored", None
+    segment = next(s for s in project.cutlist.segments if not s.locked)
+    segment.match.method = "user"
+    project.suggestions = []
+    state.commit(project)
+    span = removal.span.model_dump()
+    cut = {"kind": "restart", "span": span, "reason": "r"}
+    fix = {
+        "suggestion": "改",
+        "char_start": typo.char_start,
+        "char_end": typo.char_end,
+        "original": typo.original,
+        "reason": "r",
+    }
+    for task, target, payload in (
+        ("disfluency", removal.id, cut),
+        ("disfluency", removal.cue_ids[0], cut),
+        ("disfluency", silence.id, {**cut, "span": silence.span.model_dump()}),  # 修復前匯入、指到靜音候選的建議
+        ("disfluency", untouched.id, {**cut, "span": {"start_ms": 0, "end_ms": 1000}}),  # 時間對不上的候選
+        ("typo", typo.id, fix),
+        ("typo", typo.cue_id, fix),
+        ("match", segment.id, {"verdict": "match", "reason": "r"}),
+    ):
+        state.commit(state.require().model_copy(update={"suggestions": []}))
+        sid = _add_suggestion(opened, task=task, target_id=target, payload=payload)
+        before = _project(opened)
+        response = opened.post(f"/api/suggestions/{sid}/accept")
+        assert response.status_code == 409 and response.json()["detail"]["code"] == "CONFLICT", (task, target)
+        assert _project(opened) == before
+
+
 def test_reject_suggestion(opened):  # noqa: F811
     suggestion = _project(opened)["suggestions"][0]
     body = _ok(opened.post(f"/api/suggestions/{suggestion['id']}/reject"))
     assert body["item"]["status"] == "rejected"
+    assert opened.post(f"/api/suggestions/{suggestion['id']}/accept").status_code == 409  # 拒絕過的不能再套用
     for action in ("accept", "reject"):
         assert opened.post(f"/api/suggestions/SG999/{action}").status_code == 404
 

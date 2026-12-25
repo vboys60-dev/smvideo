@@ -624,3 +624,13 @@ def test_highlight_cut_inside_sentence_is_reported():
     project.highlights.candidates = [candidate(1, 40, 80)]
     project.highlights.candidates[0].user = span(43, 80)
     assert any("句子中間" in w for w in plan(project)["highlights"].warnings)
+
+
+def test_highlight_axis_comes_from_the_most_overlapping_segment():
+    project = make_project()
+    project.highlights.candidates = [
+        candidate(1, 28, 55),  # 沒有細項：大半在 A01 的 S0002
+        candidate(2, 5, 32),  # 大半在沒有主軸的 S0001
+    ]
+    pieces = plan(project)["highlights"].pieces
+    assert {p.origin_ids[0]: p.labels.axis_id for p in pieces} == {"H001": "A01", "H002": None}

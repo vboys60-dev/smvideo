@@ -206,7 +206,7 @@ def test_ids_outside_the_request_are_rejected(fake_sdk, project, example_cues):
     fake_sdk.reply = reply
     report = llm.run_task(project, example_cues, LlmTask.MATCH)
     assert not report.accepted
-    assert all("本次送出" in r.reason for r in report.rejected)
+    assert report.skipped_locked == ["S0001"]
 
 
 def test_json_split_by_mid_stream_fallback(fake_sdk, project, example_cues):

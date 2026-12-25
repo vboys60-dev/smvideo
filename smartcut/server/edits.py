@@ -12,6 +12,7 @@ from collections.abc import Sequence
 from smartcut.core import audio_scan, outline_parser
 from smartcut.core import cutlist as cutlist_mod
 from smartcut.core.cache import cache_for
+from smartcut.core.llm.bundle import removal_open
 from smartcut.core.models import (
     Axis,
     CandidateSource,
@@ -307,8 +308,8 @@ def accept_suggestion(project: Project, suggestion: Suggestion, cues: Sequence[C
 def _accept_match(project: Project, suggestion: Suggestion, cues: Sequence[Cue]) -> None:
     cutlist = require_cutlist(project)
     segment = find(cutlist.segments, suggestion.target_id)
-    if segment.locked:
-        raise api_error(409, "CONFLICT", f"{segment.id} 已手動鎖定，無法套用建議")
+    if segment.locked or segment.match.method == MatchMethod.USER:
+        raise api_error(409, "CONFLICT", f"{segment.id} 已手動鎖定或由你標記過，無法套用建議")
     payload = suggestion.payload
     llm = suggestion.source == SuggestionSource.LLM
     segment.match = MatchResult(
@@ -343,6 +344,18 @@ def _accept_typo(project: Project, suggestion: Suggestion, cues: Sequence[Cue]) 
     cue = next((c for c in cues if c.id == cue_id), None)
     if cue is None or cue.text[start:end] != original:
         raise api_error(409, "CONFLICT", "字幕內容已改變，無法套用這筆錯字建議")
+    decided = next(
+        (
+            t
+            for t in project.typos
+            if t.cue_id == cue_id
+            and t.decision != TypoDecision.PENDING
+            and (t.id == suggestion.target_id or (t.char_start < end and t.char_end > start))
+        ),
+        None,
+    )
+    if decided is not None:
+        raise api_error(409, "CONFLICT", f"錯字 {decided.id} 你已決定過，無法套用建議；要套用請先還原為待處理")
     if target is None:
         position = (cue_id, start, end)
         target = next((t for t in project.typos if (t.cue_id, t.char_start, t.char_end) == position), None)
@@ -374,8 +387,15 @@ def _accept_disfluency(project: Project, suggestion: Suggestion, cues: Sequence[
     payload = suggestion.payload
     span = check_span(project, Span.model_validate(payload["span"]))
     kind = RemovalKind(payload["kind"])
+    closed = next(
+        (r for r in cutlist.removals if not removal_open(r) and (r.id == suggestion.target_id or r.span == span)), None
+    )
+    if closed is not None:
+        raise api_error(409, "CONFLICT", f"刪除候選 {closed.id} 你已決定或改過（或不是口誤／重複／離題），無法套用建議")
     if suggestion.target_id.startswith("R"):
         removal = find(cutlist.removals, suggestion.target_id)
+        if not (removal.span.start_ms < span.end_ms and removal.span.end_ms > span.start_ms):
+            raise api_error(409, "CONFLICT", f"建議的時間和刪除候選 {removal.id} 不重疊，無法套用")
     else:
         removal = Removal(
             id=next_id(cutlist.removals, "R", 4),

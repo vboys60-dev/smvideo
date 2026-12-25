@@ -108,7 +108,7 @@ index.html 一律用相對路徑引用。
 | PUT | `/api/settings` | `Settings` | `Settings` | 改了 `silence` 或 `heuristics`（`unreviewed_policy` 除外）時 `reanalyze_needed=true`，並將 `Project.reanalyze_needed` 設為 `true` 存進專案、同時作廢舊確認（清空 `review`）（v3.2.0） |
 | PUT | `/api/outputs` | `Outputs` | `Outputs` | 成品勾選、編碼模式、字幕格式、檔名覆寫 |
 | PUT | `/api/student` | `StudentSettings` | `StudentSettings` | 學生版三種模式與逐一決定 |
-| POST | `/api/suggestions/{id}/accept` | — | `Suggestion` | 套用建議（payload 語意見 contracts.md 4.4），目標已 locked 時回 409 |
+| POST | `/api/suggestions/{id}/accept` | — | `Suggestion` | 套用建議。建議已拒絕、目標已鎖定或由使用者決定、刪除候選不可更改或時間不重疊時回 `409 CONFLICT`（細節見 contracts.md 4.4） |
 | POST | `/api/suggestions/{id}/reject` | — | `Suggestion` | |
 | GET | `/api/estimates` | — | `LengthEstimates` | 即時預估（不考慮關鍵影格），大綱畫面用 |
 | GET | `/api/plan` | — | `RenderSpec[]` | 完整規劃（含關鍵影格調整、檔名、預估秒數、warnings） |
@@ -131,8 +131,8 @@ index.html 一律用相對路徑引用。
 |---|---|---|---|---|
 | GET | `/api/export/cutlist.csv` | — | `text/csv; charset=utf-8`（UTF-8 BOM、CRLF），`Content-Disposition: attachment; filename*=UTF-8''cutlist.csv` | 欄位見 `csvio.CSV_COLUMNS` |
 | POST | `/api/import/cutlist.csv?dry_run=0\|1` | CSV 原始內容（`text/csv`） | `DiffReport` | 依 ID 比對、只套用可編輯欄位；拒絕有改動且起訖相同的零長度範圍，套用後重算空檔（v3.3.0）；`dry_run=1` 只回報差異 |
-| GET | `/api/llm/export?task=match\|typos\|disfluency\|highlights` | — | `{"paths": [str, …]}` | 寫到 `<output_dir>/llm/`（路徑 B），回傳 prompt.md 與 input.json 的路徑 |
-| POST | `/api/llm/import` | 結果 JSON 原始內容 | `ImportReport` | 通過驗證的項目加入 `project.suggestions`（status=open） |
+| GET | `/api/llm/export?task=match\|typos\|disfluency\|highlights` | — | `{"paths": [str, …]}` | 寫到 `<output_dir>/llm/`（路徑 B），回傳 prompt.md 與 input.json 的路徑。`highlights` 依單元、細項與主軸勾選過濾內容，缺少剪輯清單時回 `400 BAD_REQUEST` |
+| POST | `/api/llm/import` | 結果 JSON 原始內容 | `ImportReport` | 依匯入當下可送出的範圍驗證。引用範圍外對象或字幕，或時間範圍包含未送出字幕的項目會被拒絕；通過驗證的項目加入 `project.suggestions`（status=open） |
 | GET | `/api/llm/estimate?task=…` | — | `{"chars": int, "model": str}` | 路徑 C 送出前顯示資料量讓使用者確認 |
 | POST | `/api/llm/run?task=…` | — | `Job`（202，kind=llm） | 路徑 C；`api_enabled=false` 回 403、沒有 SDK 或金鑰回 412。完成後 `result` 是 `ImportReport` |
 | GET | `/api/llm/tools` | — | `{"tools": CliTool[]}` | 路徑 D：本機的訂閱版 CLI。第一次呼叫時偵測（只跑版本、說明、清單子命令），之後用快取（v2.4.0） |

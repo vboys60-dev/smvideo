@@ -278,6 +278,8 @@ def accept_suggestion(suggestion_id: str, state: State):
         cues = state.load_cues()
         draft = state.draft()
         suggestion = edits.find(draft.suggestions, suggestion_id)
+        if suggestion.status == SuggestionStatus.REJECTED:
+            raise api_error(409, "CONFLICT", "建議已經拒絕，無法改為接受")
         if suggestion.status != SuggestionStatus.ACCEPTED:  # 重複接受不重做
             edits.accept_suggestion(draft, suggestion, cues)
             suggestion.status = SuggestionStatus.ACCEPTED

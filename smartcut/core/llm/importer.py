@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from smartcut.core import srt
+from smartcut.core.llm.bundle import build_input
 from smartcut.core.llm.schema import TASK_TO_SUGGESTION, UNKNOWN, item_schema, schema_errors
 from smartcut.core.models import (
     Cue,
@@ -43,6 +44,9 @@ _MAX_TYPO_GROWTH = 3
 _SUGGESTION_ID = re.compile(r"SG(\d+)")
 
 
+_TARGET_KEYS = ("segment_id", "unit_id", "candidate_id", "removal_id")
+
+
 class _Reject(Exception):
     def __init__(self, reason: str, field: str | None = None) -> None:
         super().__init__(reason)
@@ -58,10 +62,23 @@ class _Locked(Exception):
 
 @dataclass(frozen=True)
 class Scope:
-    """路徑 C：本次請求實際送出的 id。模型引用範圍外的 id 一律視為捏造。"""
+    """實際送出（路徑 B：目前可送出）的 id。結果引用範圍外的 id 一律拒絕。"""
 
     cue_ids: frozenset[str]
     target_ids: frozenset[str]
+
+    @classmethod
+    def of(cls, chunks: Sequence[dict[str, Any]]) -> Scope:
+        return cls(
+            cue_ids=frozenset(c["id"] for chunk in chunks for c in chunk["cues"]),
+            target_ids=frozenset(
+                row[key]
+                for chunk in chunks
+                for row in (chunk, *chunk.get("segments", ()), *chunk.get("candidates", ()), *chunk.get("removals", ()))
+                for key in _TARGET_KEYS
+                if row.get(key) is not None
+            ),
+        )
 
 
 class Importer:
@@ -103,7 +120,7 @@ class Importer:
     def undetermined(self, target_id: str | None, detail: str, index: int = -1) -> None:
         self.undetermined_items.append(RejectedItem(index=index, id=target_id, reason=f"{UNDETERMINED}：{detail}"))
 
-    def add(self, item: Any, scope: Scope | None = None) -> None:
+    def add(self, item: Any, scope: Scope) -> None:
         index = self.total
         self.total += 1
         item_id = None
@@ -122,8 +139,6 @@ class Importer:
                 if field == "evidence_cue_ids" and reason == "缺少欄位":
                     reason = "缺少證據（evidence_cue_ids）"
                 raise _Reject(reason, field or None)
-            if scope is not None:
-                self._check_scope(item, scope)
             handler = {
                 LlmTask.MATCH: self._match,
                 LlmTask.TYPOS: self._typo,
@@ -134,6 +149,7 @@ class Importer:
             if result is None:
                 self.undetermined(item_id, item.get("reason") or "模型無法確定", index)
                 return
+            self._check_scope(item, scope)
             self._accept(*result)
         except _Reject as exc:
             self.rejected.append(RejectedItem(index=index, id=item_id, field=exc.field, reason=exc.reason))
@@ -165,12 +181,20 @@ class Importer:
         self.accepted.append(suggestion)
 
     def _check_scope(self, item: dict[str, Any], scope: Scope) -> None:
-        for field in ("segment_id", "unit_id"):
-            if field in item and item[field] not in scope.target_ids:
+        for field in _TARGET_KEYS:
+            if item.get(field) is not None and item[field] not in scope.target_ids:
                 raise _Reject(f"{item[field]} 不在本次送出的單元資料中", field)
         for cue_id in [item.get("cue_id"), *item["evidence_cue_ids"]]:
             if cue_id is not None and cue_id not in scope.cue_ids:
                 raise _Reject(f"cue {cue_id} 不在本次送出的單元資料中", "evidence_cue_ids")
+        if "start_ms" in item:
+            start, end = item["start_ms"], item["end_ms"]
+            unsent = next(
+                (c for c in self.ordered if c.id not in scope.cue_ids and c.start_ms < end and c.end_ms > start),
+                None,
+            )
+            if unsent is not None:
+                raise _Reject(f"時間範圍包含沒有送出的字幕 {unsent.id}", "start_ms")
 
     def _evidence(self, item: dict[str, Any]) -> list[Cue]:
         ids = list(dict.fromkeys(item["evidence_cue_ids"]))
@@ -315,6 +339,8 @@ class Importer:
             raise _Locked(removal.id)
         start, end = item["start_ms"], item["end_ms"]
         self._range(start, end, "end_ms")
+        if removal is not None and not (removal.span.start_ms < end and removal.span.end_ms > start):
+            raise _Reject(f"建議的時間和刪除候選 {removal.id} 不重疊", "start_ms")
         same = next((r for r in removals if (r.span.start_ms, r.span.end_ms) == (start, end) and decided(r)), None)
         if same is not None:
             raise _Locked(same.id)
@@ -411,7 +437,9 @@ def import_result_data(project: Project, task: LlmTask, data: Any) -> ImportRepo
                 problem = (None, "不認得的欄位（名稱含有無法存檔的字元）")
     if problem is not None:
         return ImportReport(task=task, rejected=[RejectedItem(index=0, field=problem[0], reason=problem[1])])
-    importer = Importer(project, task, _load_cues(project))
+    cues = _load_cues(project)
+    scope = Scope.of(build_input(project, cues, task)["chunks"])
+    importer = Importer(project, task, cues)
     for item in data["items"]:
-        importer.add(item)
+        importer.add(item, scope)
     return importer.report()

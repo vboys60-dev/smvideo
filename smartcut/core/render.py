@@ -57,6 +57,7 @@ from smartcut.core.models import (
     VideoEncoder,
 )
 from smartcut.core.naming import ASS_SUFFIX, SPEECH_SRT_SUFFIX, TITLE_SRT_SUFFIX
+from smartcut.core.plan import highlight_labels
 from smartcut.core.progress import Cancelled, CancelToken, Progress, ProgressCallback
 from smartcut.core.retime import retime_cues
 from smartcut.core.runner import FFmpegError, run_ffmpeg
@@ -470,7 +471,7 @@ def _label_spans(piece: Piece, project: Project, product: Product) -> list[tuple
         elif oid in candidates:
             cand = candidates[oid]
             eff = cand.effective
-            spans.append((eff.start_ms, eff.end_ms, PieceLabels(unit_id=cand.unit_id, item_id=cand.item_id), 0))
+            spans.append((eff.start_ms, eff.end_ms, highlight_labels(cand, cutlist.segments if cutlist else []), 0))
     if product != Product.HIGHLIGHTS and cutlist:
         listed = set(piece.origin_ids)
         for seg in cutlist.segments:

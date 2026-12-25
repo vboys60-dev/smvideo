@@ -87,8 +87,30 @@ def test_highlights_respects_selections(example_project, example_cues):
 
 def test_export_needs_analysis(example_project, example_cues, tmp_path):
     example_project.cutlist = None
-    with pytest.raises(ValueError, match="剪輯清單"):
-        export_bundle(example_project, example_cues, LlmTask.MATCH, tmp_path)
+    for task in (LlmTask.MATCH, LlmTask.HIGHLIGHTS):
+        with pytest.raises(ValueError, match="剪輯清單"):
+            export_bundle(example_project, example_cues, task, tmp_path)
     example_project.outline = None
     with pytest.raises(ValueError, match="大綱"):
         export_bundle(example_project, example_cues, LlmTask.TYPOS, tmp_path)
+
+
+def test_highlights_leave_out_unselected_axes(example_project, example_cues):
+    """主軸取消勾選後，只屬於它的細項（標題與字幕）都不送出。"""
+    project = example_project
+    axis = next(a.id for a in project.outline.axes if any(s.axis_ids == [a.id] for s in project.cutlist.segments))
+    project.selections.highlights = {axis: False}
+    segments = project.cutlist.segments
+    shared = next(s for s in segments if s.axis_ids == [axis])
+    shared.axis_ids = [axis, next(a.id for a in project.outline.axes if a.id != axis)]
+    kept = [s for s in segments if s.axis_ids != [axis]]
+    items = {s.item_id for s in segments if s.item_id} - {s.item_id for s in kept}
+    assert items
+    data = build_input(project, example_cues, LlmTask.HIGHLIGHTS)
+    sent_items = {i["item_id"] for chunk in data["chunks"] for i in chunk["items"]}
+    assert not items & sent_items
+    assert shared.item_id in sent_items
+    sent = {c["id"] for chunk in data["chunks"] for c in chunk["cues"]}
+    assert sent == {
+        c.id for c in example_cues if any(c.start_ms < s.effective.end_ms and c.end_ms > s.effective.start_ms for s in kept)
+    }

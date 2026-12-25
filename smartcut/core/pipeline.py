@@ -554,7 +554,7 @@ def _merge_outline(old: OutlineTree | None, new: OutlineTree, duration_ms: int) 
 # ---------------------------------------------------------------------------
 
 
-def _allowed_segments(cutlist: Cutlist, selections: Selections) -> list[Segment]:
+def allowed_segments(cutlist: Cutlist, selections: Selections) -> list[Segment]:
     """``selections.highlights`` 沒有取消的段落（規則同輸出規劃：單元、細項、所屬主軸全部取消都會排除）。"""
     chosen = selections.highlights
 
@@ -585,7 +585,7 @@ def merge_highlights(project: Project, cues: Sequence[Cue]) -> HighlightsState:
     if project.outline is None or project.cutlist is None:
         raise ValueError("專案尚未分析完成，無法產生精華候選")
     settings = project.settings
-    pool = project.cutlist.model_copy(update={"segments": _allowed_segments(project.cutlist, project.selections)})
+    pool = project.cutlist.model_copy(update={"segments": allowed_segments(project.cutlist, project.selections)})
     fresh = build_highlight_candidates(project.outline, pool, cues, settings.highlights, snap=settings.snap)
 
     old = project.highlights.candidates

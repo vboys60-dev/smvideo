@@ -1089,7 +1089,7 @@ export function mount(el, ctx) {
 
   function suggestionCard(s, { showTarget = false } = {}) {
     const seg = index.segById.get(s.target_id);
-    const locked = s.task === "match" && Boolean(seg?.locked);
+    const locked = s.task === "match" && Boolean(seg?.locked || seg?.match?.method === "user");
     const payload = s.payload;
     const verdict = VERDICT[payload.verdict]?.[0];
     const best = payload.best_span ?? payload.span;
@@ -1126,11 +1126,11 @@ export function mount(el, ctx) {
               type: "button",
               class: "btn btn-small btn-primary",
               disabled: locked,
-              title: locked ? "段落已手動鎖定，無法套用建議" : null,
+              title: locked ? "段落已手動鎖定或由你標記過，無法套用建議" : null,
               onclick: act(store.acceptSuggestion),
             }, "接受"),
             h("button", { type: "button", class: "btn btn-small", onclick: act(store.rejectSuggestion) }, "拒絕"),
-            locked ? h("span", { class: "muted" }, "段落已手動鎖定，只能拒絕") : null,
+            locked ? h("span", { class: "muted" }, "段落已手動鎖定或由你標記過，只能拒絕") : null,
           )
         : null,
     );

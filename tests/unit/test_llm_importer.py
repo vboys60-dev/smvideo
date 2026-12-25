@@ -279,3 +279,60 @@ def test_lone_surrogate_items_are_rejected(project, example_cues):
     top = import_result_data(project, LlmTask.MATCH, {"task": "match", "items": [], "壞\ud800": 1})
     assert not top.accepted and top.rejected[0].field is None and "無法存檔的字元" in top.rejected[0].reason
     top.model_dump_json()
+
+
+def test_disfluency_cannot_touch_unsent_or_unrelated_removals(project, example_cues):
+    """靜音候選從未送給模型；時間對不上的候選也不能被搬走。"""
+    removals = project.cutlist.removals
+    gap = project.cutlist.gaps[0]
+    first, second = [c for c in example_cues if c.id in gap.cue_ids][1:3]
+    base = removals[0]
+    span = Span(start_ms=first.start_ms, end_ms=second.end_ms)
+    far = Span(start_ms=example_cues[-1].start_ms, end_ms=example_cues[-1].end_ms)
+
+    def make(rid, kind, where, ids):
+        return type(base).model_validate({
+            **base.model_dump(),
+            "id": rid,
+            "kind": kind,
+            "span": where,
+            "cue_ids": ids,
+            "decision": "pending",
+            "source": "heuristic",
+        })
+    project.cutlist.removals = [
+        make("R0901", "silence", Span(start_ms=span.start_ms, end_ms=span.end_ms + 10), []),
+        make("R0902", "restart", far, [example_cues[-1].id]),
+        make("R0903", "restart", Span(start_ms=first.start_ms, end_ms=first.end_ms), [first.id]),
+    ]
+    report = _run(
+        project,
+        LlmTask.DISFLUENCY,
+        *[_cut(span.start_ms, span.end_ms, [first.id], removal_id=r) for r in ("R0901", "R0902", "R0903")],
+    )
+    assert [s.target_id for s in report.accepted] == ["R0903"]
+    assert {r.index: r.field for r in report.rejected} == {0: "removal_id", 1: "start_ms"}
+
+
+def test_highlights_outside_the_selection_are_rejected(project, example_cues):
+    unit = project.outline.units[0]
+    a, b = [c for c in example_cues if unit.range.start_ms <= c.start_ms and c.end_ms <= unit.range.end_ms][20:24:3]
+    clip = _clip(unit.id, a.start_ms, b.end_ms, [a.id, b.id])
+    assert _run(project, LlmTask.HIGHLIGHTS, clip).accepted
+    item = next(
+        s.item_id for s in project.cutlist.segments
+        if s.effective.start_ms <= a.start_ms < s.effective.end_ms and s.unit_id == unit.id
+    )  # fmt: skip
+    for off in (unit.id, item):
+        project.selections.highlights = {off: False}
+        report = _run(project, LlmTask.HIGHLIGHTS, clip)
+        assert not report.accepted and "送出" in report.rejected[0].reason
+
+    # 證據有送出，但片段橫跨取消勾選的細項。
+    project.selections.highlights = {item: False}
+    other = next(s for s in project.cutlist.segments if s.unit_id == unit.id and s.item_id != item)
+    evidence = _inside(example_cues, other.effective)[0]
+    start, end = min(a.start_ms, evidence.start_ms), max(b.end_ms, evidence.end_ms)
+    report = _run(project, LlmTask.HIGHLIGHTS, _clip(unit.id, start, end, [evidence.id]))
+    assert not report.accepted
+    assert report.rejected[0].field == "start_ms" and "沒有送出的字幕" in report.rejected[0].reason

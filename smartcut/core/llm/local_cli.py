@@ -615,10 +615,7 @@ def run_task(
             for target in _targets(task, chunk):
                 importer.undetermined(target, failure)
             continue
-        scope = Scope(
-            cue_ids=frozenset(c["id"] for c in chunk["cues"]),
-            target_ids=frozenset(t for t in _targets(task, chunk) if t is not None),
-        )
+        scope = Scope.of([chunk])
         for item in items:
             importer.add(item, scope)
 

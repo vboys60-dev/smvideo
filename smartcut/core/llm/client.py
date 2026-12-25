@@ -117,14 +117,6 @@ def _targets(task: LlmTask, chunk: dict[str, Any]) -> list[str | None]:
     return [chunk["unit_id"]]
 
 
-def _scope(task: LlmTask, chunk: dict[str, Any]) -> Scope:
-    targets = _targets(task, chunk)
-    return Scope(
-        cue_ids=frozenset(c["id"] for c in chunk["cues"]),
-        target_ids=frozenset(t for t in targets if t is not None),
-    )
-
-
 def run_task(
     project: Project,
     cues: Sequence[Cue],
@@ -220,7 +212,7 @@ def run_task(
             for target in _targets(task, chunk):
                 importer.undetermined(target, failure)
             continue
-        scope = _scope(task, chunk)
+        scope = Scope.of([chunk])
         for item in items:
             importer.add(item, scope)
 

@@ -823,6 +823,26 @@ def test_subdivide_example_specs(example_project: Project, example_specs: list[R
     ]
 
 
+def test_subdivide_keeps_highlight_axis(example_project: Project) -> None:
+    """精華的主軸標題要留到標題字軌；copy 模式合併片段時，每個候選各用自己的主軸。"""
+    segments = [s for s in example_project.cutlist.segments if s.axis_ids]
+    a = segments[0]
+    b = next(s for s in segments if s.axis_ids[0] != a.axis_ids[0])
+    base = example_project.highlights.candidates[0]
+    first, second = (
+        base.model_copy(update={"id": i, "unit_id": s.unit_id, "item_id": s.item_id, "span": s.effective, "user": None})
+        for i, s in (("H901", a), ("H902", b))
+    )
+    example_project.highlights.candidates = [first, second]
+    lo, hi = min(a.effective.start_ms, b.effective.start_ms), max(a.effective.end_ms, b.effective.end_ms)
+    piece = Piece(
+        src_start_ms=lo, src_end_ms=hi, planned_start_ms=lo, origin_ids=["H901", "H902"],
+        labels=PieceLabels(axis_id=a.axis_ids[0], unit_id=a.unit_id, item_id=a.item_id),
+    )  # fmt: skip
+    parts = render_mod._subdivide(piece, lo, hi, example_project, Product.HIGHLIGHTS)
+    assert [lab.axis_id for _, _, lab in parts] == [a.axis_ids[0], b.axis_ids[0]]
+
+
 @pytest.mark.slow
 def test_example_specs_on_lesson(
     example_project: Project, example_specs: list[RenderSpec], example_cues, tmp_path: Path

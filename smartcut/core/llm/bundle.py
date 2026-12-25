@@ -19,12 +19,14 @@ from smartcut.core.models import (
     LlmTask,
     MatchMethod,
     Project,
+    Removal,
     RemovalKind,
     RemovalSource,
     Span,
     TypoDecision,
     Unit,
 )
+from smartcut.core.pipeline import allowed_segments
 
 INPUT_FORMAT = "smartcut/llm-input"
 INPUT_VERSION = 1
@@ -181,9 +183,17 @@ def _typo_chunks(project: Project, cues: Sequence[Cue]) -> list[dict[str, Any]]:
     return chunks
 
 
+def removal_open(removal: Removal) -> bool:
+    """可以送給 LLM、也可以被建議改動的刪除候選：口誤／重複／離題，而且使用者還沒決定或改過。"""
+    return (
+        removal.kind in (RemovalKind.RESTART, RemovalKind.REPEAT, RemovalKind.OFFTOPIC)
+        and removal.decision == Decision.PENDING
+        and removal.source != RemovalSource.USER
+    )
+
+
 def _disfluency_chunks(project: Project, cues: Sequence[Cue]) -> list[dict[str, Any]]:
     removals = project.cutlist.removals if project.cutlist else []
-    kinds = {RemovalKind.RESTART, RemovalKind.REPEAT, RemovalKind.OFFTOPIC}
     chunks = []
     for unit, bucket in _partition(project, cues):
         if not bucket:
@@ -192,33 +202,26 @@ def _disfluency_chunks(project: Project, cues: Sequence[Cue]) -> list[dict[str, 
         candidates = [
             {"removal_id": r.id, "kind": r.kind.value, "start_ms": r.span.start_ms, "end_ms": r.span.end_ms}
             for r in removals
-            if r.kind in kinds
-            and r.decision == Decision.PENDING
-            and r.source != RemovalSource.USER
-            and ids.intersection(r.cue_ids)
+            if removal_open(r) and ids.intersection(r.cue_ids)
         ]
         chunks.append({**_unit_header(unit), "removals": candidates, "cues": _cue_data(bucket)})
     return chunks
 
 
 def _highlight_chunks(project: Project, cues: Sequence[Cue]) -> list[dict[str, Any]]:
+    if project.cutlist is None:
+        raise ValueError("專案還沒有剪輯清單，請先分析後再挑選精華。")
     selected = project.selections.highlights
+    allowed = allowed_segments(project.cutlist, project.selections)
+    # 有段落但全部排除（例如所屬主軸取消勾選）的細項，標題也不送出
+    dropped = {s.item_id for s in project.cutlist.segments} - {s.item_id for s in allowed}
     chunks = []
     for unit in project.outline.units:
-        if not selected.get(unit.id, True):
-            continue
-        items = [i for i in unit.items if selected.get(i.id, True)]
-        excluded = {i.id for i in unit.items} - {i.id for i in items}
-        segments = [s for s in project.cutlist.segments if s.unit_id == unit.id] if project.cutlist else []
-        if segments:
-            spans = [s.effective for s in segments if s.item_id not in excluded]
-        elif items:
-            spans = [r for i in items for r in i.ranges] or ([unit.range] if unit.range else [])
-        else:
-            spans = [unit.range] if unit.range and not unit.items else []
+        spans = [s.effective for s in allowed if s.unit_id == unit.id]
         inside = [c for c in cues if any(_overlaps(c, s.start_ms, s.end_ms) for s in spans)]
         if not inside:
             continue
+        items = [i for i in unit.items if selected.get(i.id, True) and i.id not in dropped]
         chunks.append(
             {
                 **_unit_header(unit),

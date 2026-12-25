@@ -233,17 +233,33 @@ function buildModel(state, names, durationMs, overrides) {
   const highlightsSelected = state.selection.items.some((x) => x.kind === "highlight");
   if (product === "highlights" || highlightsSelected) {
     const { candidates, order } = project.highlights;
-    const items = candidates.map((c) =>
-      make("highlight", c.id, spanOf(c.id, effectiveSpan(c)), {
+    // 規則同 core/plan.py 的 highlight_labels：主軸取同細項（或同單元）中重疊最多的段落
+    const axisOf = (c, span) => {
+      let bestOverlap = -Infinity;
+      let axis;
+      for (const s of cutlist.segments) {
+        if (s.flags.includes("ORPHAN") || (c.item_id ? s.item_id !== c.item_id : s.unit_id !== c.unit_id)) continue;
+        const e = spanOf(s.id, effectiveSpan(s));
+        const overlap = Math.min(e.end_ms, span.end_ms) - Math.max(e.start_ms, span.start_ms);
+        if (overlap > bestOverlap) {
+          bestOverlap = overlap;
+          axis = s.axis_ids[0];
+        }
+      }
+      return axis;
+    };
+    const items = candidates.map((c) => {
+      const span = spanOf(c.id, effectiveSpan(c));
+      return make("highlight", c.id, span, {
         fill: c.selected ? "highlight" : null,
         stroke: "highlight",
         editable: true,
         snapMode: "padded",
         label: `${c.selected ? "已選 " : ""}${(c.item_id && names.items.get(c.item_id)) || c.id}`,
         title: `${c.id} ${c.selected ? "已選" : "未選"}：${c.reason}`,
-        labels: { unit: c.unit_id, item: c.item_id },
-      }),
-    );
+        labels: { axis: axisOf(c, span), unit: c.unit_id, item: c.item_id },
+      });
+    });
     lanes.push({ label: "精華", items });
     if (product === "highlights") {
       const rank = (x) => (order.includes(x.id) ? order.indexOf(x.id) : order.length);

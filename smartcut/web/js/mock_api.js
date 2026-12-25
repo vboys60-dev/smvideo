@@ -662,9 +662,13 @@ export async function createMockApi({
     acceptSuggestion: (sid) =>
       edit(() => {
         const s = byId(need().suggestions, sid);
+        if (s.status === "rejected") fail(409, "CONFLICT", "建議已經拒絕，無法改為接受");
+        if (s.status === "accepted") return s;
         if (s.task === "match") {
           const seg = byId(cutlist().segments, s.target_id);
-          if (seg.locked) fail(409, "CONFLICT", "目標已手動鎖定，無法套用建議");
+          if (seg.locked || seg.match.method === "user") {
+            fail(409, "CONFLICT", "段落已手動鎖定或由你標記過，無法套用建議");
+          }
           seg.match = { ...seg.match, verdict: s.payload.verdict, method: "llm",
             evidence: s.payload.reason ?? "", suggestion_id: sid };
         } else if (s.task === "typo") {

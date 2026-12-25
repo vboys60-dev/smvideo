@@ -20,6 +20,7 @@ from smartcut.core.models import (
     Flag,
     Gap,
     GapDecision,
+    HighlightCandidate,
     LengthEstimates,
     Piece,
     PieceLabels,
@@ -81,6 +82,24 @@ class _Cluster:
     positions: list[int]
     labels: PieceLabels
     origin_ids: list[str]
+
+
+def highlight_labels(candidate: HighlightCandidate, segments: Sequence[Segment]) -> PieceLabels:
+    """精華候選的標題標籤。主軸取同細項（沒有細項時同單元）中重疊最多的段落；都不重疊時取最近的。"""
+    span = candidate.effective
+    own = [
+        s
+        for s in segments
+        if Flag.ORPHAN not in s.flags
+        and (s.item_id == candidate.item_id if candidate.item_id else s.unit_id == candidate.unit_id)
+    ]
+    best = max(
+        own,
+        key=lambda s: min(s.effective.end_ms, span.end_ms) - max(s.effective.start_ms, span.start_ms),
+        default=None,
+    )
+    axis_id = best.axis_ids[0] if best and best.axis_ids else None
+    return PieceLabels(axis_id=axis_id, unit_id=candidate.unit_id, item_id=candidate.item_id)
 
 
 class _Planner:
@@ -310,8 +329,7 @@ class _Planner:
                 continue
             if intervals.intersect([span], used):
                 overlapped.append(candidate_id)
-            axis_id = self._axis_of(candidate.item_id, candidate.unit_id, span)
-            labels = PieceLabels(axis_id=axis_id, unit_id=candidate.unit_id, item_id=candidate.item_id)
+            labels = highlight_labels(candidate, self.cutlist.segments)
             for part in self.tidy(intervals.subtract([span], used + self.cut)):
                 drafts.append(_Draft(part, labels, (candidate_id,)))
             used.append(span)
@@ -323,17 +341,6 @@ class _Planner:
             notes += (f"精華片段 {'、'.join(mid)} 的切點落在句子中間",)
         title = f"{self._video_stem()} 重點精華"
         return _Planned("highlights", Product.HIGHLIGHTS, title, drafts, notes=notes)
-
-    def _axis_of(self, item_id: str | None, unit_id: str, span: Span) -> str | None:
-        candidates = [
-            (s, sp)
-            for s, sp in self.segments
-            if s.axis_ids and (s.item_id == item_id if item_id else s.unit_id == unit_id)
-        ]
-        for seg, seg_span in candidates:
-            if seg_span.start_ms < span.end_ms and seg_span.end_ms > span.start_ms:
-                return seg.axis_ids[0]
-        return candidates[0][0].axis_ids[0] if candidates else None
 
     def _video_stem(self) -> str:
         return Path(self.project.inputs.video.path).stem

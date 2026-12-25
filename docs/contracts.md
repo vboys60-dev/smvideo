@@ -1,6 +1,6 @@
 # smartcut 資料契約
 
-> 契約版本：**3.3.0**（`smartcut.core.models.CONTRACT_VERSION`）；專案檔結構版本：**1**（`PROJECT_SCHEMA_VERSION`）。
+> 契約版本：**3.3.1**（`smartcut.core.models.CONTRACT_VERSION`）；專案檔結構版本：**1**（`PROJECT_SCHEMA_VERSION`）。
 > 權威來源是 `smartcut/core/models.py`；本文件說明語意與共同規則。JSON Schema 在 `contracts/schemas/`，
 > 由 `python contracts/generate_schemas.py` 產生。變更紀錄見 `docs/contracts-changelog.md`，REST API 見 `docs/api.md`。
 
@@ -107,7 +107,7 @@
 - `inputs.*.path` 是絕對路徑，`rel_path` 是相對於**專案檔所在資料夾**的路徑（不同磁碟時為 null）。找不到絕對路徑時改用 rel_path（`INPUT_RELOCATED`）。
 - `media` 是 `probe()` 的結果；`gop_*` 在關鍵影格掃描後才填。
 - **Selections**：`{節點ID: bool}`，**不在表內的節點視為 true**。單元或主軸為 false 時其下全部排除；細項是最小單位。
-  `highlights` 只用來限制候選範圍，實際精華片段由 `HighlightCandidate.selected` 決定。
+  `highlights` 限制候選範圍與送給 LLM 的細項及字幕。單元或細項取消勾選時排除該段落，段落若有所屬主軸且全部取消勾選也會排除。有段落的細項若全數排除，也不送出標題與說明。實際精華片段由 `HighlightCandidate.selected` 決定。
 - **HighlightsState**：`effective = user ?? span`；`order` 是串接順序，只含想輸出的候選 ID；`selected=true` 但不在 `order` 的，依時間排在最後。
 - **TypoCandidate**：只有 `decision=fixed` 而且 `fixed_text` 不是 null 時才套用；`text[char_start:char_end] != original`（原文已變）時略過。
 - **StudentSettings**：`mark` 只標記；`cut` 剪掉所有有 `student_note` 的細項；`per_item` 依 `per_item[item_id]`（未列入者視為 keep）。
@@ -120,6 +120,8 @@
   - `typo`：`{suggestion, char_start, char_end, original, reason}`（位置一定有填），target 是 TypoCandidate ID（或 `cue_id` 新增候選時為 cue ID）。
   - `disfluency`：`{kind, span, reason}`，target 是 Removal ID 或 cue ID；接受後新增或更新 Removal。
   - `highlight`：`{span, reason, score}`，target 是單元 ID；接受後新增 HighlightCandidate（`source=llm`）。
+  - 接受已拒絕的建議會回 `409 CONFLICT`。比對段落已鎖定或 `method=user`、錯字原文已變更或同句的目標／重疊錯字已決定，也會回 409。
+  - 口誤建議的目標或同範圍刪除候選若已決定、`source=user` 或種類不是口誤／重複／離題，接受時回 409。指定刪除候選的建議須與候選時間重疊，否則回 409。
   - LLM task 名稱（CLI `--task`）與 Suggestion.task 的對應：`match→match`、`typos→typo`、`disfluency→disfluency`、`highlights→highlight`（`llm/schema.py: TASK_TO_SUGGESTION`）。
 - **ReviewState**：`confirmed_hash` 由 `project_io.compute_confirm_hash()` 計算（涵蓋範圍見該函式 docstring）。輸出前重新計算，不一致就要求重新確認（「未經確認不得輸出」）。字幕檔換過時，`render_all` 與 CLI 拒絕輸出。
 - **存檔保護**：專案檔被外部程式改過時，伺服器存檔不覆寫，改另存為 `project.smartcut.未存的修改.json`。CSV 匯入拒絕有改動且起訖相同的零長度範圍。
@@ -130,6 +132,7 @@
 - `Piece.src_*` 是實際切點（copy 模式已調整到關鍵影格），`planned_start_ms` 是調整前、吸附後的起點。`labels.unit_id` 在精簡版的空檔片段為 null。
 - `expected_duration_ms = Σ(src_end_ms - src_start_ms)`。
 - `RenderResult.measured` 是渲染後實測的對應（`MeasuredPiece`，帶 `labels`），字幕重新計時與章節都用它。
+  精華的 `labels.axis_id` 取各候選同細項（無細項時取同單元）中重疊最多的段落的第一個主軸。都不重疊時取最近的段落。
   原始影片版章節用恆等映射（`out_offset_ms = src_start_ms`）。
 - `duration_error_ms` = 實際長度 − expected（可為負），僅供參考。copy 的判準是和各段實測長度總和比 ±2000（copy 每段固定多出 B-frame 延遲與片尾 2～3 格，片段多時和規劃長度的差一定超過 2 秒）；重新編碼以影格數 ±1 判定。
 - 驗證未通過或輸出途中來源影片被改時，影片與字幕改名為 `<檔名>（驗證未通過）.*` 而不覆寫正式檔（`RenderResult.files` 指向新檔名）。同一輸出資料夾同時只能有一個輸出執行。
