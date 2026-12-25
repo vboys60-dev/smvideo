@@ -135,10 +135,10 @@
    - `add(item, scope)` 的 `scope` 改為必填。`_check_scope` 移到 `handler(item)` **之後**、`_accept` 之前，既有較明確的原因（不認得的 ID、已鎖定、未判斷）才會優先回報。
    - `_check_scope` 四種 ID 都查。項目有 `start_ms` 時（口誤、精華），範圍碰到的字幕也必須都送出過，否則拒絕。這同時擋下跨過「取消勾選細項」的精華片段。
    - `_disfluency`：有 `removal_id` 而且建議時間和該候選不重疊時拒絕（`start_ms`）。
-   - `import_result_data`：`scope = Scope.of(build_input(project, cues, task)["chunks"])`，再傳給每一筆。GUI 與 CLI 匯入都經過這裡。
+   - `import_result_data`：以 `Scope.of(build_input(project, cues, task)["chunks"])` 建立範圍。`match` 將字幕 ID 範圍擴至專案全部字幕，再傳給每一筆。GUI 與 CLI 匯入都經過這裡。
 3. `client.py` 刪除 `_scope`，`local_cli.py` 刪除自組的 `Scope(...)`，都改用 `Scope.of([chunk])`。兩邊的 `_targets` 保留（標記未判斷時要用）。
 
-手動匯入以「匯入當下可送出的範圍」為準，不記錄匯出時的狀態：匯出後才取消勾選的內容會被拒絕，這是想要的結果。
+手動匯入的目標以匯入當下可送出的範圍為準，匯出後才取消勾選的精華內容仍會被拒絕。`match` 手動匯入的證據可引用專案全部字幕，仍須通過時間驗證，因此其他單元的段落在匯出後被確認或鎖定時，相關字幕仍可作為證據。
 
 **B. 接受（`server/`）**：全部回 `409 CONFLICT`，專案不變，建議維持待處理。
 
@@ -184,7 +184,7 @@
 3. `docs/contracts-changelog.md` 最上面新增 `## 3.3.1（2026-12-25，…）`（`test_models.py` 會檢查），寫入：
    - 精華片段的 `MeasuredPiece.labels` 帶 `axis_id`，主軸取重疊最多的段落。
    - `highlights` 的 LLM 輸入依主軸勾選排除內容，沒有剪輯清單時回 400。
-   - LLM 匯入拒絕引用未送出對象或範圍含未送出字幕的項目。
+   - LLM 匯入驗證目標與字幕範圍，手動匯入 `match` 時可引用專案全部字幕作為證據。
    - 接受建議時，對象已由使用者決定、不可由建議更改、時間不重疊，或建議已拒絕，都回 `409 CONFLICT`。
 4. `docs/contracts.md`：第 3 行版本號；4.4 的 Selections 補「`highlights` 也限制送給 LLM 的內容，含主軸」；Suggestion.payload 補接受時的 409 條件。
 5. `docs/api.md`：`/api/suggestions/{id}/accept`、`/api/llm/import`、`/api/llm/export` 三列補上述語意。

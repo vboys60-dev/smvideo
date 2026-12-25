@@ -237,6 +237,26 @@ def test_run_task_is_isolated(fakes, project, example_cues, monkeypatch, tool):
         assert "不得改寫" in calls[0]["stdin"]
 
 
+def test_match_rejects_segment_from_another_chunk(fakes, project, example_cues, monkeypatch):
+    def reply(info, model, effort, system, data, timeout, cancel):
+        items = []
+        if json.loads(data)["chunks"][0]["unit_id"] == "U01":
+            items.append({
+                "segment_id": "S0006",  # U02 未鎖定段落
+                "verdict": "match",
+                "best_span": None,
+                "reason": "內容符合",
+                "evidence_cue_ids": ["C0110"],
+                "confidence": 0.9,
+            })
+        return json.dumps({"task": "match", "items": items})
+
+    monkeypatch.setattr(local_cli, "call_cli", reply)
+    report = _run(project, example_cues)
+    assert not report.accepted
+    assert [(r.id, r.field) for r in report.rejected] == [("S0006", "segment_id")]
+
+
 @pytest.mark.parametrize("mode", ["fail", "is-error"])
 def test_first_call_failure_raises(fakes, project, example_cues, monkeypatch, mode):
     monkeypatch.setenv("FAKE_MODE", mode)

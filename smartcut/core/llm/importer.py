@@ -62,7 +62,7 @@ class _Locked(Exception):
 
 @dataclass(frozen=True)
 class Scope:
-    """實際送出（路徑 B：目前可送出）的 id。結果引用範圍外的 id 一律拒絕。"""
+    """結果可引用的字幕與目標 ID。"""
 
     cue_ids: frozenset[str]
     target_ids: frozenset[str]
@@ -439,6 +439,9 @@ def import_result_data(project: Project, task: LlmTask, data: Any) -> ImportRepo
         return ImportReport(task=task, rejected=[RejectedItem(index=0, field=problem[0], reason=problem[1])])
     cues = _load_cues(project)
     scope = Scope.of(build_input(project, cues, task)["chunks"])
+    if task is LlmTask.MATCH:
+        # 其他單元的段落可能在匯出後被確認或鎖定，其字幕仍可作為比對證據。
+        scope = Scope(cue_ids=frozenset(c.id for c in cues), target_ids=scope.target_ids)
     importer = Importer(project, task, cues)
     for item in data["items"]:
         importer.add(item, scope)

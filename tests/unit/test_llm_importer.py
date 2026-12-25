@@ -8,7 +8,7 @@ import pytest
 
 from smartcut.core import srt
 from smartcut.core.llm.importer import UNDETERMINED, import_result, import_result_data
-from smartcut.core.models import LlmTask, Span
+from smartcut.core.models import LlmTask, MatchMethod, Span
 
 
 @pytest.fixture(autouse=True)
@@ -106,6 +106,29 @@ def test_match_evidence_must_be_near_the_segment(project, example_cues):
     far = next(c for c in example_cues if c.start_ms > segment.effective.end_ms + 600_000)
     report = _run(project, LlmTask.MATCH, _match(segment.id, [far.id]))
     assert "時間範圍" in report.rejected[0].reason
+
+
+@pytest.mark.parametrize("confirmed", ["locked", "user"])
+def test_manual_match_keeps_evidence_after_other_unit_is_confirmed(project, example_cues, confirmed):
+    cue = next(c for c in example_cues if c.id == "C0110")  # U02 的字幕
+    item = _match(
+        "S0002",  # U01 的目標段落
+        [cue.id],
+        verdict="mismatch_suspect",
+        best_span={"start_ms": cue.start_ms, "end_ms": cue.end_ms},
+    )
+    before = _run(project, LlmTask.MATCH, item)
+    assert [s.target_id for s in before.accepted] == ["S0002"]
+
+    for segment in project.cutlist.segments:
+        if segment.unit_id == "U02":
+            if confirmed == "locked":
+                segment.locked = True
+            else:
+                segment.match.method = MatchMethod.USER
+
+    report = _run(project, LlmTask.MATCH, item)
+    assert report == before
 
 
 def _typo(cue_id, original, suggestion, **extra):

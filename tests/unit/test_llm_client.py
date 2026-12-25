@@ -209,6 +209,26 @@ def test_ids_outside_the_request_are_rejected(fake_sdk, project, example_cues):
     assert report.skipped_locked == ["S0001"]
 
 
+def test_match_rejects_segment_from_another_chunk(fake_sdk, project, example_cues):
+    def reply(kwargs):
+        items = []
+        if _chunk(kwargs)["unit_id"] == "U01":
+            items.append({
+                "segment_id": "S0006",  # U02 未鎖定段落
+                "verdict": "match",
+                "best_span": None,
+                "reason": "內容符合",
+                "evidence_cue_ids": ["C0110"],
+                "confidence": 0.9,
+            })
+        return _message(json.dumps({"task": "match", "items": items}))
+
+    fake_sdk.reply = reply
+    report = llm.run_task(project, example_cues, LlmTask.MATCH)
+    assert not report.accepted
+    assert [(r.id, r.field) for r in report.rejected] == [("S0006", "segment_id")]
+
+
 def test_json_split_by_mid_stream_fallback(fake_sdk, project, example_cues):
     def reply(kwargs):
         message = _message('{"task": "match", ')

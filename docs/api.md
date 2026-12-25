@@ -132,7 +132,7 @@ index.html 一律用相對路徑引用。
 | GET | `/api/export/cutlist.csv` | — | `text/csv; charset=utf-8`（UTF-8 BOM、CRLF），`Content-Disposition: attachment; filename*=UTF-8''cutlist.csv` | 欄位見 `csvio.CSV_COLUMNS` |
 | POST | `/api/import/cutlist.csv?dry_run=0\|1` | CSV 原始內容（`text/csv`） | `DiffReport` | 依 ID 比對、只套用可編輯欄位；拒絕有改動且起訖相同的零長度範圍，套用後重算空檔（v3.3.0）；`dry_run=1` 只回報差異 |
 | GET | `/api/llm/export?task=match\|typos\|disfluency\|highlights` | — | `{"paths": [str, …]}` | 寫到 `<output_dir>/llm/`（路徑 B），回傳 prompt.md 與 input.json 的路徑。`highlights` 依單元、細項與主軸勾選過濾內容，缺少剪輯清單時回 `400 BAD_REQUEST` |
-| POST | `/api/llm/import` | 結果 JSON 原始內容 | `ImportReport` | 依匯入當下可送出的範圍驗證。引用範圍外對象或字幕，或時間範圍包含未送出字幕的項目會被拒絕；通過驗證的項目加入 `project.suggestions`（status=open） |
+| POST | `/api/llm/import` | 結果 JSON 原始內容 | `ImportReport` | 依匯入當下可送出的範圍驗證目標、引用字幕及建議時間涵蓋的字幕。`match` 的字幕範圍為專案全部字幕，證據仍須與目標段落重疊，`mismatch_suspect` 也可用與 `best_span` 重疊的證據。通過驗證的項目加入 `project.suggestions`（status=open） |
 | GET | `/api/llm/estimate?task=…` | — | `{"chars": int, "model": str}` | 路徑 C 送出前顯示資料量讓使用者確認 |
 | POST | `/api/llm/run?task=…` | — | `Job`（202，kind=llm） | 路徑 C；`api_enabled=false` 回 403、沒有 SDK 或金鑰回 412。完成後 `result` 是 `ImportReport` |
 | GET | `/api/llm/tools` | — | `{"tools": CliTool[]}` | 路徑 D：本機的訂閱版 CLI。第一次呼叫時偵測（只跑版本、說明、清單子命令），之後用快取（v2.4.0） |
