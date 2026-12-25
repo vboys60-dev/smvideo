@@ -115,7 +115,7 @@ index.html 一律用相對路徑引用。
 | 方法 | 路徑 | 請求 | 回應 | 說明 |
 |---|---|---|---|---|
 | POST | `/api/analyze` | `AnalyzeRequest` | `Job`（202） | 步驟權重：probe 2%、大綱 3%、SRT 2%、關鍵影格 20%、音訊掃描 60%、剪輯清單 13%。完成後專案已更新，`review` 清空。分析或 LLM 工作執行中回 `409 JOB_RUNNING`（LLM 部分 v2.4.0） |
-| POST | `/api/render` | `RenderRequest` | `Job`（202） | 先檢查來源影片是否與分析時相同（不同回 `409 INPUT_CHANGED`，v2.5.0），再檢查確認 hash，不一致回 `409 CONFIRM_REQUIRED`。`children` 是各 RenderSpec.key。完成後 `result.results` 是 `RenderResult[]`，也寫入 `project.last_render` |
+| POST | `/api/render` | `RenderRequest` | `Job`（202） | 先檢查來源影片是否與分析時相同（不同回 `409 INPUT_CHANGED`，v2.5.0），再檢查確認 hash，不一致回 `409 CONFIRM_REQUIRED`。`children` 是各 RenderSpec.key。完成後 `result.results` 是 `RenderResult[]`，並依 key 合併寫入 `project.last_render`（部分輸出會保留先前仍有效的紀錄，依 key 覆蓋，非整份取代） |
 | GET | `/api/jobs` | — | `Job[]` | 新到舊 |
 | GET | `/api/jobs/{id}` | — | `Job` | 每 500ms 輪詢 |
 | POST | `/api/jobs/{id}/cancel` | — | `Job` | 設定取消；子行程在 2 秒內結束，未完成的輸出會刪除 |

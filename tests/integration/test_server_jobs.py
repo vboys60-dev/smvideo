@@ -440,4 +440,3 @@ def test_render_cancel_overwrites_previous_done_in_last_render(opened, facade, p
     assert [(r["key"], r["status"]) for r in final["result"]["results"]] == [("condensed", "cancelled")]
     saved = read_project(project_path)
     assert [(r.key, r.status) for r in saved.last_render] == [("unit:U01", "done"), ("condensed", "cancelled")]
-

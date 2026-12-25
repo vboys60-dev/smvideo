@@ -197,7 +197,7 @@ export function unmount() {
 
 | 方法 | 說明 |
 |---|---|
-| `openProject(path)`、`newProject(request)` | 回 `ProjectOpened` |
+| `openProject(path, { discardUnsaved })`、`newProject(request)` | 回 `ProjectOpened` |
 | `save()` | 立即存檔 |
 | `reload()` | 直接用 `ctx.api` 改了專案（CSV 匯回、LLM 匯入）之後重新載入 |
 | `flush()` | 等排隊中的編輯與同步完成 |

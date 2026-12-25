@@ -78,7 +78,7 @@ Wave 0–3 與聲音修正已合併到 main。下一步是 T50，先向我要 HA
 - repo 根目錄的 `啟動smartcut.command` 是未追蹤檔，**不要 commit**。它會在 `.venv` 安裝 `smartcut[desktop]`，然後執行 `smartcut gui --window`。使用者已確認可以執行。
 
 ### 測試狀態
-- 在使用者的 Mac 上跑 `tests/unit tests/integration`：1232 通過、15 失敗、22 略過。改動前（main）與 PR #10 的失敗清單相同，所以和 pywebview 改動無關。失敗項目還沒有逐一查原因，主要是 render 與 env 相關。
+- （已過時）當時紀錄的 15 失敗已不存在：`b119a0b` 時 `tests/unit tests/integration` 實跑為 1305 通過、0 失敗、22 略過；合併後 main `731b240` 實跑為 1326 通過、0 失敗、22 略過（見第 11 節）。
 - 「`pytest -q` 1248 passed」是 Linux 容器的舊紀錄，不適用於 Mac。
 
 ### 外部審查（只看了部分程式）
@@ -104,7 +104,7 @@ Wave 0–3 與聲音修正已合併到 main。下一步是 T50，先向我要 HA
 2. 用 29.97fps 影片實測 copy 切點的 pts 是否對準關鍵影格。
 3. 第二批審查：送出剩餘模組（`server/`、`render.py`、`pipeline.py`、`runner.py`、`project_io.py`、`llm/`、`srt.py`、`outline`）。不要照 Gemini 的修法改 #2 與 #5。
 4. 與使用者決定 #1（空檔用 `snapped` 還是 `effective`）的產品行為。
-5. 查 Mac 上 15 個失敗測試的原因。
+5. ~~查 Mac 上 15 個失敗測試的原因。~~（已結案：`b119a0b` 時 `tests/unit tests/integration` 為 0 失敗，見第 11 節。）
 6. `keyframes._scan_packets` 加逾時與取消（審查 #4）。
 7. T50 剩下的項目：QuickTime／VLC 播放與 VLC 載入外掛 SRT、大綱 O001–O007 的處理方式、videotoolbox 與 libx264 的畫質比較、2 小時 1GB 記憶體量測、copy 版 0.067 秒影音偏移是否會被察覺。
 
@@ -115,7 +115,7 @@ Wave 0–3 與聲音修正已合併到 main。下一步是 T50，先向我要 HA
 - PR #14（`claude/p1-fixes`）已合併到 main（`b44498d`），包含兩個 commit：
   - `1f56e3c` P1 修正：#6 暫存清理路徑檢查與 ID 驗證；#7 `samefile` 比對輸入與輸出；#8 來源換檔後拒絕輸出（以記錄的 `mtime_ns` 重算指紋）；#12 孤立代理字元入口拒絕、可序列化檢查、autosave 攔 ValueError、手動存檔回 `500 SAVE_FAILED`。Opus 驗收的 `.work/source.mp4` 符號連結覆寫與建議項也已補上。
   - `d752ec4` 契約 2.5.0：`CONTRACT_VERSION` 2.5.0，新增 `POST /api/render` 的 `409 INPUT_CHANGED`，40 個 schema 僅版本號變動，changelog 與 `docs/api.md` 已更新。
-- 測試：`tests/unit tests/integration` 為 15 failed、1269 passed、22 skipped。失敗清單與基準相同（Mac 既有問題）。
+- 測試：原紀錄之 15 failed 已過時（`b119a0b` 時 `tests/unit tests/integration` 實跑為 1305 passed、0 failed、22 skipped；合併後 main `731b240` 實跑為 1326 passed、0 failed、22 skipped；見第 11 節）。
 
 **未完成**
 - 殘留問題 1 的剩餘風險（低）：來源經過 `.work` 內的符號連結再指向外部，不會被擋；來源檔安全，但連結會斷。NFD、firmlink、權限情況與 Windows、網路磁碟沒有自動測試。
@@ -143,9 +143,9 @@ Wave 0–3 與聲音修正已合併到 main。下一步是 T50，先向我要 HA
 > 第 9 節的「PR #9、#10 等確認合併」與「PR #12、#13 未合併」已過時。以本節為準。
 
 **目前狀態**
-- `main` = `f0014b8`。沒有開著的 PR。
+- `main` = `731b240`（批次一、E、A 已合併）。沒有開著的 PR。
 - 已合併：PR #9、#10（第 9 節）、#12（空檔 effective，`63fc52e`）、#13（CSV 按鈕，`998be69`）、#14、#15（第 10 節）。
-- 契約版本 **3.0.0**（`CONTRACT_VERSION`）。3.0.0 是依 changelog 的規則把「Gap 依據改為 effective」視為改語意而升 major。使用者已決定維持 3.0.0。
+- 契約版本 **3.1.0**（`CONTRACT_VERSION`；原 3.0.0 後已於切換專案前自動存檔失敗保護與 `discard_unsaved` 升為 3.1.0，見 `docs/contracts-changelog.md`）。
 
 **今天的決定與結果**
 - **空檔範圍**：用 `effective`。空檔範圍擴大時，舊決定重設為待定並記 `GAP_RESET`（info）。已合併（PR #12）。
@@ -157,13 +157,13 @@ Wave 0–3 與聲音修正已合併到 main。下一步是 T50，先向我要 HA
 - **agy**：**維持不支援**（路徑 B）。實測結論：有效的 deny 動作為 `command`、`write_file`、`read_file`、`read_url`、`mcp`；工具清單名稱（如 `run_command`、`search_web`）無效，會被忽略。以有效動作全部封鎖後，shell、寫檔、讀檔、網址、子代理、編輯工具皆被擋，但 `search_web` 仍會執行，無法達成全部封鎖。記錄於 `docs/improvement-plan.md`（commit `f0014b8`）。
 
 **測試狀態（Mac）**
-- 全部測試（`tests` 目錄，含 slow）：1278 通過、15 失敗、22 略過。e2e（`-m e2e`）：35 通過、1 xfail。
-- 15 個失敗在 main 上也全部失敗（既有問題，未查根因）：render、media 掃描、環境檢查相關。
+- `tests/unit tests/integration`：`b119a0b` 時實跑為 1305 通過、0 失敗、22 略過；合併後 main `731b240` 實跑為 1326 通過、0 失敗、22 略過；先前紀錄的 15 個失敗已不存在）。e2e（`-m e2e`）：35 通過、1 xfail。
+- （先前紀錄的 15 個失敗已過時並結案。）
 - 單元與整合測試的指令需要 `SMARTCUT_FIXTURES` 指向 `.fixtures_cache`（或在 repo 根目錄存在）。`.fixtures_cache` 由 `tests/fixtures/gen/make_all.py` 產生，已 gitignore。
 
 **待辦（依優先順序，2026-12-25 更新）**
 1. **真實 ffmpeg 的端到端測試**：輸出途中改來源，確認該支標為失敗、檔案保留。目前只有模擬測試（`tests/unit/test_render_source_check.py`，實作於 `72263b4`）。
-2. **查 Mac 上 15 個既有失敗的根因**（render、media 掃描、環境）。main 上也失敗，尚未查根因。
+2. ~~**查 Mac 上 15 個既有失敗的根因**~~（已結案：`b119a0b` 時 `tests/unit tests/integration` 實跑為 1305 通過、0 失敗、22 略過；合併後 main `731b240` 實跑為 1326 通過、0 失敗、22 略過）。
 3. **T50 剩餘項目**：QuickTime 與 VLC 播放接點、VLC 載入外掛 SRT、videotoolbox 與 libx264 畫質比較、2 小時 1GB 記憶體量測、copy 版約 0.067 秒的影音偏移是否會被察覺。
 4. **改善計劃 #6–#12**（`docs/improvement-plan.md` 第二節）：尚未逐項核對是否已完成。
 5. **第 9 節第 1、2、6 項仍有效**：`_resolve_pair` 屬性測試、29.97fps 實測、`keyframes._scan_packets` 逾時與取消。
