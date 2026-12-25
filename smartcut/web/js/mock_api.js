@@ -390,10 +390,10 @@ export async function createMockApi({
 
   const getEntry = (jobId) => jobs.get(jobId) ?? fail(404, "NOT_FOUND", "找不到這個工作");
 
-  function renderResults(specs, job) {
+  function renderResults({ specs, target }, job) {
     return specs.map((spec, i) => {
       const done = job.children[i].status === "done";
-      const stem = [project.output_dir, spec.subdir, spec.filename_stem].filter(Boolean).join("/");
+      const stem = [target.output_dir, spec.subdir, spec.filename_stem].filter(Boolean).join("/");
       return {
         key: spec.key,
         status: done ? "done" : "cancelled",
@@ -714,16 +714,16 @@ export async function createMockApi({
       }
       const specs = currentPlan().filter((s) => !keys || keys.includes(s.key));
       if (!specs.length) fail(400, "BAD_REQUEST", "沒有可輸出的項目");
-      const target = project;
+      const work = { specs, target: project }; // 期間可能換專案：結果只屬於開始輸出時的那個
       const job = addJob("render", specs.length * (jobMs / 5), {
         children: specs.map((s) => s.key),
         onDone: (finished) => {
-          const results = renderResults(specs, finished);
-          target.last_render = mergeRenderResults(target.last_render, results);
+          const results = renderResults(work, finished);
+          work.target.last_render = mergeRenderResults(work.target.last_render, results);
           return { results };
         },
       });
-      jobs.get(job.id).specs = specs;
+      Object.assign(jobs.get(job.id), work);
       return job;
     },
     async getJobs() {
@@ -746,8 +746,8 @@ export async function createMockApi({
           if (c.status !== "done") c.status = "cancelled";
         });
         if (job.kind === "render") {
-          const results = renderResults(entry.specs, job);
-          project.last_render = mergeRenderResults(project.last_render, results);
+          const results = renderResults(entry, job);
+          entry.target.last_render = mergeRenderResults(entry.target.last_render, results);
           job.result = { results };
         }
       }

@@ -226,6 +226,61 @@
       equal((await done).status, "cancelled");
     });
 
+    // ---- mock 的 last_render 合併與取消 ------------------------------------
+    /** 沒有任何輸出紀錄、已分析並確認的專案（範例專案本身已有 unit:U01 done，會讓合併測試失去意義）。 */
+    async function renderSetup() {
+      const api = await createMockApi({ delayMs: 0, jobMs: 1000, empty: true });
+      const wait = async (id) => {
+        let job = await api.getJob(id);
+        while (job.status === "running") { await sleep(10); job = await api.getJob(id); }
+        return job;
+      };
+      await api.newProject({ video: "/a.mp4", srt: "/a.srt", outline: "/a.docx", output_dir: "/out-a" });
+      await wait((await api.analyze()).id);
+      await api.confirm((await api.getReview()).current_hash);
+      const saved = async () => (await api.getProject()).last_render.map((r) => [r.key, r.status]);
+      equal(await saved(), []);
+      const run = async (...keys) => wait((await api.render({ keys })).id);
+      return { api, wait, saved, run };
+    }
+
+    test("mock 合併 last_render：先 U01 再 condensed，兩筆都在", async () => {
+      const { saved, run } = await renderSetup();
+      await run("unit:U01");
+      const second = await run("condensed");
+      equal(await saved(), [["unit:U01", "done"], ["condensed", "done"]]);
+      equal(second.result.results.map((r) => r.key), ["condensed"], "job.result 只含本次輸出");
+    });
+
+    test("mock 合併 last_render：重新輸出 U01 不重複，且用新的結果", async () => {
+      const { api, saved, run } = await renderSetup();
+      await run("unit:U01");
+      await run("condensed");
+      const again = await run("unit:U01");
+      equal(await saved(), [["condensed", "done"], ["unit:U01", "done"]]);
+      equal((await api.getProject()).last_render.at(-1).finished_at, again.result.results[0].finished_at);
+    });
+
+    test("mock 取消輸出：同一支改成 cancelled，其他完成的保留", async () => {
+      const { api, saved, run } = await renderSetup();
+      await run("unit:U01");
+      await run("condensed");
+      const job = await api.render({ keys: ["unit:U01"] });
+      equal((await api.cancelJob(job.id)).status, "cancelled");
+      equal(await saved(), [["condensed", "done"], ["unit:U01", "cancelled"]]);
+    });
+
+    test("mock 換專案後取消舊的輸出：新專案不受影響，結果屬於舊專案", async () => {
+      const { api, saved } = await renderSetup();
+      const job = await api.render({ keys: ["unit:U01", "condensed"] });
+      while ((await api.getJob(job.id)).children[0].status !== "done") await sleep(10);
+      await api.newProject({ video: "/b.mp4", srt: "/b.srt", outline: "/b.docx", output_dir: "/out-b" });
+      const cancelled = await api.cancelJob(job.id);
+      equal(await saved(), [], "新專案不應出現舊工作的結果");
+      equal(cancelled.result.results.map((r) => r.status), ["done", "cancelled"]);
+      assert(cancelled.result.results[0].files[0].path.startsWith("/out-a/"), "輸出路徑應屬於舊專案");
+    });
+
     test("換專案時清掉選取與播放位置", async () => {
       const { api, store } = await setup();
       store.select("S0001");
