@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import subprocess
 from bisect import bisect_left, bisect_right
 from dataclasses import dataclass
@@ -821,3 +822,79 @@ def test_mpegts_source(mpegts: Media, tmp_path: Path, encode: EncodeMode) -> Non
     result = render(spec, make_ctx(make_project(mpegts.path, out), mpegts.cues, out))
     print(encode, check_output(result, spec, out, mpegts, spans))
     assert not [w for w in result.warnings if "關鍵影格" in w], result.warnings
+
+
+# ---------------------------------------------------------------------------------------------
+# P1：暫存清理與覆寫來源
+# ---------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("case", ["dotdot", "work_link", "key_link", "root"])
+def test_unsafe_work_dir_is_never_deleted(mp4: Media, tmp_path: Path, case: str) -> None:
+    out, victim = tmp_path / "out", tmp_path / "victim"
+    (victim / "condensed").mkdir(parents=True)
+    keep = [victim / "keep.txt", victim / "condensed" / "keep.txt"]
+    out.mkdir()
+    ctx = make_ctx(make_project(mp4.path, out), mp4.cues, out)
+    if case == "dotdot":
+        ctx.work_dir = out / ".work" / "unit_" / ".." / ".." / ".." / "victim"
+    elif case == "work_link":
+        (out / ".work").symlink_to(victim, target_is_directory=True)
+    elif case == "key_link":
+        (out / ".work").mkdir()
+        (out / ".work" / "condensed").symlink_to(victim, target_is_directory=True)
+    else:
+        ctx.work_dir = out / ".work"
+        (out / ".work").mkdir()
+        keep.append(out / ".work" / "other.txt")
+    for path in keep:
+        path.write_text("keep")
+    result = render(make_spec(mp4, gap_spans(mp4.cues, PICKS), EncodeMode.COPY), ctx)
+    assert all(path.read_text() == "keep" for path in keep)
+    assert result.status == RenderStatus.FAILED and "暫存資料夾" in (result.error or "")
+
+
+@pytest.mark.parametrize("kind", ["video", "video_link", "srt"])
+def test_refuses_to_overwrite_input(mp4: Media, tmp_path: Path, kind: str) -> None:
+    out = tmp_path / "out"
+    folder = out / "成品"
+    folder.mkdir(parents=True)
+    spec = make_spec(mp4, gap_spans(mp4.cues, PICKS), EncodeMode.COPY, stem="課程")
+    project = make_project(mp4.path, out)
+    if kind == "srt":
+        target = folder / f"課程{SPEECH_SRT_SUFFIX}"
+        target.write_text("原始字幕", encoding="utf-8")
+        project.inputs.srt.path = str(target)
+    else:
+        target = folder / "課程.mp4"
+        shutil.copyfile(mp4.path, target)
+        project.inputs.video.path = str(target)
+        if kind == "video_link":  # 專案記錄的是指向同一個檔案的符號連結，路徑字串不同
+            link = tmp_path / "別名.mp4"
+            link.symlink_to(target)
+            project.inputs.video.path = str(link)
+    before = target.read_bytes()
+    result = render(spec, make_ctx(project, mp4.cues, out))
+    assert target.read_bytes() == before
+    assert result.status == RenderStatus.FAILED and "覆寫來源檔" in (result.error or "")
+    assert [p.name for p in folder.iterdir()] == [target.name]
+
+
+def test_input_appearing_during_render_is_not_overwritten(monkeypatch, mp4: Media, tmp_path: Path) -> None:
+    """開始時沒有相撞，搬檔前才相撞：一個檔案都不搬。"""
+    out = tmp_path / "out"
+    spec = make_spec(mp4, gap_spans(mp4.cues, PICKS), EncodeMode.COPY, stem="課程")
+    project = make_project(mp4.path, out)
+    target = out / "成品" / f"課程{SPEECH_SRT_SUFFIX}"
+    project.inputs.srt.path = str(target)
+    original = render_mod._Job._verify
+
+    def late(self, *args):
+        target.parent.mkdir(parents=True)
+        target.write_text("原始字幕", encoding="utf-8")
+        return original(self, *args)
+
+    monkeypatch.setattr(render_mod._Job, "_verify", late)
+    result = render(spec, make_ctx(project, mp4.cues, out))
+    assert result.status == RenderStatus.FAILED and target.read_text(encoding="utf-8") == "原始字幕"
+    assert [p.name for p in target.parent.iterdir()] == [target.name]

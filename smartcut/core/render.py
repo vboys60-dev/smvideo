@@ -126,6 +126,7 @@ VT_DEFAULT_SPEED = 8.0
 X264_1080P_SPEED = 3.5
 BENCHMARK_SECONDS = 10.0
 CONCAT_END = 0.98  # 串接結束時的整體進度；剩下的是字幕與驗證
+WORK_DIRNAME = ".work"
 
 
 # --- 公開型別 ---------------------------------------------------------------------------------
@@ -516,6 +517,17 @@ def _subdivide(
         merged[-2][1] = merged[-1][1]
         del merged[-1]
     return [(x, y, lab) for x, y, lab in merged]
+
+
+def is_input_file(project: Project, target: Path) -> bool:
+    """``target`` 是否就是專案的某個輸入檔（比對實際檔案，不比對路徑字串）。"""
+    for source in (project.inputs.video, project.inputs.srt, project.inputs.outline):
+        try:
+            if os.path.samefile(source.path, target):
+                return True
+        except OSError:  # 其中一個不存在，不可能相撞
+            continue
+    return False
 
 
 # --- 渲染 -------------------------------------------------------------------------------------
@@ -984,9 +996,9 @@ class _Job:
         if not self.spec.pieces:
             raise _RenderError("這支輸出沒有任何片段。")
         src = _read_source(self.ctx.bins, self._source_path())
-        work, out = self.work.resolve(), self.out_dir.resolve()
-        if work == out or work in out.parents or work == Path(self.ctx.output_dir).resolve():
-            raise _RenderError(f"暫存資料夾不可以是輸出資料夾或它的上層：{self.work}")
+        if not self._work_is_safe():
+            raise _RenderError(f"暫存資料夾不在輸出資料夾的 {WORK_DIRNAME} 裡面：{self.work}")
+        self._reject_input_overwrite()
         if self.work.exists():
             shutil.rmtree(self.work)
         self.work.mkdir(parents=True)
@@ -1006,6 +1018,7 @@ class _Job:
         duration_ms, error_ms, problem = self._verify(cuts, final, has_audio)
         self._check_cancel()
 
+        self._reject_input_overwrite()  # 編碼可能跑很久，搬檔前再查一次
         self.out_dir.mkdir(parents=True, exist_ok=True)
         produced = [(video, FileKind.VIDEO, self.out_dir / f"{self.spec.filename_stem}.mp4")]
         produced += [(path, kind, self.out_dir / path.name) for path, kind in sidecars]
@@ -1027,10 +1040,23 @@ class _Job:
             finished_at=_now_iso(),
         )
 
+    def _work_is_safe(self) -> bool:
+        """``work_dir`` 解析後（含 ``..`` 與符號連結）嚴格位於 ``<output_dir>/.work`` 之下才可以刪。"""
+        root = Path(os.path.realpath(self.ctx.output_dir), WORK_DIRNAME)  # .work 本身不解析：它是符號連結時要擋下
+        return root in Path(os.path.realpath(self.work)).parents
+
+    def _reject_input_overwrite(self) -> None:
+        for suffix in (".mp4", TITLE_SRT_SUFFIX, SPEECH_SRT_SUFFIX, ASS_SUFFIX):
+            target = self.out_dir / f"{self.spec.filename_stem}{suffix}"
+            if is_input_file(self.ctx.project, target):
+                raise _RenderError(f"輸出檔會覆寫來源檔，已拒絕輸出：{target}。請改輸出檔名或輸出資料夾。")
+
     def cleanup(self) -> None:
+        if not self._work_is_safe():
+            return
         shutil.rmtree(self.work, ignore_errors=True)
         parent = self.work.parent
-        if parent.name == ".work":
+        if parent.name == WORK_DIRNAME:
             try:
                 parent.rmdir()  # 其他輸出還在用時不是空的，保留
             except OSError:

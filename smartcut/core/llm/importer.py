@@ -111,6 +111,11 @@ class Importer:
             keys = ("segment_id", "candidate_id", "removal_id", "cue_id", "unit_id")
             item_id = next((item[k] for k in keys if isinstance(item.get(k), str)), None)
         try:
+            try:
+                json.dumps(item, ensure_ascii=False).encode("utf-8")
+            except UnicodeEncodeError:
+                item_id = None  # ID 本身也可能含有這種字元，報告不能帶出去
+                raise _Reject("含有無法存檔的字元（不成對的 surrogate）") from None
             errors = schema_errors(item, self.schema)
             if errors:
                 field, reason = errors[0]
@@ -389,7 +394,7 @@ def import_result_data(project: Project, task: LlmTask, data: Any) -> ImportRepo
     ``project.suggestions``。
     """
     task = LlmTask(task)
-    problem = None
+    problem: tuple[str | None, str] | None = None
     if not isinstance(data, dict):
         problem = ("task", "最外層必須是物件")
     elif data.get("task") != task.value:
@@ -399,7 +404,11 @@ def import_result_data(project: Project, task: LlmTask, data: Any) -> ImportRepo
     else:
         extra = [k for k in data if k not in ("task", "items")]
         if extra:
-            problem = (extra[0], "不認得的欄位")
+            try:
+                str(extra[0]).encode("utf-8")
+                problem = (str(extra[0]), "不認得的欄位")
+            except UnicodeEncodeError:
+                problem = (None, "不認得的欄位（名稱含有無法存檔的字元）")
     if problem is not None:
         return ImportReport(task=task, rejected=[RejectedItem(index=0, field=problem[0], reason=problem[1])])
     importer = Importer(project, task, _load_cues(project))
