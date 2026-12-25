@@ -475,6 +475,19 @@ def test_buffer_only_overlap_takes_midpoint_without_flags():
     assert not any(i.code == "OVERLAP_ASSIGNED" for i in cl.issues)
 
 
+def test_outline_overlap_without_cues_records_overlap():
+    # 重疊區內沒有字幕，但大綱原始時間真的重疊：仍須記下 overlap，學生版才會整段剪掉
+    cues = _cues((1000, 4000), (16000, 19000))
+    unit = Unit(id="U01", no=1, title="一", items=[_item(1, 1, (0, 12000), note="省略"), _item(1, 2, (8000, 20000))])
+    cl = _build([unit], cues, duration=20000)
+    a, b = cl.segments
+    assert a.snapped.end_ms == b.snapped.start_ms
+    (oa,), (ob,) = a.overlap, b.overlap
+    assert (oa.with_, oa.assigned, ob.with_, ob.assigned) == (b.id, "self", a.id, "other")
+    assert oa.original == ob.original and oa.original.start_ms <= 8000 and oa.original.end_ms >= 12000
+    assert oa.boundary_ms == ob.boundary_ms == a.snapped.end_ms
+
+
 def test_containment_is_not_trimmed_and_needs_review():
     cues = _cues((1000, 4000), (5000, 8000), (9000, 12000))
     unit = Unit(id="U01", no=1, title="一", items=[_item(1, 1, (0, 13000)), _item(1, 2, (4800, 8500))])

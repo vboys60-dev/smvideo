@@ -420,11 +420,15 @@ def _remap_outline_ids(project: Project, new: OutlineTree) -> list[tuple[str, st
     unsure: list[str] = []
     lost: list[str] = []
 
+    known = {n.id for n in (*old.axes, *old.units, *(i for u in old.units for i in u.items))}
+    taken = {k for s in (project.cutlist.segments if project.cutlist else []) for k in (s.unit_id, s.item_id)} | set(project.student.per_item)
+    taken -= known
+
     def pair(olds: Sequence[Any], news: Sequence[Any], prefix: str) -> None:
         found, doubtful = _match_nodes(olds, news)
         ids.update(found)
         unsure.extend(doubtful)
-        numbers = count(_LOST_NO)
+        numbers = (n for n in count(_LOST_NO) if f"{prefix}{n:02d}" not in taken)
         for node in olds:
             if node.id not in found:
                 ids[node.id] = f"{prefix}{next(numbers):02d}"

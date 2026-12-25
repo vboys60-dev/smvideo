@@ -985,6 +985,30 @@ def test_reanalyze_follows_items_when_docx_numbers_shift(course: Path, analyzed:
     assert not {"OUTLINE_IDS_MOVED", "OUTLINE_MATCH_UNSURE", "OUTLINE_NODE_LOST"} & {i.code for i in again.cutlist.issues}
 
 
+def test_reanalyze_dropping_items_twice_does_not_reuse_lost_id(course: Path, analyzed: Project) -> None:
+    """分兩次刪細項時，91 編號不可重用，否則先前被刪細項的「剪掉」會被後刪的「保留」蓋掉。"""
+    project = analyzed.model_copy(deep=True)
+    project.student.per_item = {"U01-01": StudentItemChoice.CUT, "U01-02": StudentItemChoice.KEEP}
+
+    def drop(prefix: str) -> None:
+        doc = docx.Document(str(course / "大綱.docx"))
+        lines = [p.text for p in doc.paragraphs if not p.text.startswith(prefix)]
+        changed = docx.Document()
+        for line in lines:
+            changed.add_paragraph(line)
+        changed.save(str(course / "大綱.docx"))
+
+    drop("1. 法服組成")
+    first = pipeline.analyze(project)
+    assert first.student.per_item == {"U01-91": StudentItemChoice.CUT, "U01-02": StudentItemChoice.KEEP}
+
+    drop("2. 派別差異")
+    second = pipeline.analyze(first)
+    assert second.student.per_item == {"U01-91": StudentItemChoice.CUT, "U01-92": StudentItemChoice.KEEP}
+    orphan_items = {s.item_id for s in second.cutlist.segments if Flag.ORPHAN in s.flags and s.unit_id == "U01"}
+    assert orphan_items == {"U01-91", "U01-92"}
+
+
 def test_cli_render_refuses_after_srt_swap(course: Path, project_file: Path, capsys) -> None:
     cues = pipeline.load_cues(load_project(project_file)[0])
     write_srt([c.model_copy(update={"start_ms": c.start_ms + 500, "end_ms": c.end_ms + 500}) for c in cues], course / "字幕.srt")

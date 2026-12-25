@@ -456,6 +456,28 @@
       equal(Object.keys(store.getState().jobs), []);
     });
 
+    test("編輯還在路上時換專案，saveState 不會卡在 saving", async () => {
+      const { api, store } = await setup();
+      const origNew = api.newProject;
+      const origPatch = api.patchSegment;
+      api.newProject = async (req) => {
+        await sleep(30);
+        return origNew(req);
+      };
+      api.patchSegment = async (id, patch) => {
+        const res = await origPatch(id, patch);
+        await sleep(80);
+        return res;
+      };
+      const switching = store.newProject({ video: "/b.mp4", srt: "/b.srt", outline: "/b.docx" });
+      await sleep(10);
+      const staleEdit = store.patchSegment("S0001", { note: "x" });
+      await switching;
+      await staleEdit;
+      equal(store.getState().saveState, "idle");
+      store.destroy();
+    });
+
     test("util/time", async () => {
       equal(formatTime(151400, { digits: 1 }), "00:02:31.4");
       equal(formatTime(3723004), "01:02:03.004");

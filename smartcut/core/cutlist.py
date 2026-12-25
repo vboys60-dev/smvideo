@@ -299,6 +299,10 @@ def _resolve_pair(a: _Draft, b: _Draft, groups: Sequence[SentenceGroup]) -> _Ove
     if not inside:
         boundary = (r_lo + r_hi) // 2
         a.end = b.start = boundary
+        if a.outline.end_ms > b.outline.start_ms:
+            original = Span(start_ms=r_lo, end_ms=r_hi)
+            a.overlaps.append((b, original, boundary, OverlapSide.SELF))
+            b.overlaps.append((a, original, boundary, OverlapSide.OTHER))
         return None
     diffs = [_inter(a.outline, g.start_ms, g.end_ms) - _inter(b.outline, g.start_ms, g.end_ms) for g in inside]
     # 前 k 句給 a、其餘給 b：取 Σ_{j<k} diff_j 最大的 k；平手取較大的 k（判給較早的一段）

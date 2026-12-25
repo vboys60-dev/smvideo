@@ -474,6 +474,8 @@ export function createStore(api, { pollMs = 500, syncDelayMs = 300, uiDelayMs = 
         if (!pendingEdits && !failed && !stale) {
           setSave("sent");
           scheduleStatus();
+        } else if (!pendingEdits && stale) {
+          setSave("idle");
         }
       }
     });
