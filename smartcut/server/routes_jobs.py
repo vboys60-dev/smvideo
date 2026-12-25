@@ -18,6 +18,7 @@ from smartcut.core.models import (
     RenderStatus,
     ReviewState,
 )
+from smartcut.core.pipeline import merge_results
 from smartcut.core.progress import Cancelled, CancelToken, Progress, ProgressCallback
 from smartcut.core.project_io import compute_confirm_hash, video_changed
 from smartcut.server.common import State, api_error, reply, to_json
@@ -84,10 +85,12 @@ def analyze(state: State, request: AnalyzeRequest | None = None):
 
 
 def _save_results(state: ServerState, results: list[RenderResult], generation: int) -> dict[str, Any]:
-    """寫入 ``project.last_render``，回傳 ``job.result``。"""
+    """合併寫入 ``project.last_render``，回傳本次輸出的 ``job.result``。"""
     with state.lock:
         if state.generation == generation:
-            state.commit(state.require().model_copy(update={"last_render": results}), save_now=True)
+            project = state.require()
+            merged = merge_results(project.last_render, results)
+            state.commit(project.model_copy(update={"last_render": merged}), save_now=True)
     return {"results": to_json(results)}
 
 

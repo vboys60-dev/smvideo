@@ -373,3 +373,49 @@ def test_render_refused_when_video_replaced(opened, project_path):  # noqa: F811
     response = opened.post("/api/render", json={})
     assert response.status_code == 409 and response.json()["detail"]["code"] == "INPUT_CHANGED"
     assert "重新分析" in response.json()["detail"]["message"]
+
+
+def test_partial_render_merges_last_render_and_keeps_job_result_scoped(opened, project_path):  # noqa: F811
+    _confirm(opened)
+    for key, expected_last in (
+        ("condensed", ["condensed"]),
+        ("unit:U01", ["condensed", "unit:U01"]),
+        ("unit:U06", ["condensed", "unit:U01", "unit:U06"]),
+    ):
+        job = wait_job(opened, opened.post("/api/render", json={"keys": [key]}).json()["id"])
+        assert job["status"] == "done"
+        assert [r["key"] for r in job["result"]["results"]] == [key]
+        assert [r.key for r in read_project(project_path).last_render] == expected_last
+
+
+@pytest.mark.parametrize("mode", ["running", "running_raises", "queued"])
+def test_render_cancel_overwrites_previous_done_in_last_render(opened, facade, project_path, mode):  # noqa: F811
+    _confirm(opened)
+    assert wait_job(opened, opened.post("/api/render", json={"keys": ["condensed"]}).json()["id"])["status"] == "done"
+    assert wait_job(opened, opened.post("/api/render", json={"keys": ["unit:U01"]}).json()["id"])["status"] == "done"
+
+    if mode == "queued":
+        state = opened.app.state.server
+        release = threading.Event()
+        state.jobs._render.submit(release.wait, 5)
+        try:
+            job = opened.post("/api/render", json={"keys": ["condensed"]}).json()
+            final = opened.post(f"/api/jobs/{job['id']}/cancel").json()
+        finally:
+            release.set()
+    else:
+        facade.gate_after = 0
+        facade.raise_on_cancel = mode == "running_raises"
+        job = opened.post("/api/render", json={"keys": ["condensed"]}).json()
+        deadline = time.monotonic() + 5
+        while opened.get(f"/api/jobs/{job['id']}").json()["children"][0]["status"] != "running":
+            assert time.monotonic() < deadline
+            time.sleep(0.01)
+        opened.post(f"/api/jobs/{job['id']}/cancel")
+        final = wait_job(opened, job["id"])
+
+    assert final["status"] == "cancelled"
+    assert [(r["key"], r["status"]) for r in final["result"]["results"]] == [("condensed", "cancelled")]
+    saved = read_project(project_path)
+    assert [(r.key, r.status) for r in saved.last_render] == [("unit:U01", "done"), ("condensed", "cancelled")]
+
