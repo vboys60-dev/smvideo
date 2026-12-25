@@ -34,6 +34,7 @@ from smartcut.core.models import (
     OutlineInput,
     OutlineSource,
     OutlineTree,
+    OverlapInfo,
     PolicyAction,
     Product,
     ProductOutput,
@@ -460,8 +461,8 @@ def test_student_copy_falls_back_to_reencode_when_keyframe_would_leak():
     assert times(leaked) == [(0, 30), (60, 160)]
     assert any("重新編碼" in w for w in leaked.warnings)
     assert specs["unit:U02:student"].encode == EncodeMode.COPY  # 96 不在剪掉範圍
-    # 切點剛好是關鍵影格時維持 copy
-    assert plan(project, every(10))["condensed:student"].encode == EncodeMode.COPY
+    # 切點剛好是關鍵影格也不行：copy 的片尾會多帶 2–3 格
+    assert plan(project, every(10))["condensed:student"].encode == EncodeMode.REENCODE
     # 沒有關鍵影格資料時無法保證，一律重新編碼
     specs = {s.key: s for s in plan_outputs(project, make_cues(), None)}
     assert specs["condensed:student"].encode == EncodeMode.REENCODE
@@ -575,3 +576,44 @@ def test_reencode_has_no_ineffective_deletions():
     project.outputs.products[Product.CONDENSED].encode = EncodeMode.REENCODE
     spec = plan(project, every(8))["condensed"]
     assert (spec.copy_ineffective_count, spec.removal_count) == (0, 2)
+
+
+def test_student_warns_when_annotated_item_cannot_be_cut():
+    project = student_project()
+    item = project.outline.units[0].items[1]
+    item.ranges = []
+    project.cutlist.segments = [s for s in project.cutlist.segments if s.item_id != item.id]
+    specs = plan(project)
+    assert any("沒有時間" in w and item.title in w for w in specs["condensed:student"].warnings)
+    assert any("沒有時間" in w for w in specs["unit:U01:student"].warnings)
+    assert specs["unit:U02:student"].warnings == [] and specs["condensed"].warnings == []
+
+
+def test_student_per_item_warns_about_undecided_and_unannotated():
+    project = student_project(StudentMode.PER_ITEM)
+    project.student.per_item = {"U01-01": StudentItemChoice.CUT}
+    text = "\n".join(plan(project)["condensed:student"].warnings)
+    assert "還沒決定" in text and "沒有學生版編註" in text
+    project.student.per_item = {"U01-02": StudentItemChoice.KEEP}
+    assert plan(project)["condensed:student"].warnings == []
+
+
+def test_student_cut_takes_whole_overlap():
+    """重疊區在一般版判給前一段，學生版仍一律剪掉。"""
+    project = student_project()
+    cut = next(s for s in project.cutlist.segments if s.item_id == "U01-02")
+    cut.snapped = span(35, 60)
+    cut.overlap = [OverlapInfo(with_="S0001", original=span(25, 35), boundary_ms=35_000, assigned="other")]
+    assert times(plan(project)["condensed:student"])[0] == (0, 25)
+    cut.user = span(40, 60)  # 使用者自己調過範圍：照使用者的
+    assert times(plan(project)["condensed:student"])[0] == (0, 40)
+
+
+def test_student_cut_adds_new_time_of_locked_segment():
+    project = student_project()
+    cut = next(s for s in project.cutlist.segments if s.item_id == "U01-02")
+    cut.user, cut.locked = span(30, 60), True
+    project.outline.units[0].items[1].ranges = [trange(30, 80)]
+    assert not intervals.intersect(
+        [Span(start_ms=p.src_start_ms, end_ms=p.src_end_ms) for p in plan(project)["condensed:student"].pieces], [span(30, 80)]
+    )

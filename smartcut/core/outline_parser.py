@@ -124,7 +124,7 @@ def _with_loc(warnings: list[ParseWarning], loc: SourceLoc | None) -> list[Parse
     return [w.model_copy(update={"loc": loc}) for w in warnings]
 
 
-def _strip_enum(text: str) -> str:
+def strip_enum(text: str) -> str:
     return _LEAD_ENUM_RE.sub("", text, count=1).strip()
 
 
@@ -426,10 +426,14 @@ def _add_item(st: _State, block: Block, nt: NormText, no: int, start: int) -> No
 
 
 def _is_tail_heading(block: Block, nt: NormText) -> bool:
-    text = _strip_enum(nt.text).strip(" []【】「」:")
+    text = strip_enum(nt.text).strip(" []【】「」:")
     if len(text) > _TAIL_HEADING_MAX or find_time_tokens(nt.text):
         return False
-    return any(k in text for k in _TAIL_KEYWORDS)
+    if _is_heading_style(block):
+        return any(k in text for k in _TAIL_KEYWORDS)
+    # 沒有標題樣式時只認「以關鍵字開頭、不是編號細項」的段落，說明句「詳見後方手印對照表」不算
+    numbered = bool(block.num_label or _ITEM_NUM_RE.match(nt.text))
+    return not numbered and text.startswith(_TAIL_KEYWORDS)
 
 
 def _is_heading_style(block: Block) -> bool:
@@ -530,6 +534,13 @@ def _process(st: _State, blocks: list[Block]) -> None:
             if st.phase == "tail":
                 if st.in_review:
                     _add_review_note(st, b, nt)
+                elif (b.num_label or _ITEM_NUM_RE.match(nt.text)) and find_time_tokens(nt.text):
+                    st.warn(
+                        ParseWarningCode.LONE_TIME_TOKEN,
+                        f"「{nt.original[:30]}」像是細項，但排在對照表／總結之後，沒有納入大綱",
+                        b.text.strip(),
+                        b.loc,
+                    )
                 continue
             _handle_body_line(st, b, nt)
 

@@ -18,9 +18,11 @@ import os
 import shutil
 import threading
 import uuid
+from collections import Counter
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from datetime import datetime
+from itertools import count
 from pathlib import Path
 from typing import Any, Protocol, TypeVar, runtime_checkable
 
@@ -61,6 +63,8 @@ from smartcut.core.models import (
     Segment,
     Selections,
     SrtInput,
+    StudentItemChoice,
+    SuggestionTask,
     TypoCandidate,
     TypoDecision,
     TypoSource,
@@ -68,7 +72,8 @@ from smartcut.core.models import (
     VideoEncoder,
     VideoInput,
 )
-from smartcut.core.outline_parser import find_outline_issues, parse_outline
+from smartcut.core.naming import one_line
+from smartcut.core.outline_parser import find_outline_issues, parse_outline, strip_enum
 from smartcut.core.plan import estimate_lengths, plan_outputs
 from smartcut.core.probe import probe
 from smartcut.core.progress import Cancelled, CancelToken, Progress, ProgressCallback, noop_progress, scaled
@@ -306,6 +311,10 @@ def analyze(project: Project, on_progress: ProgressCallback | None = None, cance
     step("outline", "解析大綱")
     old_outline = result.outline
     parsed = parse_outline(_require_file("大綱", result.inputs.outline.path), media.duration_ms)
+    id_changes: list[tuple[str, str, list[str]]] = []
+    if old_outline is not None:
+        id_changes = _remap_outline_ids(result, parsed)
+        old_outline = result.outline
     outline, edited_ids = _merge_outline(old_outline, parsed, media.duration_ms)
     outline_changed = bool(edited_ids) and old_outline is not None and old_outline.source.sha1 != parsed.source.sha1
     result.inputs.outline = result.inputs.outline.model_copy(update={"sha1": parsed.source.sha1})
@@ -343,6 +352,8 @@ def analyze(project: Project, on_progress: ProgressCallback | None = None, cance
             f"{'…' if len(edited_ids) > 8 else ''}）沿用你的修改，請核對是否和新的大綱一致。",
             edited_ids,
         )
+    for code, message, refs in id_changes:
+        _add_issue(cutlist, code, message, refs)
     if dropped:
         _add_issue(
             cutlist, "TYPO_DECISION_DROPPED", f"字幕內容已變更，{dropped} 筆先前的錯字決定對不上新的字幕，已移除。", []
@@ -362,6 +373,127 @@ def _add_issue(cutlist: Cutlist, code: str, message: str, refs: list[str]) -> No
     number = max((int(i.id[1:]) for i in cutlist.issues if i.id[1:].isdigit()), default=0) + 1
     issue = Issue(id=f"I{number:03d}", severity=IssueSeverity.WARN, code=code, message=message, refs=refs)
     cutlist.issues = [*cutlist.issues, issue]
+
+
+_LOST_NO = 91
+"""新大綱裡找不到的舊節點改用 91 起的編號，新節點才不會撿到它的決定（ponytail：單元或細項超過 90 個時才會不夠用）。"""
+
+
+def _match_nodes(old: Sequence[Any], new: Sequence[Any]) -> tuple[dict[str, str], list[str]]:
+    """新舊節點配對：``({舊 ID: 新 ID}, 只靠編號配對、不確定的舊 ID)``。每一步只接受兩邊都唯一的。"""
+
+    def times(n: Any) -> Any:
+        ranges = [n.range] if isinstance(n, Unit) and n.range else getattr(n, "ranges", [])
+        return tuple((r.start_ms, r.end_ms) for r in ranges) or None
+
+    keys: list[Callable[[Any], Any]] = [
+        lambda n: (n.id, n.raw),
+        lambda n: strip_enum(n.raw) or None,
+        lambda n: one_line(n.title) or None,
+        times,
+        lambda n: n.id,
+    ]
+    ids: dict[str, str] = {}
+    unsure: list[str] = []
+    left, right = list(old), list(new)
+    for step, key in enumerate(keys):
+        a, b = Counter(map(key, left)), Counter(map(key, right))
+        target = {key(n): n.id for n in right}
+        hit = {n.id: target[k] for n in left if (k := key(n)) is not None and a[k] == b[k] == 1}
+        ids |= hit
+        if step == len(keys) - 1:
+            unsure = list(hit)
+        left = [n for n in left if n.id not in hit]
+        right = [n for n in right if n.id not in hit.values()]
+    return ids, unsure
+
+
+def _remap_outline_ids(project: Project, new: OutlineTree) -> list[tuple[str, str, list[str]]]:
+    """docx 插入、刪除、調換單元或細項後 ID 會位移：先把舊專案裡的節點 ID 換成新大綱的 ID（原地修改），
+    後面照 ID 沿用修改的步驟才不會套到別的內容。回傳要加進剪輯清單的 ``(code, message, refs)``。
+    """
+    old = project.outline
+    assert old is not None
+    ids: dict[str, str] = {}
+    unsure: list[str] = []
+    lost: list[str] = []
+
+    def pair(olds: Sequence[Any], news: Sequence[Any], prefix: str) -> None:
+        found, doubtful = _match_nodes(olds, news)
+        ids.update(found)
+        unsure.extend(doubtful)
+        numbers = count(_LOST_NO)
+        for node in olds:
+            if node.id not in found:
+                ids[node.id] = f"{prefix}{next(numbers):02d}"
+                lost.append(node.id)
+
+    pair(old.axes, new.axes, "A")
+    pair(old.units, new.units, "U")
+    new_items = {u.id: u.items for u in new.units}
+    for unit in old.units:
+        pair(unit.items, new_items.get(ids[unit.id], []), f"{ids[unit.id]}-")
+
+    names = {n.id: n.title for n in (*old.axes, *old.units, *(i for u in old.units for i in u.items))}
+    issues: list[tuple[str, str, list[str]]] = []
+    moved = [i for i in ids if ids[i] != i and i not in lost]
+
+    def names_of(nodes: list[str], show: Callable[[str], str]) -> str:
+        return "、".join(map(show, nodes[:8])) + ("…" if len(nodes) > 8 else "")
+
+    if moved:
+        text = names_of(moved, lambda i: f"「{one_line(names[i])}」{i}→{ids[i]}")
+        issues.append(("OUTLINE_IDS_MOVED", f"大綱 docx 的編號有位移，你的勾選與修改已跟著內容移動，請核對：{text}", [ids[i] for i in moved]))
+    if unsure:
+        text = names_of(unsure, lambda i: f"{i}「{one_line(names[i])}」")
+        issues.append(("OUTLINE_MATCH_UNSURE", f"這些節點的標題和時間都改了，只能依編號沿用你的勾選與修改，請核對：{text}", [ids[i] for i in unsure]))
+    if lost:
+        text = names_of(lost, lambda i: f"{i}「{one_line(names[i])}」")
+        issues.append(("OUTLINE_NODE_LOST", f"新的大綱裡找不到這些節點，相關的勾選與學生版決定不再套用到其他內容，請核對：{text}", []))
+    for node_id in unsure:  # 不確定是不是同一項：「保留」要重新決定，學生版才會提醒
+        if project.student.per_item.get(node_id) == StudentItemChoice.KEEP:
+            del project.student.per_item[node_id]
+    if all(k == v for k, v in ids.items()):
+        return issues
+
+    fresh = {n.id for n in (*new.axes, *new.units, *(i for u in new.units for i in u.items))}
+
+    def swap(node: Any, **extra: Any) -> Any:
+        new_id = ids[node.id]
+        return node.model_copy(update={"id": new_id, "no": int(new_id.rsplit("-", 1)[-1].lstrip("AU")), **extra})
+
+    def rekey(table: dict[str, Any]) -> dict[str, Any]:
+        # 早就不在舊大綱裡的 key 撞到新節點的 ID 時丟掉
+        return {ids.get(k, k): v for k, v in table.items() if k in ids or k not in fresh}
+
+    unit_nos = {u.no: swap(u).no for u in old.units}
+    project.outline = old.model_copy(
+        update={
+            "axes": [swap(a, unit_nos=[unit_nos.get(n, n) for n in a.unit_nos]) for a in old.axes],
+            "units": [swap(u, items=[swap(i) for i in u.items]) for u in old.units],
+        }
+    )
+    for name in ("unit_clips", "axis_clips", "condensed", "highlights"):
+        setattr(project.selections, name, rekey(getattr(project.selections, name)))
+    project.student.per_item = rekey(project.student.per_item)
+    names_by_key = {}
+    for key, value in project.outputs.filename_overrides.items():
+        kind, *rest = key.split(":")
+        if rest and rest[0] in ids:
+            key = ":".join([kind, ids[rest[0]], *rest[1:]])
+        names_by_key[key] = value
+    project.outputs.filename_overrides = names_by_key
+    for node in (*(project.cutlist.segments if project.cutlist else []), *project.highlights.candidates):
+        node.unit_id = ids.get(node.unit_id, node.unit_id)
+        if node.item_id is not None:
+            node.item_id = ids.get(node.item_id, node.item_id)
+    for seg in project.cutlist.segments if project.cutlist else []:
+        seg.axis_ids = [ids.get(a, a) for a in seg.axis_ids]
+    for suggestion in project.suggestions:
+        if suggestion.task == SuggestionTask.HIGHLIGHT:
+            suggestion.target_id = ids.get(suggestion.target_id, suggestion.target_id)
+    project.last_render = []  # 舊結果的 key 與章節標籤都是舊編號
+    return issues
 
 
 _EDITABLE: dict[type, tuple[str, ...]] = {

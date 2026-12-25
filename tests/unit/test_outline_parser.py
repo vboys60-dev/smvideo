@@ -411,3 +411,21 @@ def test_paragraph_axis_with_bullets_before_mapping(tmp_path: Path):
 
     assert [(a.no, a.title, a.unit_nos) for a in tree.axes] == [(1, "第一個主軸", [1]), (3, "第三個主軸", [2])]
     assert [len(u.items) for u in tree.units] == [1, 1]
+
+
+def test_plain_sentence_with_tail_keyword_does_not_end_the_outline(tmp_path: Path):
+    doc = Document()
+    for line in (
+        "第一單元：手印（00:00:00--00:01:00）",
+        "1. 甲（00:00:00--00:00:20）：說明",
+        "詳見後方手印對照表",
+        "2. 乙（00:00:20--00:00:40）",
+        "對照表",
+        "3. 丙（00:00:40--00:01:00）",
+    ):
+        doc.add_paragraph(line)
+    path = tmp_path / "o.docx"
+    doc.save(str(path))
+    outline = parse_outline(path, 60_000)
+    assert [i.title for i in outline.units[0].items] == ["甲", "乙"]
+    assert any("沒有納入大綱" in w.message and "丙" in w.raw for w in outline.warnings)

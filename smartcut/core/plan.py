@@ -95,6 +95,7 @@ class _Planner:
         self.group_starts = [g.start_ms for g in groups]
         self.duration = _duration_ms(project, groups)
         self.cut: list[Span] = []
+        self.cut_notes: list[tuple[str, str]] = []  # (單元 ID, 學生版沒有剪到或需要核對的說明)
 
         self.all_segments: list[tuple[Segment, Span]] = []
         for seg in self.cutlist.segments:
@@ -366,12 +367,36 @@ class _Planner:
                 spans.append(span)
                 seg_ids.add(seg.id)
                 covered.add(seg.item_id)
+                if seg.user is None:  # 和相鄰段落重疊的部分，不論一般版分給誰，學生版一律剪掉
+                    spans.extend(o.original for o in seg.overlap)
+                # 鎖定之後大綱時間又改過：新的時間也剪
+                ranges = items[seg.item_id].ranges if seg.item_id in items else []
+                if seg.locked and seg.range_index < len(ranges):
+                    r = ranges[seg.range_index]
+                    if (r.start_ms, r.end_ms) != (seg.outline.start_ms, seg.outline.end_ms):
+                        spans.append(self.snapped(r))
         for item_id in cut_ids - covered:
             item = items.get(item_id)
             for r in item.ranges if item else []:
                 spans.append(self.snapped(r))
+        self.cut_notes = self._cut_notes(cut_ids, covered)
         spans.extend(span for _, span in self.merged_gaps(seg_ids))
         return intervals.union(spans)
+
+    def _cut_notes(self, cut_ids: set[str], covered: set[str]) -> list[tuple[str, str]]:
+        """有學生版編註卻剪不到、還沒決定，或被剪掉卻沒有編註的細項。"""
+        student = self.project.student
+        notes = []
+        for unit in self.outline.units:
+            for item in unit.items:
+                name = f"{naming.unit_label(unit)}細項 {item.no}「{naming.one_line(item.title)}」"
+                if item.id in cut_ids and item.id not in covered and not item.ranges:
+                    notes.append((unit.id, f"學生版沒有剪掉{name}：大綱沒有時間，這段內容可能還在影片裡，請補上時間"))
+                elif item.student_note is not None and item.id not in cut_ids and item.id not in student.per_item:
+                    notes.append((unit.id, f"學生版保留了{name}：有學生版編註但還沒決定，請到「逐一決定」選擇"))
+                elif item.id in cut_ids and item.student_note is None:
+                    notes.append((unit.id, f"學生版剪掉了{name}，但它沒有學生版編註，請核對是否選錯"))
+        return notes
 
 
 def _duration_ms(project: Project, groups: Sequence[SentenceGroup]) -> int:
@@ -422,6 +447,13 @@ def _adjust_to_keyframes(drafts: Sequence[_Draft], keyframes: Sequence[int]) -> 
             clusters.append(_Cluster(kf, draft.span.end_ms, start, [position], draft.labels, list(draft.origin_ids)))
     clusters.sort(key=lambda c: min(c.positions))
     return clusters
+
+
+def _copy_tail_ms(project: Project) -> int:
+    """copy 切段在終點之後最多會多帶的長度：4 格，至少 300 毫秒（聲音也會多約 70 毫秒）。"""
+    media = project.media
+    frame = 1000 * media.fps_den / media.fps_num if media is not None and media.fps_num else 0
+    return max(300, round(4 * frame))
 
 
 def _deletions(planned: _Planned) -> list[tuple[str | None, Span]]:
@@ -501,7 +533,10 @@ def _pieces(
     clusters = _adjust_to_keyframes(planned.drafts, keyframes) if keyframes else []
     actual = intervals.union(Span(start_ms=c.start, end_ms=c.end) for c in clusters)
     # 學生版剪掉的內容不可以因為切點移到關鍵影格而回到影片裡
-    if planner.cut and (not keyframes or intervals.intersect(actual, planner.cut)):
+    # copy 的片尾會多帶 2–3 格（spike-ffmpeg.md「片尾」），終點貼著剪掉的內容時也算帶到
+    tail = _copy_tail_ms(planner.project)
+    reach = [Span(start_ms=s.start_ms, end_ms=s.end_ms + tail) for s in actual]
+    if planner.cut and (not keyframes or intervals.intersect(reach, planner.cut)):
         warnings.append("copy 模式的關鍵影格切點可能帶到學生版要剪掉的內容，本支改用重新編碼")
         return EncodeMode.REENCODE, plain, warnings
     if not keyframes:
@@ -605,6 +640,8 @@ def plan_outputs(project: Project, cues: Sequence[Cue], keyframes: Sequence[int]
             encode, pieces, warnings = _pieces(planned, outputs.products[planned.product].encode, keyframes, planner)
             actual = [Span(start_ms=p.src_start_ms, end_ms=p.src_end_ms) for p in pieces]
             key = f"{planned.key}:student" if student else planned.key
+            if student:
+                warnings = [t for uid, t in planner.cut_notes if planned.product != Product.UNIT_CLIPS or planned.key == f"unit:{uid}"] + warnings
             subdir, stem = _filename(project, key)
             specs.append(
                 RenderSpec(

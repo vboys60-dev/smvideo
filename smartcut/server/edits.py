@@ -169,6 +169,8 @@ def patch_outline_node(
     project.cutlist = cutlist_mod.build_cutlist(
         project.outline, cues, project.media, silences, project.settings, prev=project.cutlist
     )
+    if project.highlights.candidates:
+        project.highlights = merge_highlights(project, cues)
     return node, False
 
 

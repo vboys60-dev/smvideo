@@ -55,7 +55,8 @@ def _analyze_job(state: ServerState, snapshot: Project, generation: int):
                     update={
                         "ui": current.ui,
                         "output_dir": current.output_dir,
-                        "last_render": current.last_render,
+                        # 大綱編號位移時 analyze 會清空 last_render（舊 key 已不對應），其他情況保留分析期間的新結果
+                        "last_render": [] if snapshot.last_render and not result.last_render else current.last_render,
                         "review": ReviewState(),
                         "reanalyze_needed": False,
                     }

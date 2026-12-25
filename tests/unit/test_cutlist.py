@@ -630,3 +630,15 @@ def test_example_project_reanalysis_keeps_user_state(example_project: Project, e
     assert rem["R0008"].kind == RemovalKind.MANUAL
     assert len(rem) == len(again.removals)
     Cutlist.model_validate(again.model_dump(mode="json"))
+
+
+def test_judged_match_is_reset_when_outline_time_changes(synth, built):
+    outline, cues, media, silences = synth
+    seg = _seg(built, "U03-03")
+    cl = apply_edit(built, SegmentEditOp(target_id=seg.id, patch=SegmentPatch(verdict=MatchVerdict.MATCH)))
+    changed = outline.model_copy(deep=True)
+    item = next(i for u in changed.units for i in u.items if i.id == "U03-03")
+    item.ranges = [TimeRange(start_ms=700_000, end_ms=740_000)]
+    again = build_cutlist(changed, cues, media, silences, Settings(), prev=cl)
+    assert _seg(again, "U03-03").match.method == MatchMethod.HEURISTIC
+    assert any(i.code == "MATCH_RESET" and i.refs == [seg.id] for i in again.issues)

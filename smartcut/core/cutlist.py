@@ -630,9 +630,17 @@ def _build_segments(
             out.append(seg)
             continue
         snapped = Span(start_ms=d.start, end_ms=d.end)
-        if old is not None and old.match.method is not MatchMethod.HEURISTIC:
+        judged = old is not None and old.match.method is not MatchMethod.HEURISTIC
+        if judged and (old.outline.start_ms, old.outline.end_ms) == (d.outline.start_ms, d.outline.end_ms):
             match = old.match.model_copy(deep=True)
         else:
+            if judged:
+                issues.add(
+                    IssueSeverity.INFO,
+                    "MATCH_RESET",
+                    f"{d.label}的大綱時間已改變，原本的內容比對結果不再適用，已重新判斷。",
+                    [d.seg_id],
+                )
             match = judge_match(_item_text(d.unit, d.item), _cues_in(snapped, cues), all_cues, glossary)
         flags = set(d.flags)
         if not _cues_in(snapped, cues):

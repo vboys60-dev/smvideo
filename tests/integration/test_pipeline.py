@@ -42,6 +42,7 @@ from smartcut.core.models import (
     RenderStatus,
     ReviewState,
     Span,
+    StudentItemChoice,
     TypoDecision,
 )
 from smartcut.core.project_io import compute_confirm_hash, load_project
@@ -947,3 +948,38 @@ def test_render_all_never_overwrites_inputs(
     assert ((course / "課程.mp4").read_bytes(), target.read_bytes()) == before
     assert {r.key: r.status for r in results} == {"condensed": "failed", "unit:U01": "done"}
     assert any(summary in w and "覆寫來源檔" in w for r in results for w in r.warnings)
+
+
+def test_reanalyze_follows_items_when_docx_numbers_shift(course: Path, analyzed: Project) -> None:
+    """docx 在前面插入細項、刪掉一個單元後，勾選、學生版決定與手動切點要跟著內容走。"""
+    project = analyzed.model_copy(deep=True)
+    project.student.per_item = {"U01-02": StudentItemChoice.CUT}
+    project.selections.condensed = {"U01-01": False, "U03": False}
+    project.outputs.filename_overrides = {"unit:U03": "法器"}
+    segment = next(s for s in project.cutlist.segments if s.item_id == "U01-02")
+    segment.user, segment.locked = Span(start_ms=7000, end_ms=12000), True
+    document = docx.Document(str(course / "大綱.docx"))
+    lines = [p.text for p in document.paragraphs]
+    at = next(i for i, t in enumerate(lines) if t.startswith("1. 法服組成"))
+    lines[at : at + 2] = ["1. 開場（00:00:00--00:00:02）：問候", lines[at].replace("1.", "2.", 1), lines[at + 1].replace("2.", "3.", 1)]
+    start = next(i for i, t in enumerate(lines) if t.startswith("第二單元"))
+    end = next(i for i, t in enumerate(lines) if t.startswith("第三單元"))
+    lines = lines[:start] + [t.replace("第三單元", "第二單元") for t in lines[end:]]
+    changed = docx.Document()
+    for line in lines:
+        changed.add_paragraph(line)
+    changed.save(str(course / "大綱.docx"))
+
+    result = pipeline.analyze(project)
+    assert result.student.per_item == {"U01-03": StudentItemChoice.CUT}
+    assert result.selections.condensed == {"U01-02": False, "U02": False}
+    assert result.outputs.filename_overrides == {"unit:U02": "法器"}
+    moved = next(s for s in result.cutlist.segments if s.id == segment.id)
+    assert (moved.item_id, moved.user) == ("U01-03", segment.user)
+    assert next(s for s in result.cutlist.segments if s.item_id == "U01-01").user is None
+    codes = {i.code for i in result.cutlist.issues}
+    assert {"OUTLINE_IDS_MOVED", "OUTLINE_NODE_LOST"} <= codes
+    # 沒有改 docx：什麼都不動
+    again = pipeline.analyze(result)
+    assert again.student.per_item == result.student.per_item
+    assert not {"OUTLINE_IDS_MOVED", "OUTLINE_MATCH_UNSURE", "OUTLINE_NODE_LOST"} & {i.code for i in again.cutlist.issues}
