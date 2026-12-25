@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
@@ -38,9 +39,8 @@ def video(request: Request, state: State):
 def _peaks_job(state: ServerState, key: str, snapshot: Project):
     """同一支影片只開一個 peaks 工作；回傳進行中的或新開的。"""
     with state.lock:
-        job_id = state.peaks_jobs.get(key)
-        if job_id is not None:
-            job = state.jobs.get(job_id)
+        with suppress(KeyError):  # 沒開過，或紀錄已淘汰（早就結束了）
+            job = state.jobs.get(state.peaks_jobs.get(key, ""))
             if job.status in (JobStatus.QUEUED, JobStatus.RUNNING):
                 return job
 

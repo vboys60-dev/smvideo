@@ -254,6 +254,17 @@ def test_analyze_and_render_without_project(client):  # noqa: F811
     assert client.post("/api/jobs/nope/cancel").status_code == 404
 
 
+def test_peaks_restarts_after_job_record_dropped(opened):  # noqa: F811
+    first = opened.get("/api/peaks?pps=20").json()
+    wait_job(opened, first["id"])
+    state = opened.app.state.server
+    state.jobs._entries.clear()  # 模擬紀錄被淘汰
+    state.peaks_memo.clear()
+    response = opened.get("/api/peaks?pps=20")
+    assert response.status_code == 202 and response.json()["id"] != first["id"]
+    assert wait_job(opened, response.json()["id"])["status"] == "done"
+
+
 # ---------------------------------------------------------------------------
 # /api/render
 # ---------------------------------------------------------------------------
@@ -351,6 +362,9 @@ def test_render_cancel_while_queued_still_has_results(opened, project_path):  # 
     _confirm(opened)
     keys = _plan_keys(opened)
     state = opened.app.state.server
+    for _ in range(25):  # 超過保留數量，淘汰之後仍要能補上結果
+        done = state.jobs.submit(JobKind.ANALYZE, lambda on_progress, cancel: None)
+        wait_job(opened, done.id)
     release = threading.Event()
     state.jobs._render.submit(release.wait, 5)  # 佔住唯一的渲染執行緒
     try:

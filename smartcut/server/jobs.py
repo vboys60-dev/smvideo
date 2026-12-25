@@ -22,6 +22,8 @@ JobFn = Callable[[ProgressCallback, CancelToken], Any]
 
 MAX_ANALYZE_WORKERS = 2
 MAX_RENDER_WORKERS = 1
+MAX_FINISHED = 20
+"""只保留最近結束的這麼多個工作紀錄。"""
 
 log = logging.getLogger("smartcut.server")
 
@@ -47,10 +49,11 @@ class JobCancelled(Cancelled):
 @dataclass(slots=True)
 class _Entry:
     job: Job
-    fn: JobFn
+    fn: JobFn | None
     token: CancelToken
     future: Future | None = None
     started: float = 0.0
+    finished: float = 0.0
 
 
 def _now() -> str:
@@ -86,6 +89,10 @@ class JobManager:
         entry = _Entry(job=job, fn=fn, token=CancelToken())
         pool = self._render if job.kind == JobKind.RENDER else self._analyze
         with self._lock:
+            # 依結束時間淘汰：跑很久的工作剛結束時，前端還要查得到
+            done = sorted((e for e in self._entries.values() if e.job.status in _TERMINAL), key=lambda e: e.finished)
+            for old in done[:-MAX_FINISHED]:
+                del self._entries[old.job.id]
             self._entries[job.id] = entry
             snapshot = job.model_copy(deep=True)
             entry.future = pool.submit(self._run, entry)
@@ -198,6 +205,8 @@ class JobManager:
             if child.status == JobStatus.DONE:
                 child.progress = 1.0
             child.eta_s = None
+        entry.fn = None  # 閉包抓著專案與字幕快照
+        entry.finished = time.monotonic()
         job.status = status
         job.finished_at = job.finished_at or _now()
         if status == JobStatus.DONE:
