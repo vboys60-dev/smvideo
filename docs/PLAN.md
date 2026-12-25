@@ -279,7 +279,7 @@ POST /api/suggestions/{id}/accept|reject
 POST /api/analyze  -> Job            POST /api/confirm {hash}      POST /api/render {keys} -> Job
 GET  /api/jobs/{id}                  POST /api/jobs/{id}/cancel
 GET  /api/export/cutlist.csv         POST /api/import/cutlist.csv  -> 差異報告
-GET  /api/llm/export?task=           POST /api/llm/import          POST /api/llm/run?task= -> Job
+POST /api/llm/export?task=           POST /api/llm/import          POST /api/llm/run?task= -> Job
 ```
 每個 PATCH 都回傳更新後的物件與受影響的長度預估。前端每 500ms 輪詢 Job 狀態，不用 SSE，比較簡單。
 

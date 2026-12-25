@@ -4,6 +4,25 @@
 > 每次變更新增一節（最新的在最上面），寫明變更內容、原因、影響的任務。由協調者（Opus）審核並遞增 `CONTRACT_VERSION`。
 > 版本規則：新增欄位或端點＝minor；改名、刪除、改語意＝major；只改說明＝patch。
 
+## 4.0.0（2026-12-25，剩餘六項修復：匯出、取消、工作紀錄、HEVC 預覽、大綱頁文案）
+
+`GET /api/llm/export` 移除，依版本規則屬 major。沒有新增或刪改任何模型欄位，`PROJECT_SCHEMA_VERSION` 維持 1，舊專案檔不受影響。
+
+**端點**
+
+- `GET /api/llm/export` 改為 `POST /api/llm/export`，查詢參數與回應不變，不保留 GET。POST 會檢查 `Origin`。前端 `api.js` 的 `llmExport` 已跟著改。
+
+**行為**
+
+- `POST /api/llm/run` 的工作在寫入建議前若已取消，不寫入任何建議，工作狀態為 `cancelled`。
+- 背景工作紀錄只保留最近 20 個已結束的（依結束時間），超過的在送出新工作時刪除，之後 `GET /api/jobs/{id}` 回 404。排隊中與執行中的工作不受影響。
+- `match_input.json` 等 LLM 匯出檔、`cutlist.csv`、`chapters.txt`、`report.md` 改用原子寫入，目標是符號連結時換掉連結本身，不再寫進連結指向的檔案。`llm/` 或輸出資料夾本身是連結時照舊跟隨。
+- 原子寫入的兩項副作用：
+  - 上述匯出檔的權限由 0644 變成 0600，與專案檔、`cutlist.json` 相同。
+  - CLI `export-csv --out` 指向符號連結時會換成一般檔案，不再寫到連結目標；`--out /dev/stdout` 不能再用。
+- HEVC 來源的預覽代理檔標記 `hvc1`。快取檔名改為 `preview-2.mp4`，舊的 `preview.mp4` 不再沿用，非 mp4／mov／webm 的影片會重轉一次預覽。
+- 大綱頁的精華勾選改稱「精華候選範圍」（欄名「精華候選」）：它只決定自動挑選與 LLM 分析的範圍，不影響已勾選的精華片段。
+
 ## 3.3.1（2026-12-25，修正精華主軸標題與 LLM 建議範圍）
 
 修正既有行為，`PROJECT_SCHEMA_VERSION` 維持 1。

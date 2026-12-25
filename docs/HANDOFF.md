@@ -7,8 +7,9 @@
 
 - 三方審查（Codex Astra 6.3、Opus、agy Carbon）的前 5 項修復已完成並合併到 `main`，規格在 `review-fixes-plan.md`。
 - #07、#13、#14 也已修復合併，規格在 `fix-07-13-14-plan.md`。沒有進行中的任務。
-- 契約：`CONTRACT_VERSION` 3.3.1，`PROJECT_SCHEMA_VERSION` 1（與 3.2.0 專案檔互通）。
-- 測試（Mac）：unit＋integration 1384 通過、22 略過（slow 與 `/proc`）；e2e 35 通過、1 xfail；slow 20 通過、1 略過；`smartcut/web/test.html` 43 通過。
+- 剩餘六項（#11、#12、#19、#20、M4、M6）也已修復合併，規格在 `fix-6-items-plan.md`。
+- 契約：`CONTRACT_VERSION` 4.0.0（`/api/llm/export` 改 POST），`PROJECT_SCHEMA_VERSION` 1（與 3.2.0 專案檔互通）。
+- 測試（Mac）：unit＋integration 1394 通過、22 略過（slow 與 `/proc`）；e2e 35 通過、1 xfail；slow 20 通過、1 略過；`smartcut/web/test.html` 44 通過。
 - 小法拜師成品已用 3.3.1 重新輸出（2026-12-25 晚間）：11 支的影格數、長度與舊版相同，只有精華 `.標題.srt` 多了主軸行。之後把精華 H006 終點延到 10:38，只重出精華（7:08）。舊成品備份在輸出資料夾旁的 `…_修復前備份/`。
 - copy 接點：使用者先前在 QuickTime 確認過 10 支單元片段的 18 個接點正常（重出後切點相同）。其他來源影片的 copy 接點未驗證。重出的精華沒有人播放確認過。
 - 該專案沿用舊分析（早於 FFmpeg 9 靜音偵測修正）。重新分析會多出 4 個靜音刪除候選（只影響精簡版，未啟用），且確認狀態會作廢。
@@ -53,10 +54,10 @@
 - 前端 mock 的 `patchOutlineNode` 不模擬「沒有靜音快取或讀不到字幕」。
 - 「重新載入訊息不會短暫出現」沒有自動測試。
 - Linux `/proc` 記憶體測試未在 Mac 驗證。
+- HEVC 預覽代理檔（`hvc1`）沒有在 Safari 實際播放確認。
+- CLI `llm-run`／`llm-auto` 在最後一塊完成到存檔之間按 Ctrl-C，建議仍可能寫入（毫秒級空窗）。
 
 **審查發現、這次沒修**（編號見 `review-fixes-plan.md`；原報告在暫存資料夾，未入庫）
-- #12 LLM 匯出仍是 GET；#11 匯出跟隨符號連結；#19 取消後仍可能寫入建議；#20 工作紀錄不淘汰。
-- M4「納入成品」文案易誤解；M6 HEVC 預覽漏 `hvc1`。
 - 同一空檔反覆調整會累積 `GAP_RESET` 提示；第二次存檔衝突會蓋掉第一份「未存的修改」。
 - 未驗：網路磁碟／iCloud 的存檔保護、copy 片尾實際畫面、GUI 與 CLI 同時輸出。
 

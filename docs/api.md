@@ -1,6 +1,6 @@
 # smartcut 本機 REST API
 
-> 契約版本 **3.3.0**。型別名稱都是 `smartcut/core/models.py` 的模型，JSON Schema 在 `contracts/schemas/<型別>.json`。
+> 契約版本 **4.0.0**。型別名稱都是 `smartcut/core/models.py` 的模型，JSON Schema 在 `contracts/schemas/<型別>.json`。
 > 伺服器（T24）照本文件實作；前端（T16 的 `web/js/api.js` 與 `mock_api.js`）照本文件呼叫。修改規則見 `docs/contracts.md` 第 1 節。
 
 ## 1. 共同規則
@@ -121,7 +121,7 @@ index.html 一律用相對路徑引用。
 |---|---|---|---|---|
 | POST | `/api/analyze` | `AnalyzeRequest` | `Job`（202） | 步驟權重：probe 2%、大綱 3%、SRT 2%、關鍵影格 20%、音訊掃描 60%、剪輯清單 13%。大綱節點 ID 位移時，勾選、學生版決定、段落與檔名設定跟著內容換 ID 並清空 `last_render`（v3.3.0）。完成後專案已更新，`review` 清空；成功時清除 `reanalyze_needed` 並移除 `INPUT_CHANGED` 警告（v3.3.0），失敗或取消保持原狀（v3.2.0）。分析或 LLM 工作執行中回 `409 JOB_RUNNING`（LLM 部分 v2.4.0） |
 | POST | `/api/render` | `RenderRequest` | `Job`（202） | 先檢查字幕是否變更（變更時設 `reanalyze_needed` 並作廢確認，v3.3.0）與確認 hash（不一致回 `409 CONFIRM_REQUIRED`），再檢查來源影片是否與分析時相同（不同回 `409 INPUT_CHANGED`，v2.5.0）。同一輸出資料夾同時只能有一個輸出；驗證失敗或來源中途被改的檔案改名為「（驗證未通過）」而不覆寫正式檔（v3.3.0）。`children` 是各 RenderSpec.key。完成後 `result.results` 是 `RenderResult[]`，並依 key 合併寫入 `project.last_render`（部分輸出會保留先前仍有效的紀錄，依 key 覆蓋，非整份取代） |
-| GET | `/api/jobs` | — | `Job[]` | 新到舊 |
+| GET | `/api/jobs` | — | `Job[]` | 新到舊。已結束的工作只保留最近 20 個（依結束時間），更早的查詢回 404（v4.0.0） |
 | GET | `/api/jobs/{id}` | — | `Job` | 每 500ms 輪詢 |
 | POST | `/api/jobs/{id}/cancel` | — | `Job` | 設定取消；子行程在 2 秒內結束，未完成的輸出會刪除 |
 
@@ -131,7 +131,7 @@ index.html 一律用相對路徑引用。
 |---|---|---|---|---|
 | GET | `/api/export/cutlist.csv` | — | `text/csv; charset=utf-8`（UTF-8 BOM、CRLF），`Content-Disposition: attachment; filename*=UTF-8''cutlist.csv` | 欄位見 `csvio.CSV_COLUMNS` |
 | POST | `/api/import/cutlist.csv?dry_run=0\|1` | CSV 原始內容（`text/csv`） | `DiffReport` | 依 ID 比對、只套用可編輯欄位；拒絕有改動且起訖相同的零長度範圍，套用後重算空檔（v3.3.0）；`dry_run=1` 只回報差異 |
-| GET | `/api/llm/export?task=match\|typos\|disfluency\|highlights` | — | `{"paths": [str, …]}` | 寫到 `<output_dir>/llm/`（路徑 B），回傳 prompt.md 與 input.json 的路徑。`highlights` 依單元、細項與主軸勾選過濾內容，缺少剪輯清單時回 `400 BAD_REQUEST` |
+| POST | `/api/llm/export?task=match\|typos\|disfluency\|highlights` | — | `{"paths": [str, …]}` | 寫到 `<output_dir>/llm/`（路徑 B），回傳 prompt.md 與 input.json 的路徑。`highlights` 依單元、細項與主軸勾選過濾內容，缺少剪輯清單時回 `400 BAD_REQUEST`（v4.0.0 起由 GET 改為 POST） |
 | POST | `/api/llm/import` | 結果 JSON 原始內容 | `ImportReport` | 依匯入當下可送出的範圍驗證目標、引用字幕及建議時間涵蓋的字幕。`match` 的字幕範圍為專案全部字幕，證據仍須與目標段落重疊，`mismatch_suspect` 也可用與 `best_span` 重疊的證據。通過驗證的項目加入 `project.suggestions`（status=open） |
 | GET | `/api/llm/estimate?task=…` | — | `{"chars": int, "model": str}` | 路徑 C 送出前顯示資料量讓使用者確認 |
 | POST | `/api/llm/run?task=…` | — | `Job`（202，kind=llm） | 路徑 C；`api_enabled=false` 回 403、沒有 SDK 或金鑰回 412。完成後 `result` 是 `ImportReport` |
