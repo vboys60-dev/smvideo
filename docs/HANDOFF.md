@@ -5,10 +5,11 @@
 
 ## 1. 目前狀態（2026-12-25）
 
-- 功能已完成並合併到 `main`，小法拜師實際案例已輸出並確認，沒有進行中的任務。
-- 契約：`CONTRACT_VERSION` 3.2.0，`PROJECT_SCHEMA_VERSION` 1。3.2.0 存過的專案檔，舊版程式打不開。
-- 測試（Mac）：unit＋integration 1351 通過、1 略過；e2e 35 通過、1 xfail；slow 20 通過、1 略過（需要 Linux `/proc` 的記憶體測試）；`smartcut/web/test.html` 38 通過。
-- 小法拜師成品：精華（重新編碼）12641 格、done；10 支單元片段（copy 模式）格數相符、解碼無錯誤，18 個接點使用者在 QuickTime 確認正常。其他來源影片的 copy 接點未驗證。
+- 三方審查（Codex Astra 6.3、Opus、agy Carbon）的前 5 項修復已完成並合併到 `main`，規格在 `review-fixes-plan.md`。沒有進行中的任務。
+- 契約：`CONTRACT_VERSION` 3.3.0，`PROJECT_SCHEMA_VERSION` 1（與 3.2.0 專案檔互通）。
+- 測試（Mac）：unit＋integration 1374 通過、22 略過（slow 與 `/proc`）；e2e 35 通過、1 xfail；slow 20 通過、1 略過；`smartcut/web/test.html` 43 通過。
+- 小法拜師成品是修復前輸出的：精華（重新編碼）12641 格；10 支單元片段（copy 模式）18 個接點使用者在 QuickTime 確認正常。其他來源影片的 copy 接點未驗證。
+- 在 worktree 跑腳本（非 `-m`）要加 `PYTHONPATH=.`，否則 `.venv` 會匯入主 repo。
 
 ## 2. 使用者已確認的決定
 
@@ -18,6 +19,8 @@
 - 要能用訂閱帳號接 claude／codex，可選工具、模型、檔位。`agy` **維持不支援**（`search_web` 擋不掉，見 `improvement-plan.md`）。
 - 空檔範圍用 `effective`；大綱 O001–O007 的重疊與空檔照原樣處理，不改原稿。
 - `.work/source.mp4` 為資料夾的情況不處理。
+- 有學生版編註的細項與相鄰段落重疊時，重疊區在學生版一律剪掉（一般版分配規則不變）。
+- 大綱 docx 被改只警告「仍使用舊版大綱」，不禁止輸出。
 
 ## 3. 使用者偏好與工作流程
 
@@ -47,6 +50,13 @@
 - 前端 mock 的 `patchOutlineNode` 不模擬「沒有靜音快取或讀不到字幕」。
 - 「重新載入訊息不會短暫出現」沒有自動測試。
 - Linux `/proc` 記憶體測試未在 Mac 驗證。
+
+**審查發現、這次沒修**（編號見 `review-fixes-plan.md`；原報告在暫存資料夾，未入庫）
+- #07 精華主軸標題遺失；#13 LLM 匯入可改到未送出的候選、舊建議可推翻已拒絕的決定；#14 取消勾選的主軸仍送進 LLM。
+- #12 LLM 匯出仍是 GET；#11 匯出跟隨符號連結；#19 取消後仍可能寫入建議；#20 工作紀錄不淘汰。
+- M4「納入成品」文案易誤解；M6 HEVC 預覽漏 `hvc1`。
+- 同一空檔反覆調整會累積 `GAP_RESET` 提示；第二次存檔衝突會蓋掉第一份「未存的修改」。
+- 未驗：網路磁碟／iCloud 的存檔保護、copy 片尾實際畫面、GUI 與 CLI 同時輸出。
 
 **較早紀錄的待辦（未逐項核對現況，動手前先查）**
 - 測試：`_resolve_pair` 與不相鄰段落重疊的屬性測試；29.97fps 的 copy 切點實測；輸出途中改來源的真實 ffmpeg 端到端測試。
