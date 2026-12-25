@@ -5,7 +5,7 @@
 import { h, clear } from "../../components/dom.js";
 import { emptyState } from "../../components/placeholder.js";
 import { confirmDialog } from "../../components/modal.js";
-import { toast } from "../../components/toast.js";
+import { toast, toastError } from "../../components/toast.js";
 import {
   EVENTS,
   PRODUCT_LABELS,
@@ -244,7 +244,7 @@ function cueSummary(cues, span) {
 // ---------------------------------------------------------------------------
 
 export function mount(el, ctx) {
-  const { store } = ctx;
+  const { store, api } = ctx;
 
   let allRows = [];
   let visible = [];
@@ -307,6 +307,53 @@ export function mount(el, ctx) {
     verify: button("verify", "內容已確認", "選取的待確認內容段標記為內容相符", () => verify()),
   };
 
+  const exportLink = h(
+    "a",
+    { class: "btn btn-small", href: api.exportCsvUrl(), download: "cutlist.csv", title: "下載 cutlist.csv，可在試算表修改後匯回" },
+    "匯出 CSV",
+  );
+  const fileInput = h("input", { type: "file", accept: ".csv,text/csv" });
+  fileInput.hidden = true;
+  fileInput.addEventListener("change", async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (file) await importCsvFile(file);
+  });
+  const importButton = h(
+    "button",
+    { type: "button", class: "btn btn-small", title: "從 cutlist.csv 匯回；先預覽變更，確認後才套用", onclick: () => fileInput.click() },
+    "匯入 CSV",
+  );
+
+  async function importCsvFile(file) {
+    const text = await file.text();
+    let preview;
+    try {
+      preview = await api.importCsv(text, { dryRun: true });
+    } catch (error) {
+      toastError(error, "CSV 檢查失敗");
+      return;
+    }
+    const changed = preview.changed?.length ?? 0;
+    const rejected = preview.rejected?.length ?? 0;
+    if (!changed) {
+      toast(`CSV 沒有需要套用的變更（退回 ${rejected} 列）`, { type: "warn" });
+      return;
+    }
+    const ok = await confirmDialog(`將套用 ${changed} 項變更，${rejected} 列會被退回。要套用嗎？`, {
+      title: "匯入 CSV",
+      okLabel: "套用",
+    });
+    if (!ok) return;
+    try {
+      await api.importCsv(text);
+      await store.reload();
+      toast(`已套用 ${changed} 項變更`);
+    } catch (error) {
+      toastError(error, "匯入 CSV 失敗");
+    }
+  }
+
   const toolbar = h(
     "div",
     { class: "v-cutlist_table-toolbar" },
@@ -325,6 +372,9 @@ export function mount(el, ctx) {
       "div",
       { class: "row" },
       Object.values(buttons),
+      exportLink,
+      importButton,
+      fileInput,
       selectionText,
       h("span", { class: "grow" }),
       h(
