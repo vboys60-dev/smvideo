@@ -747,7 +747,7 @@ export async function createMockApi({
     },
 
     exportCsvUrl: () => "data:text/csv;charset=utf-8,%EF%BB%BFid%2Ctype%0D%0A",
-    async importCsv(text, { dryRun = false } = {}) {
+    async importCsv(_data, { dryRun = false } = {}) {
       await step();
       need();
       return { changed: [], rejected: [], unknown_ids: [], applied: !dryRun };
