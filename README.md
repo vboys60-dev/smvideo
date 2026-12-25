@@ -12,8 +12,8 @@
 
 ## 使用前須知
 
-- 下面的指令都已在 Linux 環境，用合成的測試影片實際執行過。**還沒有在 Mac 實機（Apple Silicon）上驗證**。包括 Homebrew 的安裝、硬體編碼（`h264_videotoolbox`）、瀏覽器自動開啟。遇到 Mac 上的差異，請回報。
-- 硬體編碼：測試環境沒有 `videotoolbox`，程式會退回 `libx264`。在 Mac 上會不會用硬體編碼，請以 `smartcut check` 最後的「硬體編碼（videotoolbox）試跑」為準。
+- 下面的指令是在 Linux 環境用合成影片驗證的；程式另已在 Mac（M5）上跑過測試與實際教材輸出。尚未完成的 Mac 驗收項目見 [docs/HANDOFF.md](docs/HANDOFF.md) 第 5 節。
+- 硬體編碼：會不會用 `h264_videotoolbox`，請以 `smartcut check` 最後的「硬體編碼（videotoolbox）試跑」為準。
 
 ## 1. 安裝
 
@@ -79,7 +79,7 @@ uv tool install --force /路徑/smvideo
 
 - **已確認的專案可能要再確認一次**：如果你在 GUI 編輯過細項或學習主軸，更新後會顯示「確認後又有修改」或要求重新勾選確認。這是因為新版的確認範圍多了學生版編註與主軸對應的單元，你的修改都還在。檢查後再確認一次即可。如果你改過主軸對應的單元，而且之後沒有重新分析過，請先按「重新分析（保留我的修改）」，再確認。沒有編輯過細項或學習主軸的專案，不會因此需要重新確認。
 - **出現「需要重新分析」時，請重新分析一次**：改了分析參數，或改了大綱時間、學生版編註、主軸對應的單元但沒有靜音快取時，會出現這個提示（有靜音快取時會直接重建剪輯清單，不會出現）；提示會存在專案檔，重新分析成功前不能確認輸出（GUI 與 CLI 的 `render` 含 `--yes` 都會擋下，先前已確認的狀態也會作廢）。在「專案」分頁按「重新分析（保留我的修改）」（或重新執行 `smartcut analyze`），完成後再確認一次才能輸出。若讀不到字幕，即使有靜音快取也會出現這個提示。
-- **新版存過的專案，舊版打不開**：舊專案可直接用新版開啟（缺欄位視為不需重新分析，先前遺失的舊提示無法補回）；但用本版（契約 3.2.0）存過的專案檔（即使是 `false`），舊版程式都打不開（GUI 回 `422 INVALID_PROJECT`，舊版 CLI 對同一資料夾執行 `analyze` 時會改名保留後另建新檔）。
+- **新版存過的專案，舊版打不開**：舊專案可直接用新版開啟（缺欄位視為不需重新分析，先前遺失的舊提示無法補回）；但用契約 3.2.0 起的版本存過的專案檔（即使是 `false`），更舊的程式都打不開（GUI 回 `422 INVALID_PROJECT`，舊版 CLI 對同一資料夾執行 `analyze` 時會改名保留後另建新檔）。
 - **曾用 FFmpeg 9 分析、而且靜音是 0 段的專案，請重新分析**：舊版在 FFmpeg 9 上偵測不到靜音，見第 5 節。
 
 ## 2. 工作流程
@@ -307,7 +307,7 @@ smartcut llm-auto "/路徑/輸出資料夾/project.smartcut.json" --task match
 | 執行 `smartcut` 時出現 `command not found` | 工具的安裝路徑還沒加入 PATH。uv 執行 `uv tool update-shell`；pipx 執行 `pipx ensurepath`。然後重新開啟終端機 |
 | `smartcut check` 顯示 ffmpeg 找不到 | 執行 `brew install ffmpeg`。如果你設定過環境變數 `SMARTCUT_FFMPEG` 或 `SMARTCUT_FFPROBE`，程式只會使用它指定的檔案，路徑錯了就找不到，不會改用其他版本。確認變數指向正確的檔案，或取消設定 |
 | `smartcut check` 顯示版本過舊 | 執行 `brew upgrade ffmpeg`，需要 6 以上 |
-| 硬體編碼「無法使用」 | 程式會自動改用 libx264，輸出結果不受影響，只是速度可能不同。Mac 上的實際狀況尚未驗證 |
+| 硬體編碼「無法使用」 | 程式會自動改用 libx264，輸出結果不受影響，只是速度可能不同 |
 | 「找不到影片檔／字幕檔／大綱檔」 | 檢查路徑是否正確。路徑含空格時要用引號包起來 |
 | 「專案還沒有分析過，沒有剪輯清單」 | 先執行 `smartcut analyze`，或在 GUI 按「分析」 |
 | 「剪輯清單尚未確認」 | 在 GUI 的「輸出」分頁勾選確認；或在命令列按 `y` |
@@ -333,5 +333,5 @@ smartcut llm-auto "/路徑/輸出資料夾/project.smartcut.json" --task match
 ## 開發文件
 
 - 需求：[docs/requirements.md](docs/requirements.md)
-- 實作計畫：[docs/PLAN.md](docs/PLAN.md)
+- 架構與演算法：[docs/PLAN.md](docs/PLAN.md)
 - 交接說明：[docs/HANDOFF.md](docs/HANDOFF.md)

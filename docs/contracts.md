@@ -161,8 +161,7 @@
 
 ## 6. 模組與介面
 
-每個模組的 stub 已建立，docstring 描述行為，函式本體 `raise NotImplementedError("<任務>: <名稱>")`。
-實作任務**不得改簽名**；確實需要時依第 1 節的規則提出。名稱清單在 `tests/unit/test_skeleton.py::INTERFACES` 凍結。
+函式行為見各模組 docstring。要改簽名時依第 1 節的規則提出；名稱清單在 `tests/unit/test_skeleton.py::INTERFACES` 凍結。
 
 | 模組 | 任務 | 主要介面 |
 |---|---|---|
@@ -187,7 +186,7 @@
 - `progress.CancelToken`（`runner` 再匯出）、`progress.Cancelled`、`progress.Progress`、`ProgressCallback = Callable[[Progress], None]`、`progress.scaled()`：所有長時間函式的 `on_progress`／`cancel` 參數都用這組型別。`on_progress`、`cancel` 都可以是 None。
 - 長時間函式偵測到取消時丟 `Cancelled`（`render()` 例外：回傳 `status=cancelled`）。
 - `docx_blocks.Block`、`ffbin.FFBins`、`runner.RunResult`、`audio_scan.PeaksFile`、`cache.Cache`、`glossary.Glossary`／`TypoDict`、`render.RenderContext`／`EncoderChoice` 都是 dataclass，定義在各自的模組。
-- `pipeline.PipelineFacade` 是伺服器與管線之間的 Protocol；T24 在 T30 完成前自己寫 stub 實作做測試。
+- `pipeline.PipelineFacade` 是伺服器與管線之間的 Protocol；伺服器測試用 stub 實作。
 
 ## 7. 範例檔（`contracts/examples/`）
 

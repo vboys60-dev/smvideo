@@ -1,8 +1,7 @@
 # smartcut 前端（T16 外殼）
 
 原生 ES modules，不用 npm、不用建置、不用框架。所有檔案在 `smartcut/web/`
-（PLAN 1.3、`docs/api.md` 1.3 與 `pyproject.toml` 的 package-data 都指這個位置；任務清單寫的
-`web/…` 是它的簡稱）。
+（`docs/api.md` 1.3 與 `pyproject.toml` 的 package-data 都指這個位置）。
 
 - 型別與欄位：`smartcut/core/models.py`；端點：`docs/api.md`。
 - `js/store.js`、`js/api.js` 是**共用契約**，要改請寫進 `docs/contracts-changelog.md` 由協調者審核。
@@ -56,7 +55,7 @@ js/mock_api.js        模擬 API（方法名稱和 api.js 相同）
 js/host.js            選檔、在 Finder 顯示、拖放取路徑
 js/util/time.js       時間格式化與解析
 js/util/cnnum.js      單元編號的中文數字
-js/views/<view>.js    七個畫面（目前是佔位，各任務整個取代）
+js/views/<view>.js    七個畫面
 components/           dom、toast、modal、progress、checkbox_tree、placeholder
 vendor/wavesurfer/    wavesurfer.js（見 vendor/README.md）
 ```
@@ -70,8 +69,7 @@ vendor/wavesurfer/    wavesurfer.js（見 vendor/README.md）
 | 字幕 `#/subtitles` | `subtitles` | T36 |
 | 輸出 `#/render` | `render` | T37 |
 
-各任務只改自己的 view、`css/views/<view>.css`，以及 PLAN 指定的新檔（T33 的 `components/player.js`、
-`components/segment_layer.js`；T34 的 `js/util/keyboard.js`）。**不需要改 `app.js`、`index.html`、`app.css`。**
+另有 `components/player.js`、`components/segment_layer.js`（時間軸）與 `js/util/keyboard.js`。新增畫面樣式不需要改 `app.js`、`index.html`、`app.css`。
 
 ## 3. view 介面
 
@@ -170,7 +168,7 @@ export function unmount() {
 | `save:changed` | `{state, error}` | 外殼用來顯示儲存狀態與錯誤 |
 | `player:command` | `{command: {type, start_ms?, end_ms?}, source}`；type：`seek`／`play`／`pause`／`toggle` | |
 
-前六個是 PLAN 指定的，後三個是 T16 新增。`source` 是呼叫端給的字串，用來忽略自己發的事件。
+`source` 是呼叫端給的字串，用來忽略自己發的事件。
 
 `sync`：改大綱節點、segment、gap、removal、highlight、建議之後，store 會再抓一次 `GET /api/project`
 （debounce 300ms），把伺服器的連帶變更（issues、flags、cutlist 重建）帶回來；有差異才發
