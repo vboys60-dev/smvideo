@@ -1084,3 +1084,97 @@ def test_render_all_allows_input_outside_work_dir(mp4: Media, tmp_path: Path, wh
     assert [r.status for r in results] == [RenderStatus.DONE], [r.error for r in results]
     assert (video.read_bytes(), srt.read_bytes(), outline.read_bytes()) == before
     assert not (out / ".work").exists()
+
+
+# ---------------------------------------------------------------------------------------------
+# open-GOP 來源：起點落在關鍵影格的先行影格時，不可以少格
+# ---------------------------------------------------------------------------------------------
+
+OPEN_GOP = 28
+
+
+def has_encoder(name: str) -> bool:
+    out = subprocess.run(["ffmpeg", "-hide_banner", "-encoders"], capture_output=True, text=True).stdout
+    return re.search(rf"\s{name}\s", out) is not None
+
+
+def make_open_gop(path: Path, vcodec: str, vfr: bool = False) -> Media:
+    """open-GOP 短片。每格是純色，亮度隨影格編號變化（35 格一輪），所以從輸出可以認出是來源的哪一格。"""
+    params = f"open-gop=1:keyint={OPEN_GOP}:min-keyint={OPEN_GOP}:scenecut=0:bframes=4:b-adapt=0"
+    drop = ",select='not(eq(mod(n,7),3))'" if vfr else ""
+    ff(
+        "-f", "lavfi", "-i", "color=c=gray:s=320x180:r=30:d=12", "-f", "lavfi", "-i", "sine=440:r=48000:d=12",
+        "-vf", f"geq=lum='20+6*mod(N,35)':cb=128:cr=128{drop}", *(["-fps_mode", "vfr"] if vfr else []),
+        "-c:v", vcodec, "-preset", "ultrafast" if vcodec == "libx265" else "veryfast",
+        *(["-x265-params", f"log-level=error:{params}", "-tag:v", "hvc1"] if vcodec == "libx265"
+          else ["-x264-params", params]),
+        "-pix_fmt", "yuv420p", "-c:a", "aac", str(path),
+    )  # fmt: skip
+    return Media(path, [], list_keyframes(path), list_frame_times_us(path))
+
+
+def frame_levels(path: Path) -> list[int]:
+    """每一格的亮度（一格一個 byte）。"""
+    return list(subprocess.run(
+        ["ffmpeg", "-nostdin", "-v", "error", "-i", str(path), "-map", "0:v:0", "-fps_mode", "passthrough",
+         "-vf", "scale=1:1", "-pix_fmt", "gray", "-f", "rawvideo", "-"],
+        check=True, capture_output=True,
+    ).stdout)  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("vcodec", "vfr", "encoder"),
+    [
+        ("libx265", False, VideoEncoder.LIBX264),
+        ("libx265", False, VideoEncoder.H264_VIDEOTOOLBOX),
+        ("libx265", True, VideoEncoder.LIBX264),
+        ("libx264", False, VideoEncoder.LIBX264),
+    ],
+)
+def test_open_gop_reencode_keeps_every_frame(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, vcodec: str, vfr: bool, encoder: VideoEncoder
+) -> None:
+    if not has_encoder(vcodec):
+        pytest.skip(f"ffmpeg 沒有 {vcodec}")
+    if encoder == VideoEncoder.H264_VIDEOTOOLBOX and not hardware_encode_works():
+        pytest.skip("沒有可用的 videotoolbox")
+    media = make_open_gop(tmp_path / "open_gop.mp4", vcodec, vfr)
+    frames, total = media.frames_us, len(media.frames_us)
+    keys = [bisect_left(frames, k * 1000 - 500) for k in media.keyframes]
+    # 影片開頭、起點不到 16 格、關鍵影格前 0–4 格、片尾
+    ranges = [(0, 6), (9, 19), *((keys[n + 1] - n, keys[n + 1] - n + 20) for n in range(5)), (total - 10, total)]
+    spans = [(frames[a] // 1000, frames[b] // 1000 if b < total else frames[-1] // 1000 + 34) for a, b in ranges]
+
+    pieces: list[tuple[int, int | None]] = []  # 每段（預期格數, 實際格數）
+    real = render_mod._Job._encode_all
+
+    def spy(self, *args):
+        cuts = real(self, *args)
+        pieces[:] = [(c.frames, c.m.v_frames) for c in cuts]
+        return cuts
+
+    monkeypatch.setattr(render_mod._Job, "_encode_all", spy)
+    out = tmp_path / "out"
+    spec = make_spec(media, spans, EncodeMode.REENCODE)
+    result = render(spec, make_ctx(make_project(media.path, out, encode__video_encoder=encoder), [], out))
+
+    assert result.status == RenderStatus.DONE, result.error
+    assert result.encoder == encoder.value
+    assert pieces == [(b - a, b - a) for a, b in ranges]
+    video = Path(next(f.path for f in result.files if f.kind == FileKind.VIDEO))
+    assert count_video_packets(video) == sum(b - a for a, b in ranges)
+    # 只比格數不夠：開頭少一格、結尾多一格時格數相同，所以逐格比對內容
+    source, got = frame_levels(media.path), frame_levels(video)
+    want = [source[i] for a, b in ranges for i in range(a, b)]
+    assert len(got) == len(want)
+    assert [i for i, (x, y) in enumerate(zip(got, want)) if abs(x - y) > 3] == []
+
+
+@pytest.mark.parametrize(("frames", "ok"), [(98, False), (99, True), (100, True), (101, True), (102, False)])
+def test_reencode_frame_tolerance_is_one(mp4: Media, tmp_path: Path, frames: int, ok: bool) -> None:
+    """總格數的容許誤差維持 ±1 格。"""
+    spec = make_spec(mp4, [(0, 3337)], EncodeMode.REENCODE)
+    job = render_mod._Job(spec, make_ctx(make_project(mp4.path, tmp_path), [], tmp_path), None, None)
+    cut = render_mod._Cut(spec.pieces[0], tmp_path / "p001.mp4", 0, 0, 3_337_000, frames=100)
+    final = render_mod._Measured(3_337_000, 0, 3_337_000, frames, n_video=1, n_audio=1, n_other=0)
+    assert (job._verify([cut], final, True)[2] is None) is ok

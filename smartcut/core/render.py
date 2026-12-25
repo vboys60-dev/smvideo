@@ -84,6 +84,12 @@ DTS_HEURISTIC_S = 3 / 23
 REENCODE_SEEK_BACK_S = 0.0005
 """重新編碼的 ``-ss`` 比對齊後的影格早 0.5ms（spike 10.2）。"""
 
+REENCODE_PREROLL_FRAMES = 16
+"""重新編碼：輸入端 seek 提早幾格，多出的部分由輸出端 ``-ss`` 精確裁掉。
+
+mov demuxer 依 DTS 選關鍵影格。起點落在 open-GOP 關鍵影格的先行影格（RASL／open-GOP B-frame）時，
+會直接從那個關鍵影格開始解碼，起點到關鍵影格之間的畫面就遺失。x264／x265 連續 B-frame 上限是 16。"""
+
 SEEK_TO_PTS_FORMATS = frozenset({"mov", "mp4", "m4a", "3gp", "3g2", "mj2"})
 """ffprobe ``format_name`` 中屬於 mov demuxer（有 ``AVFMT_SEEK_TO_PTS``）的名稱。"""
 
@@ -764,11 +770,16 @@ class _Job:
             a_us = frames[i0]
             b_us = frames[i1] if i1 < len(frames) else frames[-1] + src.frame_us
             out = self.work / f"p{i + 1:03d}.mp4"
+            # 兩段式 seek：輸入端提早 16 格（避開 open-GOP 先行影格遺失），輸出端再裁到 a；影片開頭不足 16 格時從 0 開始
+            pre_us = frames[max(0, i0 - REENCODE_PREROLL_FRAMES)]
+            seek_s, pre_s = (max(0.0, (t - self.offset_us) / 1e6 - REENCODE_SEEK_BACK_S) for t in (a_us, pre_us))
             args = [
                 "-ss",
-                _fmt_s((a_us - self.offset_us) / 1e6 - REENCODE_SEEK_BACK_S),
+                _fmt_s(pre_s),
                 "-i",
                 str(src.path),
+                "-ss",
+                _fmt_s(seek_s - pre_s),
                 "-t",
                 _fmt_s((b_us - a_us) / 1e6),
                 "-map",
