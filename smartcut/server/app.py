@@ -89,13 +89,26 @@ def _make_facade() -> "PipelineFacade":
     return DefaultFacade()
 
 
-def serve(port: int = 0, open_browser: bool = True, project_path: str | None = None) -> None:
+def serve(
+    port: int = 0,
+    open_browser: bool = True,
+    project_path: str | None = None,
+    window: bool = False,
+) -> None:
     """只綁 ``127.0.0.1``；``port=0`` 時自動選可用埠。產生 token，印出 ``READY_LINE``，
-    ``open_browser`` 時開啟 ``http://127.0.0.1:<port>/?token=<token>``。阻塞直到 Ctrl-C。"""
+    ``open_browser`` 時開啟 ``http://127.0.0.1:<port>/?token=<token>``。
+    ``window`` 時改用 pywebview 開原生視窗（需要 ``smartcut[desktop]``；沒裝就退回瀏覽器）。
+    阻塞直到 Ctrl-C 或關閉視窗。"""
+    import importlib.util
+
     import uvicorn
 
     from smartcut.server import security
     from smartcut.server.routes_project import open_project_file
+
+    if window and importlib.util.find_spec("webview") is None:
+        print("未安裝 pywebview，改用瀏覽器開啟（安裝：pip install 'smartcut[desktop]'）", file=sys.stderr, flush=True)
+        window = False
 
     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     try:
@@ -112,21 +125,41 @@ def serve(port: int = 0, open_browser: bool = True, project_path: str | None = N
                 message = message["message"] if isinstance(message, dict) else str(exc)
                 print(f"無法開啟專案：{message}", file=sys.stderr, flush=True)
 
+        ready = threading.Event()
+        url = f"http://{HOST}:{port}/?token={token}"
+
         class Server(uvicorn.Server):
             async def startup(self, sockets: list[socket.socket] | None = None) -> None:
                 await super().startup(sockets=sockets)
                 if not self.started:
                     return
-                url = f"http://{HOST}:{port}/?token={token}"
                 print(READY_LINE.format(port=port, token=token), flush=True)
+                if window:
+                    ready.set()
+                    return
                 print(f"請在瀏覽器開啟 {url}（按 Ctrl-C 結束）", file=sys.stderr, flush=True)
                 if open_browser:
                     threading.Thread(target=webbrowser.open, args=(url,), daemon=True).start()
 
         # access_log 會把網址上的 token 寫出來，關掉
         config = uvicorn.Config(app, log_level="warning", access_log=False, timeout_graceful_shutdown=2)
+        server = Server(config)
         try:
-            Server(config).run(sockets=[sock])
+            if not window:
+                server.run(sockets=[sock])
+            else:
+                # pywebview 必須在主執行緒；伺服器改到背景執行緒
+                thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
+                thread.start()
+                while not ready.wait(0.1) and thread.is_alive():
+                    pass
+                if ready.is_set():
+                    import webview
+
+                    webview.create_window("smartcut", url, width=1280, height=860)
+                    webview.start()  # 阻塞直到視窗關閉
+                server.should_exit = True
+                thread.join(timeout=5)
         except KeyboardInterrupt:
             pass
         finally:

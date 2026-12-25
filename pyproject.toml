@@ -19,6 +19,8 @@ dependencies = [
 [project.optional-dependencies]
 # 選用：路徑 C（Claude API）。只有使用者主動啟用時才會 import。
 llm = ["anthropic>=0.108"]  # 0.77 起支援 output_config，0.108 起支援 fallbacks
+# 選用：smartcut gui --window 用原生視窗開啟（不開瀏覽器）。
+desktop = ["pywebview>=5"]
 dev = [
   "pytest>=8",
   "hypothesis>=6.100",
