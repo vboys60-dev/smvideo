@@ -143,9 +143,10 @@ Wave 0–3 與聲音修正已合併到 main。下一步是 T50，先向我要 HA
 > 第 9 節的「PR #9、#10 等確認合併」與「PR #12、#13 未合併」已過時。以本節為準。
 
 **目前狀態**
-- `main` = `731b240`（批次一、E、A 已合併）。沒有開著的 PR。
+- `main` 含 `76b1ac5`（確認 hash 納入主軸 `unit_nos`、升級說明）與其後的文件 commit；之前的批次一、E、A 與審查後小修（`b3bbfef`）都已合併。沒有開著的 PR。
 - 已合併：PR #9、#10（第 9 節）、#12（空檔 effective，`63fc52e`）、#13（CSV 按鈕，`998be69`）、#14、#15（第 10 節）。
 - 契約版本 **3.1.0**（`CONTRACT_VERSION`；原 3.0.0 後已於切換專案前自動存檔失敗保護與 `discard_unsaved` 升為 3.1.0，見 `docs/contracts-changelog.md`）。
+- **確認 hash**：已納入編輯過細項的 `student_note` 有無與編輯過主軸的 `unit_nos`。契約不升版。編輯過這些節點的已確認專案，更新後要重新確認一次（README 第 1.5 節）。
 
 **今天的決定與結果**
 - **空檔範圍**：用 `effective`。空檔範圍擴大時，舊決定重設為待定並記 `GAP_RESET`（info）。已合併（PR #12）。
@@ -158,6 +159,8 @@ Wave 0–3 與聲音修正已合併到 main。下一步是 T50，先向我要 HA
 
 **測試狀態（Mac）**
 - `tests/unit tests/integration`：`b119a0b` 時實跑為 1305 通過、0 失敗、22 略過；合併後 main `731b240` 實跑為 1326 通過、0 失敗、22 略過；先前紀錄的 15 個失敗已不存在）。e2e（`-m e2e`）：35 通過、1 xfail。
+- `76b1ac5` 實跑：`tests/unit tests/integration` 1329 通過、0 失敗、22 略過；`-m e2e` 35 通過、1 xfail。
+- `-m slow`：`b3bbfef` 實跑為 20 通過、0 失敗、1 略過，71 秒。略過的是 `tests/integration/test_pipeline.py:814`，需要 Linux 的 `/proc`，Mac 上沒有。
 - （先前紀錄的 15 個失敗已過時並結案。）
 - 單元與整合測試的指令需要 `SMARTCUT_FIXTURES` 指向 `.fixtures_cache`（或在 repo 根目錄存在）。`.fixtures_cache` 由 `tests/fixtures/gen/make_all.py` 產生，已 gitignore。
 
