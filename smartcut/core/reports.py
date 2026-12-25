@@ -146,7 +146,7 @@ def _overlap(a: Span, start: int, end: int) -> int:
 
 
 def _condensed(results: Sequence[RenderResult]) -> RenderResult | None:
-    return next((r for r in results if r.key == "condensed" and r.measured), None)
+    return next((r for r in results if r.key == "condensed" and r.status == RenderStatus.DONE and r.measured), None)
 
 
 def _identity_pieces(pieces: Sequence[MeasuredPiece]) -> list[MeasuredPiece]:

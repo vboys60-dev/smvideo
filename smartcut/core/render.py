@@ -1027,6 +1027,9 @@ class _Job:
         measured, speech_map = self._mappings(cuts, final)
         sidecars = self._write_subtitles(measured, speech_map, src)
         duration_ms, error_ms, problem = self._verify(cuts, final, has_audio)
+        error = f"輸出後驗證未通過：{problem}" if problem else None
+        if error is None and _source_changed(self.ctx):
+            error = SOURCE_CHANGED_ERROR
         self._check_cancel()
 
         self._reject_input_overwrite()  # 編碼可能跑很久，搬檔前再查一次
@@ -1034,20 +1037,23 @@ class _Job:
         produced = [(video, FileKind.VIDEO, self.out_dir / f"{self.spec.filename_stem}.mp4")]
         produced += [(path, kind, self.out_dir / path.name) for path, kind in sidecars]
         files: list[OutputFile] = []
+        if error is not None:  # 沒通過的檔案另外命名，不蓋掉先前成功的成品
+            stem = self.spec.filename_stem
+            produced = [(p, k, t.with_name(f"{stem}{FAILED_SUFFIX}{t.name[len(stem):]}")) for p, k, t in produced]
         for path, kind, target in produced:
             os.replace(path, target)
             files.append(OutputFile(path=str(target), kind=kind, size=target.stat().st_size))
-        self.progress.step(1.0, "完成" if problem is None else "完成（驗證未通過）")
+        self.progress.step(1.0, "完成" if error is None else "完成（驗證未通過）")
         return RenderResult(
             key=self.spec.key,
-            status=RenderStatus.FAILED if problem else RenderStatus.DONE,
+            status=RenderStatus.FAILED if error else RenderStatus.DONE,
             files=files,
             measured=measured,
             duration_ms=duration_ms,
             duration_error_ms=error_ms,
             encoder=self.encoder_name,
             warnings=[*self.spec.warnings, *self.warnings],
-            error=f"輸出後驗證未通過：{problem}" if problem else None,
+            error=error,
             finished_at=_now_iso(),
         )
 
@@ -1107,20 +1113,22 @@ def render(
         job.cleanup()
 
 
+FAILED_SUFFIX = "（驗證未通過）"
 SOURCE_CHANGED_ERROR = "來源影片在輸出途中被修改，這支輸出可能混用新舊內容；檔案已保留，請重新分析並確認後再輸出"
+
+
+def _source_changed(ctx: RenderContext) -> bool:
+    from smartcut.core.project_io import video_changed
+
+    try:
+        return video_changed(ctx.project.inputs.video)
+    except OSError:  # 來源檔在輸出途中不見或無法讀取，同樣視為變更
+        return True
 
 
 def _check_source_after(result: RenderResult, ctx: RenderContext) -> RenderResult:
     """輸出完成後再查一次來源影片；途中被改過就把這支標為失敗（已搬出的檔案保留）。"""
-    if result.status != RenderStatus.DONE:
-        return result
-    from smartcut.core.project_io import video_changed
-
-    try:
-        changed = video_changed(ctx.project.inputs.video)
-    except OSError:  # 來源檔在輸出途中不見或無法讀取，同樣視為變更
-        changed = True
-    if not changed:
+    if result.status != RenderStatus.DONE or not _source_changed(ctx):
         return result
     return result.model_copy(update={"status": RenderStatus.FAILED, "error": SOURCE_CHANGED_ERROR})
 

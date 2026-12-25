@@ -228,6 +228,8 @@ def load_cues(project: Project) -> list[Cue]:
     if recorded != digest:
         if recorded is not None:
             log.warning("字幕檔內容已變更，需要重新確認，建議重新分析：%s", path)
+            if project.cutlist is not None:  # 剪輯清單還是用舊字幕算的
+                project.reanalyze_needed, project.review = True, ReviewState()
         project.inputs.srt = project.inputs.srt.model_copy(update={"sha1": digest, "encoding": memo[2]})
     return list(memo[1])
 
@@ -784,7 +786,9 @@ def render_all(
     其餘是 ``status=cancelled``。單支失敗不影響其他支。清單類檔案附在最後一支完成的結果的 ``files``。
     """
     project = project.model_copy(update={"inputs": project.inputs.model_copy(deep=True)})
-    cues = load_cues(project)  # SRT 換過的話 hash 會不同
+    cues = load_cues(project)  # SRT 換過的話會設 reanalyze_needed
+    if project.reanalyze_needed:
+        raise ConfirmRequired("字幕、大綱或分析參數改過，剪輯清單還是舊的結果；請先重新分析並確認後再輸出")
     if not is_confirmed(project):
         raise ConfirmRequired("尚未確認剪輯清單，或確認後又有修改；請先確認再輸出")
     video = _require_file("影片", project.inputs.video.path)
@@ -805,6 +809,7 @@ def render_all(
         if any(os.path.exists(d) and os.path.samefile(d, work_root) for p in paths_ for d in (p, *p.parents)):
             raise ValueError(f"來源檔位於暫存資料夾之下，輸出會刪除來源：{source.path}")
     results: list[RenderResult] = []
+    lock = _lock_output(output_dir)
     try:
         try:
             extra = _render_sources(project, video, specs, work_root, on_progress, cancel)
@@ -837,9 +842,32 @@ def render_all(
             results.append(render(spec, context, on_progress, cancel))
     finally:
         shutil.rmtree(work_root, ignore_errors=True)
+        if lock is not None:
+            os.close(lock)
     if any(r.status == RenderStatus.DONE for r in results):
         _write_summaries(project, results, output_dir)
     return results
+
+
+def _lock_output(folder: Path) -> int | None:
+    """鎖住輸出資料夾（跨程序；程式結束時自動釋放），避免 GUI 與 CLI 同時輸出時互刪 ``.work``。
+
+    回傳要關閉的 fd；平台或檔案系統不支援時回傳 None（不擋輸出）。
+    """
+    try:
+        import fcntl
+    except ImportError:  # Windows
+        return None
+    fd = os.open(folder, os.O_RDONLY)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        os.close(fd)
+        raise ValueError(f"另一個輸出正在使用這個資料夾，請等它完成後再試：{folder}") from None
+    except OSError:
+        os.close(fd)
+        return None
+    return fd
 
 
 def _render_sources(
@@ -909,7 +937,7 @@ def _write_summaries(project: Project, results: list[RenderResult], output_dir: 
     known = merge_results(project.last_render, results)
     chapters = output_dir / CHAPTERS_FILENAME
     # 精簡版有啟用但這次沒有它的實測值時，不要用只有原始影片時間的版本蓋掉先前的檔案
-    has_condensed = any(r.key == "condensed" and r.measured for r in known)
+    has_condensed = any(r.key == "condensed" and r.status == RenderStatus.DONE and r.measured for r in known)
     wants_condensed = project.outputs.products[Product.CONDENSED].enabled
     keep_chapters = wants_condensed and not has_condensed and chapters.is_file()
 

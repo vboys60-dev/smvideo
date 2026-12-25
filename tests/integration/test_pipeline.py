@@ -983,3 +983,50 @@ def test_reanalyze_follows_items_when_docx_numbers_shift(course: Path, analyzed:
     again = pipeline.analyze(result)
     assert again.student.per_item == result.student.per_item
     assert not {"OUTLINE_IDS_MOVED", "OUTLINE_MATCH_UNSURE", "OUTLINE_NODE_LOST"} & {i.code for i in again.cutlist.issues}
+
+
+def test_cli_render_refuses_after_srt_swap(course: Path, project_file: Path, capsys) -> None:
+    cues = pipeline.load_cues(load_project(project_file)[0])
+    write_srt([c.model_copy(update={"start_ms": c.start_ms + 500, "end_ms": c.end_ms + 500}) for c in cues], course / "字幕.srt")
+    before = project_file.read_bytes()
+    for _ in range(2):  # 第二次也要擋
+        assert cli.main(["render", str(project_file), "--yes"]) == cli.EXIT_ERROR
+        assert "重新分析" in capsys.readouterr().err
+    assert project_file.read_bytes() == before
+
+
+def test_render_all_refuses_when_folder_is_being_rendered(course: Path, analyzed: Project) -> None:
+    project = confirm(analyzed)
+    out = Path(project.output_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    lock = pipeline._lock_output(out)
+    if lock is None:
+        pytest.skip("這個平台不支援資料夾鎖")
+    try:
+        with pytest.raises(ValueError, match="另一個輸出"):
+            pipeline.render_all(project, ["unit:U01"])
+    finally:
+        os.close(lock)
+    assert pipeline.render_all(project, ["unit:U01"])[0].status == RenderStatus.DONE
+
+
+def test_failed_output_keeps_previous_file_and_chapters(monkeypatch, course: Path, analyzed: Project) -> None:
+    from smartcut.core import render as render_mod
+
+    project = confirm(analyzed)
+    (good,) = pipeline.render_all(project, ["condensed"])
+    video = Path(next(f.path for f in good.files if f.kind == "video"))
+    chapters = Path(project.output_dir) / "chapters.txt"
+    before, text = video.read_bytes(), chapters.read_text(encoding="utf-8")
+    real = render_mod._Job._verify
+
+    def broken(self, *args):
+        duration, error, problem = real(self, *args)
+        return duration, error, "測試用的失敗" if self.spec.key == "condensed" else problem
+
+    monkeypatch.setattr(render_mod._Job, "_verify", broken)
+    results = {r.key: r for r in pipeline.render_all(project, ["condensed", "unit:U01"])}
+    failed = results["condensed"]
+    assert failed.status == RenderStatus.FAILED and results["unit:U01"].status == RenderStatus.DONE
+    assert video.read_bytes() == before and chapters.read_text(encoding="utf-8") == text
+    assert all("驗證未通過" in Path(f.path).name and Path(f.path).is_file() for f in failed.files if f.kind != "report")
