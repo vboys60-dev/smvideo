@@ -307,9 +307,33 @@ export function mount(el, ctx) {
     verify: button("verify", "內容已確認", "選取的待確認內容段標記為內容相符", () => verify()),
   };
 
+  // --window（pywebview）：WKWebView 不處理 <a download>，改用原生存檔對話框；瀏覽器照常下載
+  async function exportNative(event) {
+    const native = window.pywebview?.api;
+    if (!native) return;
+    event.preventDefault();
+    try {
+      const response = await fetch(api.exportCsvUrl(), { credentials: "same-origin" });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      let binary = "";
+      for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      const saved = await native.save_file(btoa(binary), "cutlist.csv");
+      if (saved) toast(`已儲存 ${saved}`);
+    } catch (error) {
+      toastError(error, "匯出 CSV 失敗");
+    }
+  }
+
   const exportLink = h(
     "a",
-    { class: "btn btn-small", href: api.exportCsvUrl(), download: "cutlist.csv", title: "下載 cutlist.csv，可在試算表修改後匯回" },
+    {
+      class: "btn btn-small",
+      href: api.exportCsvUrl(),
+      download: "cutlist.csv",
+      title: "下載 cutlist.csv，可在試算表修改後匯回",
+      onclick: exportNative,
+    },
     "匯出 CSV",
   );
   const fileInput = h("input", { type: "file", accept: ".csv,text/csv" });
