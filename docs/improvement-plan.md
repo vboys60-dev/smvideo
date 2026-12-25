@@ -10,8 +10,8 @@
 
 | 項目 | 決定 | 說明 |
 |---|---|---|
-| agy 用法 | 加上明確選用模式 | 需先完成實測（見第四節）才實作。實作前，smartcut 不呼叫 agy。 |
-| 安全邊界 | 待實測 | 目前只證實 `command`、`write_file`、`read_file` 三類會被 deny 擋住。 |
+| agy 用法 | **維持不支援**（2026-12-25 決定） | smartcut 不呼叫 agy；agy 一律用路徑 B（`llm-export`／`llm-import`）。 |
+| 安全邊界 | 無法達成全部封鎖 | 有效 deny 動作為 `command`、`write_file`、`read_file`、`read_url`、`mcp`，但 `search_web` 找不到有效名稱，實測仍會執行。詳見第三節。 |
 
 ### 程式問題（第二批審查）
 
