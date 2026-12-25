@@ -66,13 +66,15 @@
 - 未驗：網路磁碟／iCloud 的存檔保護、copy 片尾實際畫面、GUI 與 CLI 同時輸出。
 - 字幕首尾相接時，相鄰重講句不再自動列為刪除候選（刻意取捨）。
 
+**使用者已決定、尚未實作**
+- 裁切後零字幕的段落要加 `PENDING_REVIEW`，`NO_CUES` issue 改為 pending（目前只有 `NO_CUES` warn）。
+
 **較早的待辦（動手前先查現況）**
-- 裁切後零字幕的段落，當初決定改標待確認（PENDING）；程式目前只見 `NO_CUES`（warn）。
 - `GET /api/plan`、`POST /api/render` 持 `state.lock`，對其他 API 的延遲未實測。
-- 另一批審查 nit（#9、#10、#11、#13，內容未記錄在 repo）。
+- 另一批審查 nit（#9、#10、#11、#13）：只剩編號，git 歷史也沒有內容。
 - 測試：`_resolve_pair` 與不相鄰重疊的屬性測試；29.97fps 與真實 mkv（B-frame）的 copy 切點實測；輸出途中改來源的真實 ffmpeg 端到端測試。
 - `keyframes._scan_packets` 加逾時與取消。
 - Mac 驗收剩餘：VLC 播放與載入外掛 SRT、videotoolbox 與 libx264 畫質比較、2 小時 1GB 記憶體量測、copy 版約 0.067 秒影音偏移是否可察覺。
 - copy 模式關鍵影格到規劃起點之間仍有聲音（只警告，是否靜音未決定）；`COPY_LEADIN_SPEECH` 旗標沒設到段落上。
 - 啟發式門檻（比對、口誤、錯字、精華評分）與時間預估常數尚未用真實樣本系統校正。
-- 小缺口：取消勾選的成品不刪舊檔；大清單改單一切點約 0.6 秒；沒有 540p 預覽代理；多實例共用 cookie 名稱；`refresh_with_cues` 不更新 `NO_CUES`；來源經 `.work` 內符號連結指向外部時連結會斷。
+- 小缺口：取消勾選的成品不刪舊檔；大清單改單一切點約 0.6 秒；沒有 540p 預覽代理；多實例共用 cookie 名稱；`refresh_with_cues` 不更新 `NO_CUES`；來源經 `.work` 內符號連結指向外部時連結會斷；VFR 來源沒有警告；搬到輸出資料夾途中失敗時，已搬出的檔案不會列在 `RenderResult.files`，也不會清除（`render.py` 的 `_Job.run`）。

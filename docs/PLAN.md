@@ -13,7 +13,7 @@ FastAPI＋本機網頁（原生 JS），不用 Electron：依賴少、核心本�
 
 ### 1.2 依賴
 - 執行期：`fastapi`（含 pydantic v2）、`uvicorn`（不裝 `[standard]`）、`python-docx`。
-- 選用：`smartcut[llm]`（`anthropic`，用到才 import）、`smartcut[desktop]`。開發：`pytest`、`httpx`。
+- 選用：`smartcut[llm]`（`anthropic`，用到才 import）、`smartcut[desktop]`。開發：`pytest`、`httpx`、`hypothesis`。
 - 前端：wavesurfer.js 放在 `smartcut/web/vendor/`，不用 npm、不建置。不需要 python-multipart（上傳用原始 body）、click、前端框架、資料庫。
 - Python ≥ 3.11；ffmpeg／ffprobe ≥ 6（`smartcut check` 檢查，安裝見 README）。
 
@@ -27,7 +27,7 @@ repo 根目錄就是專案根目錄。
 
 ### 1.4 執行時的資料位置（`core/paths.py`）
 - 專案檔：`<影片名>_剪輯輸出/project.smartcut.json`，和輸出同一資料夾。
-- 快取 `~/Library/Caches/smartcut/<影片指紋>/`：probe、關鍵影格、峰值、`silence-<參數雜湊>.json`、預覽代理檔。指紋＝sha1(大小＋mtime_ns＋前後各 1MB)；和專案記錄比對時用記錄的 `mtime_ns` 重算，只改時間戳不算換檔。
+- 快取 `~/Library/Caches/smartcut/<影片指紋>/`：關鍵影格（`keyframes.json`）、所有影格時間（`packets.json`）、峰值、`silence-<參數雜湊>.json`、編碼速度（`bench-*.json`、`render-speed.json`）、預覽代理檔。指紋＝sha1(大小＋mtime_ns＋前後各 1MB)；和專案記錄比對時用記錄的 `mtime_ns` 重算，只改時間戳不算換檔。
 - 設定與詞庫 `~/Library/Application Support/smartcut/`：`glossary.tsv`、`typo_dict.tsv` 等。
 - Linux 走 XDG；`SMARTCUT_HOME` 可覆寫快取與設定位置（測試用）。
 
@@ -68,7 +68,7 @@ NFKC 後比對（`raw` 保留原文）。接受 `H:MM:SS`、`M:SS`、小數秒�
 
 ### 3.5 重疊與空檔（`cutlist.py`）
 - 吸附後相鄰兩段重疊：區內的句子判給大綱原始範圍交集較多的一段（平手給較早者），分界在兩組句子間空白的中點，記 `OVERLAP_TRIMMED`。一段完全包含另一段時不裁，標待確認。三段以上交疊無法分配時記 `OVERLAP_UNRESOLVED`。
-- 空檔＝`[0, 長度]` 扣掉段落實際生效範圍（`user ?? snapped`）；含字幕者建 `Gap`（預設 pending）；沒字幕的交給靜音處理。
+- 空檔＝`[0, 長度]` 扣掉段落實際生效範圍（`user ?? snapped`）；含字幕者建 `Gap`（預設 pending）；沒字幕的交給靜音處理。前後緩衝加 0.5 秒以下的空檔忽略。
 - 靜音刪除：扣掉保留空間與句子後不足 300 ms 捨棄。
 
 ### 3.6 靜音與峰值（`audio_scan.py`）
@@ -93,7 +93,7 @@ NFKC 後比對（`raw` 保留原文）。接受 `H:MM:SS`、`M:SS`、小數秒�
 指令與實測常數以 `spike-ffmpeg.md` 第 10 節為準；流程見 `render.py` docstring。重點：
 - 逐段切片到 `.work`，copy 串接；全部成功才搬到輸出資料夾，取消或失敗刪除 `.work`。
 - 字幕只輸出外掛 `<stem>.標題.srt`、`<stem>.逐字.srt`（UTF-8、無 BOM、CRLF，可設定）與選用 `<stem>.ass`（Title 上、Speech 下，PingFang TC）。**不封裝字軌、不燒錄。**
-- 進度用 `out_time_us`；取消先 SIGTERM、逾時 SIGKILL，未完成檔一律刪除。
+- 進度用 `out_time_us`；每 200ms 檢查取消，取消先 SIGTERM、逾時 SIGKILL，未完成檔一律刪除。
 - 時間預估用 10 秒基準測試（快取）。
 - 驗證：copy 和各段實測長度總和比 ±2 秒；重新編碼比影格數 ±1。未通過或來源中途被改，改名「（驗證未通過）」，不覆寫正式檔。
 - 輸出前拒絕：來源影片已換、目的地等於任何輸入檔（`samefile`）、輸入檔位於 `.work` 之下、字幕換過未重新分析；同一輸出資料夾用 `flock` 限一個輸出。
@@ -166,7 +166,7 @@ NFC；只留文字、數字、空格、`_-.`；分隔符號換 `_`，其他符�
 | 5 | 字幕和畫面、語音同步；刪除段沒有殘留字幕 | 合成影片每句對應音頻，silencedetect 對 cue 起點 ≤ 100 ms |
 | 6 | 外掛 SRT 能匯入剪映、VLC 能載入（不封裝字軌） | 格式自動檢查；實機手動 |
 | 7 | GUI 修改後重新輸出有反映；關掉再開仍在 | API 層自動測試＋`manual-test.md` |
-| 8 | 2 小時、1GB 以上影片流暢、記憶體合理 | Range 分段、峰值檔約 720KB；Mac 上手動量測（未做） |
+| 8 | 2 小時、1GB 以上影片流暢、記憶體合理 | Range 分段、峰值檔約 720KB；Mac 上手動量測（未做）；合格標準：伺服器 RSS < 300MB、瀏覽器分頁 < 1GB |
 
 ## 10. 風險與限制
 
@@ -177,7 +177,7 @@ NFC；只留文字、數字、空格、`_-.`；分隔符號換 `_`，其他符�
 | R4 | 剪映對 BOM／換行可能挑剔：預設 UTF-8、無 BOM、CRLF 已實測可匯入 |
 | R5 | 沒有語音辨識，台語同音錯字召回率有限；靠詞庫累積與 LLM 補強，永不自動改字 |
 | R8 | mkv、HEVC、PCM 等：瀏覽器用預覽代理，PCM 轉 AAC（視訊仍 copy） |
-| R9 | VFR 來源的「±1 影格」定義不清：probe 偵測並警告 |
+| R9 | VFR 來源的「±1 影格」定義不清：probe 只標記 `media.vfr`，目前沒有警告；重新編碼用 `-fps_mode passthrough` 保留來源時間戳 |
 | R11 | 送 LLM 的內容含學生版省略的危險細節：預設本機啟發式，送出前確認 |
 
 ## 11. 已確認的預設（Q1–Q14）

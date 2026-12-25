@@ -120,4 +120,4 @@ ffmpeg -f concat -safe 0 -i work/list.txt -map 0:v -map 0:a -c copy -use_editlis
 見 (e)；取消後刪片段、未完成輸出與 `.work/`。
 
 ### 10.8 其他注意
-關鍵影格與所有 pts 同一次 ffprobe 快取；copy 規劃長度要預留每段約 +0.16 秒；A/V 同步測試用第 0 節方法。
+關鍵影格與所有 pts 同一次 ffprobe 快取；規劃長度**不含**每段約 +0.16 秒的固定多出量（契約 4.5），超過 2 秒時 render 只警告，判定失敗用實測總和（10.5）；A/V 同步測試用第 0 節方法。

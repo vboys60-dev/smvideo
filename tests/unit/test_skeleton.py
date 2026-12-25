@@ -13,7 +13,7 @@ import pytest
 import smartcut
 from smartcut import cli
 
-# docs/contracts.md 第 6 節列出的介面（模組 -> 名稱）。這裡凍結名稱；簽名細節見各 stub 的 docstring。
+# docs/contracts.md 第 6 節列出的介面（模組 -> 名稱）。這裡凍結名稱；簽名細節見各函式的 docstring。
 INTERFACES: dict[str, list[str]] = {
     "smartcut.core.timecode": ["format_srt", "parse_srt_time", "parse_timecode", "format_ass", "format_youtube"],
     "smartcut.core.progress": ["CancelToken", "Progress", "scaled", "Cancelled"],
