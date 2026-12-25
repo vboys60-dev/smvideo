@@ -108,6 +108,35 @@ Wave 0–3 與聲音修正已合併到 main。下一步是 T50，先向我要 HA
 6. `keyframes._scan_packets` 加逾時與取消（審查 #4）。
 7. T50 剩下的項目：QuickTime／VLC 播放與 VLC 載入外掛 SRT、大綱 O001–O007 的處理方式、videotoolbox 與 libx264 的畫質比較、2 小時 1GB 記憶體量測、copy 版 0.067 秒影音偏移是否會被察覺。
 
+## 10. 交接（2026-12-25 P1 修正與契約 2.5.0）
+
+**已合併**
+- PR #14（`claude/p1-fixes`）已合併到 main（`b44498d`），包含兩個 commit：
+  - `1f56e3c` P1 修正：#6 暫存清理路徑檢查與 ID 驗證；#7 `samefile` 比對輸入與輸出；#8 來源換檔後拒絕輸出（以記錄的 `mtime_ns` 重算指紋）；#12 孤立代理字元入口拒絕、可序列化檢查、autosave 攔 ValueError、手動存檔回 `500 SAVE_FAILED`。Opus 驗收的 `.work/source.mp4` 符號連結覆寫與建議項也已補上。
+  - `d752ec4` 契約 2.5.0：`CONTRACT_VERSION` 2.5.0，新增 `POST /api/render` 的 `409 INPUT_CHANGED`，40 個 schema 僅版本號變動，changelog 與 `docs/api.md` 已更新。
+- 測試：`tests/unit tests/integration` 為 15 failed、1269 passed、22 skipped。失敗清單與基準相同（Mac 既有問題）。
+
+**未完成**
+- 殘留問題 1（低，HEAD 就有）：來源影片位於 `輸出/.work/` 之下時，`render_all` 結尾的 `rmtree` 會刪掉來源。建議：輸入檔位於 `work_root` 之下就拒絕。
+- 殘留問題 2、3（很低）：最後一支輸出途中換片不會被發現；`.work/source.mp4` 為資料夾時丟 PermissionError。
+- 端到端（slow/e2e）與合成影片驗收、GUI 收到 409 的畫面、Linux、Windows、ruff 未跑。
+
+**PR 狀態**
+- PR #11（啟動檔）：已關閉，遠端分支已刪除。啟動檔現在在 `自動剪片/`，repo 外。
+- PR #12（空檔 effective）、PR #13（GUI CSV 按鈕）：仍開著，未合併。#13 未在瀏覽器實測。
+
+**agy 與 Opus 的使用規則**
+- 「Opus」指 Claude Code 的 Opus（子代理 model: opus），不是 agy 的 claude-opus。先前 agy 的 Opus 審查結論已由 Claude Code Opus 重審，以重審結果為準。
+- agy neon 只在 headless 模式下可用；prompt 放在 `--print` 後面，不要在管線後加 `</dev/null`。agy 的 Opus 額度已用盡（重置約 104 小時後）。
+- Codex MCP 連線失敗，改用 Bash 的 `codex exec`（指令結尾加 `</dev/null`）。
+
+**agy 外部 CLI 的決定**
+- smartcut 目前不呼叫 agy。使用者決定「加上明確選用模式」，但需先完成實測：web、mcp、子代理、hooks 的阻擋尚未驗證。deny 規則名稱格式錯誤不會有警告，只能靠實測確認。
+
+**下一步建議**
+1. 用 agy 補殘留問題 1，再由 Claude Code Opus 確認。
+2. 完成後開 PR，與 PR #12、#13 分開審閱。
+
 ## Wave 1 完成後給 Wave 2 的注意事項（協調者整理）
 
 Wave 1（T10–T17）已合併，契約 2.1.0（見 `docs/contracts-changelog.md`）。開工前請先讀這節。
