@@ -1080,7 +1080,7 @@ def render(
     """
     job = _Job(spec, ctx, on_progress, cancel)
     try:
-        return job.run()
+        return _check_source_after(job.run(), ctx)
     except Cancelled:
         return RenderResult(
             key=spec.key, status=RenderStatus.CANCELLED, encoder=job.encoder_name,
@@ -1094,6 +1094,24 @@ def render(
         )  # fmt: skip
     finally:
         job.cleanup()
+
+
+SOURCE_CHANGED_ERROR = "來源影片在輸出途中被修改，這支輸出可能混用新舊內容；檔案已保留，請重新分析並確認後再輸出"
+
+
+def _check_source_after(result: RenderResult, ctx: RenderContext) -> RenderResult:
+    """輸出完成後再查一次來源影片；途中被改過就把這支標為失敗（已搬出的檔案保留）。"""
+    if result.status != RenderStatus.DONE:
+        return result
+    from smartcut.core.project_io import video_changed
+
+    try:
+        changed = video_changed(ctx.project.inputs.video)
+    except OSError:  # 來源檔在輸出途中不見或無法讀取，同樣視為變更
+        changed = True
+    if not changed:
+        return result
+    return result.model_copy(update={"status": RenderStatus.FAILED, "error": SOURCE_CHANGED_ERROR})
 
 
 # --- 時間預估 ---------------------------------------------------------------------------------
