@@ -108,16 +108,17 @@ Wave 0–3 與聲音修正已合併到 main。下一步是 T50，先向我要 HA
 6. `keyframes._scan_packets` 加逾時與取消（審查 #4）。
 7. T50 剩下的項目：QuickTime／VLC 播放與 VLC 載入外掛 SRT、大綱 O001–O007 的處理方式、videotoolbox 與 libx264 的畫質比較、2 小時 1GB 記憶體量測、copy 版 0.067 秒影音偏移是否會被察覺。
 
-## 10. 交接（2026-12-25 P1 修正與契約 2.5.0）
+## 10. 交接（2026-12-25 P1 修正、契約 2.5.0、殘留問題 1）
 
 **已合併**
+- PR #15（`claude/fix-work-input-overlap`）已合併到 main（`b6263ca`）：殘留問題 1 已修。來源影片、字幕或大綱位於 `.work` 之下（一般檔案或指向其中的連結）時，`render_all` 會在 rmtree 之前拒絕，錯誤訊息為中文。比對以 `samefile` 進行，不比字串，避免 macOS 大小寫與 Unicode 繞過。無權限目錄改用 `os.path.exists`，不會拋 PermissionError。驗收：Opus 第一輪「需修正」（字串比對可繞過）→ agy 改 samefile → Opus 第二輪「通過」→ 一行修正（`os.path.exists`）→ 全套 15 失敗（與基準相同）、1278 通過。
 - PR #14（`claude/p1-fixes`）已合併到 main（`b44498d`），包含兩個 commit：
   - `1f56e3c` P1 修正：#6 暫存清理路徑檢查與 ID 驗證；#7 `samefile` 比對輸入與輸出；#8 來源換檔後拒絕輸出（以記錄的 `mtime_ns` 重算指紋）；#12 孤立代理字元入口拒絕、可序列化檢查、autosave 攔 ValueError、手動存檔回 `500 SAVE_FAILED`。Opus 驗收的 `.work/source.mp4` 符號連結覆寫與建議項也已補上。
   - `d752ec4` 契約 2.5.0：`CONTRACT_VERSION` 2.5.0，新增 `POST /api/render` 的 `409 INPUT_CHANGED`，40 個 schema 僅版本號變動，changelog 與 `docs/api.md` 已更新。
 - 測試：`tests/unit tests/integration` 為 15 failed、1269 passed、22 skipped。失敗清單與基準相同（Mac 既有問題）。
 
 **未完成**
-- 殘留問題 1（低，HEAD 就有）：來源影片位於 `輸出/.work/` 之下時，`render_all` 結尾的 `rmtree` 會刪掉來源。建議：輸入檔位於 `work_root` 之下就拒絕。
+- 殘留問題 1 的剩餘風險（低）：來源經過 `.work` 內的符號連結再指向外部，不會被擋；來源檔安全，但連結會斷。NFD、firmlink、權限情況與 Windows、網路磁碟沒有自動測試。
 - 殘留問題 2、3（很低）：最後一支輸出途中換片不會被發現；`.work/source.mp4` 為資料夾時丟 PermissionError。
 - 端到端（slow/e2e）與合成影片驗收、GUI 收到 409 的畫面、Linux、Windows、ruff 未跑。
 
@@ -134,8 +135,8 @@ Wave 0–3 與聲音修正已合併到 main。下一步是 T50，先向我要 HA
 - smartcut 目前不呼叫 agy。使用者決定「加上明確選用模式」，但需先完成實測：web、mcp、子代理、hooks 的阻擋尚未驗證。deny 規則名稱格式錯誤不會有警告，只能靠實測確認。
 
 **下一步建議**
-1. 用 agy 補殘留問題 1，再由 Claude Code Opus 確認。
-2. 完成後開 PR，與 PR #12、#13 分開審閱。
+1. 處理殘留問題 2、3（需先決定：最後一支輸出途中換片是否要偵測；`.work/source.mp4` 為資料夾的情況是否要拒絕）。
+2. 審閱 PR #12、#13。
 
 ## Wave 1 完成後給 Wave 2 的注意事項（協調者整理）
 
