@@ -48,7 +48,7 @@ from smartcut.core.project_io import compute_confirm_hash, load_project
 from smartcut.core.progress import Cancelled, CancelToken, Progress
 from smartcut.core.srt import read_srt, write_srt
 from smartcut.server import app as app_mod
-from test_render import MEDIA_S, audio_onsets, ff, make_marker_media, nearest
+from test_render import MEDIA_S, audio_onsets, ff, hardware_encode_works, make_marker_media, nearest
 
 pytestmark = pytest.mark.ffmpeg
 
@@ -364,10 +364,16 @@ def test_plan_uses_keyframes_and_measured_speed(analyzed: Project) -> None:
             assert not any("沒有關鍵影格資料" in w for w in spec.warnings)
 
     cache = cache_for(analyzed.inputs.video.path)
-    assert cache.get_json("render-speed.json")["libx264"] > 0
-    cache.put_json("render-speed.json", {"libx264": 0.5})
-    slow = next(s for s in pipeline.plan(analyzed) if s.key == "highlights")
+    preferred = "h264_videotoolbox" if hardware_encode_works() else "libx264"  # 依實際硬體可用性決定預期值，不用被測函式
+    assert cache.get_json("render-speed.json")[preferred] > 0
+
+    def highlights_at(speed: float):
+        cache.put_json("render-speed.json", {preferred: speed})
+        return next(s for s in pipeline.plan(analyzed) if s.key == "highlights")
+
+    slow, fast = highlights_at(0.5), highlights_at(5.0)
     assert slow.est_seconds > slow.expected_duration_ms / 1000 / 0.5
+    assert 0 < fast.est_seconds < slow.est_seconds
 
 
 def test_plan_without_analysis_or_video(course: Path, analyzed: Project) -> None:

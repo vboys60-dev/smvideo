@@ -22,6 +22,8 @@ import pytest
 
 from smartcut.core import pipeline
 from smartcut.core import render as render_mod
+from smartcut.core import runner
+from smartcut.core.cache import fingerprint
 from smartcut.core.ffbin import find_ffmpeg
 from smartcut.core.keyframes import list_frame_times_us, list_keyframes
 from smartcut.core.models import (
@@ -54,6 +56,7 @@ from smartcut.core.models import (
     TypoDecision,
     TypoSource,
     Unit,
+    VideoEncoder,
     VideoInput,
 )
 from smartcut.core.naming import SPEECH_SRT_SUFFIX, TITLE_SRT_SUFFIX
@@ -96,6 +99,13 @@ def ff(*args: str) -> subprocess.CompletedProcess:
         capture_output=True,
         text=True,
     )
+
+
+def hardware_encode_works() -> bool:
+    """獨立試編碼（不經過 ``ffbin``）：這台機器的 ffmpeg 現在能不能用 videotoolbox。"""
+    cmd = [str(find_ffmpeg().ffmpeg), "-nostdin", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=640x360:r=30:d=1",
+           "-pix_fmt", "yuv420p", "-c:v", "h264_videotoolbox", "-b:v", "1M", "-f", "null", "-"]  # fmt: skip
+    return subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, timeout=60).returncode == 0
 
 
 def ffprobe_json(path: Path) -> dict:
@@ -402,7 +412,8 @@ def test_mp4_three_pieces(mp4: Media, tmp_path: Path, encode: EncodeMode) -> Non
     spans = gap_spans(mp4.cues, PICKS)
     spec = make_spec(mp4, spans, encode)
     events: list[Progress] = []
-    result = render(spec, make_ctx(make_project(mp4.path, out), mp4.cues, out), events.append)
+    project = make_project(mp4.path, out, encode__video_encoder=VideoEncoder.LIBX264)
+    result = render(spec, make_ctx(project, mp4.cues, out), events.append)
     stats = check_output(result, spec, out, mp4, spans)
     print(encode, stats)
     assert result.encoder == ("copy" if encode == EncodeMode.COPY else "libx264")
@@ -415,6 +426,16 @@ def test_mp4_three_pieces(mp4: Media, tmp_path: Path, encode: EncodeMode) -> Non
     assert len(measured) == 3 and measured[0].out_offset_ms < 100
     for prev, cur in zip(measured, measured[1:]):
         assert abs(prev.out_offset_ms + prev.out_dur_ms - cur.out_offset_ms) <= 70
+
+
+def test_auto_encoder_matches_hardware(mp4: Media, tmp_path: Path) -> None:
+    """預設（auto）真的渲染一次：硬體能用就用 videotoolbox，不能用就是 libx264，兩種結果都要正確。"""
+    out = tmp_path / "out"
+    spans = gap_spans(mp4.cues, [(1, 3), (9, 11)])
+    spec = make_spec(mp4, spans, EncodeMode.REENCODE)
+    result = render(spec, make_ctx(make_project(mp4.path, out), mp4.cues, out))
+    check_output(result, spec, out, mp4, spans)
+    assert result.encoder == ("h264_videotoolbox" if hardware_encode_works() else "libx264"), result.warnings
 
 
 def test_mkv_bframes_copy_lands_on_keyframe(mkv: Media, tmp_path: Path) -> None:
@@ -498,33 +519,41 @@ def test_typo_fix_bom_and_single_piece(mp4: Media, tmp_path: Path) -> None:
     assert len(result.measured) == 1 and abs(result.duration_error_ms) < 400
 
 
-def test_cancel_leaves_nothing(mp4: Media, tmp_path: Path) -> None:
+def test_cancel_leaves_nothing(mp4: Media, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     out = tmp_path / "out"
-    spans = gap_spans(mp4.cues, PICKS)
-    spec = make_spec(mp4, spans, EncodeMode.REENCODE)
+    spec = make_spec(mp4, gap_spans(mp4.cues, PICKS), EncodeMode.REENCODE)
     token = CancelToken()
     seen: list[Progress] = []
+    encoders: list[subprocess.Popen] = []
+    real_run, real_popen = render_mod.run_ffmpeg, subprocess.Popen
 
-    def on_progress(p: Progress) -> None:
-        seen.append(p)
-        if p.fraction > 0.05:
+    def spy(cmd, *args, **kwargs):
+        proc = real_popen(cmd, *args, **kwargs)
+        if "-progress" in cmd:  # run_ffmpeg 開的（不含 ffprobe）
+            encoders.append(proc)
+        return proc
+
+    def throttled(args, total_ms, on_progress, cancel):
+        """第一段加 ``-re``（約 6 秒才編得完），收到 ffmpeg 的第一次進度就取消：一定是在編碼途中。"""
+        at = args.index("-i")
+
+        def cancel_on_first(p: Progress) -> None:
+            on_progress(p)
             token.cancel()
 
-    result = render(spec, make_ctx(make_project(mp4.path, out), mp4.cues, out), on_progress, token)
+        return real_run([*args[:at], "-re", *args[at:]], total_ms, cancel_on_first, cancel)
+
+    monkeypatch.setattr(runner.subprocess, "Popen", spy)
+    monkeypatch.setattr(render_mod, "run_ffmpeg", throttled)
+    project = make_project(mp4.path, out, encode__video_encoder=VideoEncoder.LIBX264)
+    result = render(spec, make_ctx(project, mp4.cues, out), seen.append, token)
     assert result.status == RenderStatus.CANCELLED and result.files == []
     assert seen and seen[-1].fraction < 0.9
     assert not (out / ".work").exists()
     assert not (out / spec.subdir).exists() or list((out / spec.subdir).iterdir()) == []
-    # 沒有留下還在跑的 ffmpeg
-    alive = []
-    for proc in Path("/proc").iterdir():
-        try:
-            cmdline = (proc / "cmdline").read_bytes()
-        except OSError:
-            continue
-        if str(out).encode() in cmdline:
-            alive.append(cmdline)
-    assert not alive
+    # 只開過第一段的 ffmpeg，而且是被中止的（SIGTERM 時 ffmpeg 回 255），不是自然跑完
+    assert [Path(p.args[-1]).name for p in encoders] == ["p001.mp4"]
+    assert encoders[0].poll() is not None and encoders[0].returncode != 0
 
 
 def test_cancel_before_start(mp4: Media, tmp_path: Path) -> None:
@@ -550,21 +579,40 @@ def test_failures_are_reported_not_raised(mp4: Media, tmp_path: Path) -> None:
     assert result.status == RenderStatus.FAILED and "沒有任何片段" in (result.error or "")
 
     # ffmpeg 失敗（編碼器不存在、也沒有退回）：不留下任何檔案
-    bad = EncoderChoice("h264_videotoolbox", ("-c:v", "h264_videotoolbox"))
+    bad = EncoderChoice("h264_videotoolbox", ("-c:v", "no_such_encoder"))
     spec_re = make_spec(mp4, gap_spans(mp4.cues, PICKS), EncodeMode.REENCODE)
     result = render(spec_re, make_ctx(make_project(mp4.path, out), mp4.cues, out, encoder=bad))
     assert result.status == RenderStatus.FAILED and "ffmpeg" in (result.error or "")
     assert not any(out.rglob("*.mp4"))
 
 
-def test_encoder_fallback_at_runtime(mp4: Media, tmp_path: Path) -> None:
-    """videotoolbox 在這台機器上不能用：第一段失敗後整支改用退回的編碼器重做。"""
+@pytest.mark.parametrize("fail_at", ["p001.mp4", "p002.mp4"])
+def test_encoder_fallback_at_runtime(
+    mp4: Media, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fail_at: str
+) -> None:
+    """首選編碼器在第一段或第二段失敗：清掉已完成的片段，整支從第一段用退回的編碼器重做。"""
     out = tmp_path / "out"
     x264 = EncoderChoice("libx264", ("-c:v", "libx264", "-preset", "ultrafast", "-crf", "30"))
-    choice = EncoderChoice("h264_videotoolbox", ("-c:v", "h264_videotoolbox", "-q:v", "65"), fallback=x264)
+    # 名稱是硬體編碼器、實際用 libx264（crf 40），任何機器都能編碼；只有 fail_at 那段換成不存在的編碼器
+    first = EncoderChoice("h264_videotoolbox", ("-c:v", "libx264", "-preset", "ultrafast", "-crf", "40"), fallback=x264)
+    calls: list[tuple[str, str, list[str]]] = []  # (輸出檔, crf, 開始前已存在的片段)
+    real = render_mod.run_ffmpeg
+
+    def flaky(args, *rest, **kwargs):
+        target = Path(args[-1])
+        if "-crf" in args:
+            crf = args[args.index("-crf") + 1]
+            calls.append((target.name, crf, sorted(p.name for p in target.parent.glob("p*.mp4"))))
+            if crf == "40" and target.name == fail_at:
+                args = ["no_such_encoder" if a == "libx264" else a for a in args]
+        return real(args, *rest, **kwargs)
+
+    monkeypatch.setattr(render_mod, "run_ffmpeg", flaky)
     spans = gap_spans(mp4.cues, [(1, 3), (9, 11)])
     spec = make_spec(mp4, spans, EncodeMode.REENCODE)
-    result = render(spec, make_ctx(make_project(mp4.path, out), mp4.cues, out, encoder=choice))
+    result = render(spec, make_ctx(make_project(mp4.path, out), mp4.cues, out, encoder=first))
+    before = [("p001.mp4", "40", [])] + ([("p002.mp4", "40", ["p001.mp4"])] if fail_at == "p002.mp4" else [])
+    assert calls == [*before, ("p001.mp4", "30", []), ("p002.mp4", "30", ["p001.mp4"])]
     assert result.encoder == "libx264"
     assert any("改用 libx264" in w for w in result.warnings)
     check_output(result, spec, out, mp4, spans)
@@ -782,7 +830,10 @@ def test_example_specs_on_lesson(
     """contracts/examples 的 RenderSpec（單元、主軸、精簡版 copy；精華重新編碼）套在 35 分鐘合成影片上。"""
     path = fixture_media("lesson_gop1.mp4")
     project = example_project.model_copy(deep=True)
-    project.inputs.video.path = str(path)
+    st = path.stat()  # 範例專案記錄的是別支影片：路徑與來源指紋要一起換，輸出後的來源檢查才有效
+    project.inputs.video = VideoInput(
+        path=str(path), size=st.st_size, mtime_ns=st.st_mtime_ns, fingerprint=fingerprint(path)
+    )
     out = tmp_path / "out"
     limit = 2_100_000
     for spec in example_specs:

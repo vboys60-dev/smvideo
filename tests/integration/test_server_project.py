@@ -30,11 +30,11 @@ def _code(response) -> str:
     return response.json()["detail"]["code"]
 
 
-def test_env_has_can_reveal(client, monkeypatch):  # noqa: F811
+@pytest.mark.parametrize(("platform", "expected"), [("darwin", True), ("linux", False)])
+def test_env_has_can_reveal(client, monkeypatch, platform, expected):  # noqa: F811
+    monkeypatch.setattr("sys.platform", platform)
     body = client.get("/api/env").json()
-    assert body["platform"] == "test" and body["can_reveal"] is False
-    monkeypatch.setattr("sys.platform", "darwin")
-    assert client.get("/api/env").json()["can_reveal"] is True
+    assert body["platform"] == "test" and body["can_reveal"] is expected
 
 
 @pytest.mark.parametrize(("method", "url"), [("get", "/api/project"), ("post", "/api/project/save")])

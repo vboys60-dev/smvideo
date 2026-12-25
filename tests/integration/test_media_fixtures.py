@@ -10,7 +10,6 @@ import json
 import os
 import subprocess
 import sys
-import threading
 import time
 from pathlib import Path
 
@@ -22,7 +21,7 @@ from smartcut.core.cache import cache_for
 from smartcut.core.keyframes import gop_stats, list_keyframes
 from smartcut.core.models import SilenceSettings
 from smartcut.core.probe import probe
-from smartcut.core.progress import Cancelled, CancelToken
+from smartcut.core.progress import Cancelled, CancelToken, Progress
 
 REPO = Path(__file__).resolve().parents[2]
 FIXTURES = Path(os.environ.get("SMARTCUT_FIXTURES") or REPO / ".fixtures_cache")
@@ -79,15 +78,16 @@ def test_cancel_long_scan(monkeypatch: pytest.MonkeyPatch) -> None:
     token = CancelToken()
     at: list[float] = []
 
-    def cancel() -> None:
-        at.append(time.monotonic())
-        token.cancel()
+    def cancel_on_first(_: Progress) -> None:  # 讀到第一批 PCM 就會回報，此時整支還沒掃完
+        if not at:
+            at.append(time.monotonic())
+            token.cancel()
 
-    threading.Timer(2.0, cancel).start()
-    with pytest.raises(Cancelled):
-        scan_audio(path, SilenceSettings(), cancel=token)
+    with pytest.raises(Cancelled) as info:
+        scan_audio(path, SilenceSettings(), on_progress=cancel_on_first, cancel=token)
     assert time.monotonic() - at[0] < 2.0
     assert started[-1].poll() is not None
+    assert info.value.result.returncode != 0  # 被中止，不是自然跑完
 
 
 def test_memory_growth() -> None:

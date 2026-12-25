@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import os
 import stat
-import sys
 from pathlib import Path
 
 import pytest
@@ -14,6 +13,7 @@ from smartcut.core import ffbin
 from smartcut.core.cache import FINGERPRINT_EDGE_BYTES, Cache, cache_for, fingerprint, params_hash
 from smartcut.core.ffbin import FFmpegNotFound, env_report, find_ffmpeg, videotoolbox_works
 from smartcut.core.models import SilenceSettings
+from test_render import hardware_encode_works
 
 pytestmark = pytest.mark.ffmpeg
 
@@ -26,11 +26,20 @@ def test_find_ffmpeg_reads_version_and_encoders() -> None:
     assert find_ffmpeg() is bins  # 行程內快取
 
 
+@pytest.mark.parametrize(("code", "works"), [(0, True), (1, False)])
+def test_videotoolbox_follows_trial_exit_code(tmp_path: Path, code: int, works: bool) -> None:
+    fake, log = tmp_path / "ffmpeg", tmp_path / "args.txt"  # 每個案例的路徑不同，不會共用試跑快取
+    fake.write_text(f"#!/bin/sh\necho \"$*\" > '{log}'\nexit {code}\n")
+    fake.chmod(fake.stat().st_mode | stat.S_IXUSR)
+    assert videotoolbox_works(ffbin.FFBins(fake, fake, "7.0", frozenset({"h264_videotoolbox"}))) is works
+    assert "-c:v h264_videotoolbox" in log.read_text()  # 真的跑過試編碼，不是執行失敗才回 False
+
+
 def test_videotoolbox_trial_encode() -> None:
     real = find_ffmpeg()
     listed = ffbin.FFBins(real.ffmpeg, real.ffprobe, real.version, real.encoders | {"h264_videotoolbox"})
-    # 清單裡有不代表能用：一定要真的試編碼。Linux 沒有這個編碼器。
-    assert videotoolbox_works(listed) == (sys.platform == "darwin" and "h264_videotoolbox" in real.encoders)
+    # 清單裡有不代表能用：和獨立試編碼的實際結果比對，不能用的機器要回 False（不略過）
+    assert videotoolbox_works(listed) == hardware_encode_works()
 
 
 @pytest.mark.parametrize(
