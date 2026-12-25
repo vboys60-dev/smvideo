@@ -561,6 +561,39 @@
       equal(TABS.map((t) => t.id), ["project", "outline", "timeline", "highlights", "subtitles", "render"]);
     });
 
+    test("輸出畫面：另一個視窗改過參數時，先提示再重新載入，按鈕停用", async () => {
+      const { api, store } = await setup();
+      const main = h("div");
+      document.getElementById("sandbox").append(main);
+      const router = createRouter({ main, store, context: { api, host: createHost(api, undefined) } });
+      const find = (name) => main.querySelector(`.v-render-${name}`);
+      const toasts = () => [...document.querySelectorAll(".c-toast")].filter((x) => x.textContent.includes("無法開始輸出"));
+      try {
+        await router.show("render");
+        await until(() => find("confirm-check"));
+        find("confirm-check").click();
+        await until(() => !find("start").disabled, "勾選後應可按開始");
+        // 直接呼叫 api＝另一個視窗的修改，這個 store 不知道；repeat_sim 不影響確認 hash
+        const { settings } = await api.getProject();
+        settings.heuristics.repeat_sim += 0.01;
+        await api.putSettings(settings);
+        assert(!store.getState().reanalyzeNeeded && !find("start").disabled, "前提：這個視窗還不知道旗標");
+        const { reload } = store;
+        const shownAtReload = [];
+        store.reload = () => (shownAtReload.push(toasts().length), reload());
+        find("start").click();
+        await until(() => toasts().length && find("start").textContent !== "啟動中…");
+        equal(shownAtReload, [1], "應先提示再重新載入一次");
+        assert(store.getState().reanalyzeNeeded, "旗標應同步");
+        assert(find("start").disabled && !find("confirm-check").checked, "按鈕應停用並取消勾選");
+        assert(find("confirm").textContent.includes("需要先重新分析"), "應說明原因");
+      } finally {
+        router.stop();
+        main.remove();
+        toasts().forEach((x) => x.remove());
+      }
+    });
+
     // ---- 執行 --------------------------------------------------------------
     const results = { passed: 0, failed: 0, failures: [], done: false };
     window.testResults = results;

@@ -749,10 +749,12 @@ export function mount(el, ctx) {
     renderConfirm();
   }
 
+  const reloadProject = () => store.reload().catch((error) => toastError(error, "重新載入專案失敗"));
+
   /** 開始前發現內容已變：取消確認，並重新載入專案，讓畫面上的摘要跟上。 */
   async function rejectStale() {
     invalidate(STALE_NOTICE);
-    await store.reload().catch((error) => toastError(error, "重新載入專案失敗"));
+    await reloadProject();
   }
 
   async function start() {
@@ -774,7 +776,11 @@ export function mount(el, ctx) {
     } catch (error) {
       if (error.code === "HASH_MISMATCH" || error.code === "CONFIRM_REQUIRED") {
         await rejectStale();
-      } else toastError(error, "無法開始輸出");
+      } else {
+        toastError(error, "無法開始輸出");
+        // 旗標是別的視窗設的，這裡還不知道：重新載入，讓提示與按鈕狀態同步
+        if (error.code === "REANALYZE_REQUIRED") await reloadProject();
+      }
     } finally {
       S.starting = false;
       if (alive()) {
