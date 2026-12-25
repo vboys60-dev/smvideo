@@ -12,6 +12,7 @@ from test_server_support import (  # noqa: F401
     example,
     facade,
     fake_core,
+    make_client,
     opened,
     project_path,
 )
@@ -71,6 +72,35 @@ def test_patch_outline_time_rebuilds_from_cached_silences(opened, project_path):
     body = _ok(opened.patch(f"/api/outline/nodes/{item['id']}", json={"ranges": item["ranges"]}))
     assert body["reanalyze_needed"] is False
     assert _project(opened)["cutlist"]["params_hash"] == "rebuilt-1"
+
+
+def test_patch_axis_unit_nos_without_silence_cache(opened):  # noqa: F811
+    body = _ok(opened.patch("/api/outline/nodes/A01", json={"unit_nos": [1, 4]}))
+    assert body["reanalyze_needed"] is True
+    assert body["item"]["unit_nos"] == [1, 4]
+
+
+def test_patch_axis_unit_nos_rebuilds_segment_axis_ids(facade, project_path):  # noqa: F811
+    from smartcut.core.audio_scan import _store_silence
+    from smartcut.core.cache import cache_for
+    from smartcut.core.models import SilenceSettings, Span
+
+    video = project_path.parent.parent / "小法課程.mp4"
+    _store_silence(cache_for(video), SilenceSettings(), [Span(start_ms=0, end_ms=3000)])
+    with make_client(facade) as api:
+        assert api.post("/api/project/open", json={"path": str(project_path)}).status_code == 200
+        before_u09 = [s for s in _project(api)["cutlist"]["segments"] if s["unit_id"] == "U09"]
+        assert before_u09 and any("A01" in s["axis_ids"] for s in before_u09)
+
+        body = _ok(api.patch("/api/outline/nodes/A01", json={"unit_nos": [1, 4]}))
+        assert body["reanalyze_needed"] is False
+        assert body["item"]["unit_nos"] == [1, 4]
+
+        segments = _project(api)["cutlist"]["segments"]
+        after_u09 = [s for s in segments if s["unit_id"] == "U09"]
+        after_u04 = [s for s in segments if s["unit_id"] == "U04"]
+        assert after_u09 and all("A01" not in s["axis_ids"] for s in after_u09)
+        assert any("A01" in s["axis_ids"] for s in after_u04)
 
 
 @pytest.mark.parametrize(

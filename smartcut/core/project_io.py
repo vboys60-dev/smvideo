@@ -89,15 +89,17 @@ def ensure_serializable(project: Project) -> None:
 def save_project(project: Project, path: str | PathLike[str]) -> None:
     """原子寫入（先寫同資料夾的暫存檔再 ``os.replace``），覆寫前把舊檔複製成 ``<path>.bak``。
 
-    更新 ``updated_at`` 與各輸入的 ``rel_path``；JSON 以 UTF-8、``ensure_ascii=False``、縮排 2 寫出。
+    更新 ``updated_at``，並在輸入檔存在或 ``rel_path`` 尚為 None 時重算 ``path`` 與 ``rel_path``（否則保留原值）；
+    JSON 以 UTF-8、``ensure_ascii=False``、縮排 2 寫出。
     """
     target = Path(os.path.abspath(path))
     target.parent.mkdir(parents=True, exist_ok=True)
 
     project.updated_at = datetime.now().astimezone().isoformat(timespec="seconds")
     for inp in (project.inputs.video, project.inputs.srt, project.inputs.outline):
-        inp.path = os.path.abspath(inp.path)
-        inp.rel_path = _relpath_or_none(inp.path, target.parent)
+        if os.path.isfile(inp.path) or inp.rel_path is None:
+            inp.path = os.path.abspath(inp.path)
+            inp.rel_path = _relpath_or_none(inp.path, target.parent)
 
     text = json.dumps(project.model_dump(mode="json"), ensure_ascii=False, indent=2) + "\n"
     atomic_write_text(target, text, backup=True)
@@ -389,7 +391,12 @@ def _outline_part(project: Project) -> dict[str, Any] | None:
         ],
         "units": [{"id": u.id, "title": u.title, "range": _span(u.range)} for u in outline.units if u.edited],
         "items": [
-            {"id": i.id, "title": i.title, "ranges": [_span(r) for r in i.ranges]}
+            {
+                "id": i.id,
+                "title": i.title,
+                "ranges": [_span(r) for r in i.ranges],
+                "student_note": i.student_note is not None,
+            }
             for u in outline.units
             for i in u.items
             if i.edited
