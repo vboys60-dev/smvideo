@@ -549,6 +549,23 @@ def test_cli_analyze_and_render(course: Path, capsys: pytest.CaptureFixture[str]
     assert "1／1 支完成" in capsys.readouterr().out
 
 
+def test_cli_partial_renders_merge_last_render_and_report(project_file: Path) -> None:
+    assert cli.main(["render", str(project_file), "--yes", "--only", "condensed"]) == cli.EXIT_OK
+    assert cli.main(["render", str(project_file), "--only", "unit:U01"]) == cli.EXIT_OK
+    assert cli.main(["render", str(project_file), "--only", "unit:U02"]) == cli.EXIT_OK
+
+    project, warnings = load_project(project_file)
+    assert not warnings
+    assert [(r.key, r.status) for r in project.last_render] == [
+        ("condensed", "done"),
+        ("unit:U01", "done"),
+        ("unit:U02", "done"),
+    ]
+    report = (project_file.parent / "report.md").read_text(encoding="utf-8")
+    for key in ("condensed", "unit:U01", "unit:U02"):
+        assert f"| {key} |" in report
+
+
 @pytest.mark.parametrize("answer", ["n", "", None])
 def test_cli_render_asks_before_output(monkeypatch, project_file: Path, capsys, answer: str | None) -> None:
     def fake_input() -> str:
@@ -730,6 +747,36 @@ def test_server_uses_real_pipeline(course: Path) -> None:
         cues, _ = read_srt(course / "字幕.srt")
         write_srt(cues[:-1], course / "字幕.srt")
         assert client.post("/api/render", json={}).json()["detail"]["code"] == "CONFIRM_REQUIRED"
+
+
+def test_server_partial_renders_preserve_last_render_and_report(course: Path) -> None:
+    facade = app_mod._make_facade()
+    headers = {"X-Smartcut-Token": "t"}
+    with TestClient(app_mod.create_app(facade, "t", 8000), base_url="http://127.0.0.1:8000", headers=headers) as client:
+        first = run_http_flow(client, course, "課程.mp4", ["condensed"])
+        assert first["status"] == "done"
+        second = wait_job(client, client.post("/api/render", json={"keys": ["unit:U01"]}).json(), timeout=300)
+        assert second["status"] == "done"
+        third = wait_job(client, client.post("/api/render", json={"keys": ["unit:U02"]}).json(), timeout=300)
+        assert third["status"] == "done"
+        assert [r["key"] for r in third["result"]["results"]] == ["unit:U02"]
+
+        api_last = client.get("/api/project").json()["last_render"]
+        assert [(r["key"], r["status"]) for r in api_last] == [
+            ("condensed", "done"),
+            ("unit:U01", "done"),
+            ("unit:U02", "done"),
+        ]
+        saved, warnings = load_project(course / "HTTP輸出" / "project.smartcut.json")
+        assert not warnings
+        assert [(r.key, r.status) for r in saved.last_render] == [
+            ("condensed", "done"),
+            ("unit:U01", "done"),
+            ("unit:U02", "done"),
+        ]
+        report = (course / "HTTP輸出" / "report.md").read_text(encoding="utf-8")
+        for key in ("condensed", "unit:U01", "unit:U02"):
+            assert f"| {key} |" in report
 
 
 # ---------------------------------------------------------------------------

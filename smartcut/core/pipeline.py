@@ -750,21 +750,30 @@ def _render_sources(
     return shared
 
 
+def merge_results(previous: Sequence[RenderResult], results: Sequence[RenderResult]) -> list[RenderResult]:
+    """以 key 合併先前仍有效的輸出與本次輸出（不修改傳入清單）。
+
+    未在本次輸出的 key，若先前狀態為完成且影片檔仍存在則保留；
+    本次輸出的 key（無論完成、失敗或取消）一律以最新結果覆蓋。
+    """
+    current = {r.key for r in results}
+    earlier = [
+        r
+        for r in previous
+        if r.key not in current
+        and r.status == RenderStatus.DONE
+        and any(f.kind == FileKind.VIDEO and os.path.isfile(f.path) for f in r.files)
+    ]
+    return [*earlier, *results]
+
+
 def _write_summaries(project: Project, results: list[RenderResult], output_dir: Path) -> None:
     """寫 chapters.txt、report.md、cutlist.json、cutlist.csv。寫不出來（例如 CSV 正被 Excel 開著）只加警告。"""
     assert project.outline is not None and project.cutlist is not None
     outline, cutlist = project.outline, project.cutlist
     owner = next(r for r in reversed(results) if r.status == RenderStatus.DONE)
-    current = {r.key for r in results}
     # 只重新輸出其中幾支時，先前輸出、檔案還在的結果仍然有效（精簡版章節要靠它的實測對應）
-    earlier = [
-        r
-        for r in project.last_render
-        if r.key not in current
-        and r.status == RenderStatus.DONE
-        and any(f.kind == FileKind.VIDEO and os.path.isfile(f.path) for f in r.files)
-    ]
-    known = [*earlier, *results]
+    known = merge_results(project.last_render, results)
     chapters = output_dir / CHAPTERS_FILENAME
     # 精簡版有啟用但這次沒有它的實測值時，不要用只有原始影片時間的版本蓋掉先前的檔案
     has_condensed = any(r.key == "condensed" and r.measured for r in known)

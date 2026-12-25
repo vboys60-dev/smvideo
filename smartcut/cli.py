@@ -320,7 +320,7 @@ def _cmd_render(args: argparse.Namespace) -> int:
             results = pipeline.render_all(project, args.only, line, cancel)
         finally:
             line.close()
-    project.last_render = results
+    project.last_render = pipeline.merge_results(project.last_render, results)
     save_project(project, project_path)
 
     labels = {RenderStatus.DONE: "完成", RenderStatus.FAILED: "失敗", RenderStatus.CANCELLED: "已取消"}
