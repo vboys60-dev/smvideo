@@ -145,7 +145,7 @@ Wave 0–3 與聲音修正已合併到 main。下一步是 T50，先向我要 HA
 **目前狀態**
 - `main` = `f0014b8`。沒有開著的 PR。
 - 已合併：PR #9、#10（第 9 節）、#12（空檔 effective，`63fc52e`）、#13（CSV 按鈕，`998be69`）、#14、#15（第 10 節）。
-- 契約版本 **3.0.0**（`CONTRACT_VERSION`）。3.0.0 是依 changelog 的規則把「Gap 依據改為 effective」視為改語意而升 major，如有異議可改為 2.6.0。
+- 契約版本 **3.0.0**（`CONTRACT_VERSION`）。3.0.0 是依 changelog 的規則把「Gap 依據改為 effective」視為改語意而升 major。使用者已決定維持 3.0.0。
 
 **今天的決定與結果**
 - **空檔範圍**：用 `effective`。空檔範圍擴大時，舊決定重設為待定並記 `GAP_RESET`（info）。已合併（PR #12）。
