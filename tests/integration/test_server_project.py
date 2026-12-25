@@ -313,3 +313,63 @@ def test_reveal_commands(monkeypatch, tmp_path):
     monkeypatch.setattr(picker.shutil, "which", lambda name: None)
     with pytest.raises(picker.PickerUnsupported):
         picker.reveal(str(target))
+
+
+# ---------------------------------------------------------------------------
+# 無法存檔的文字與自動存檔失敗
+# ---------------------------------------------------------------------------
+
+
+def _post_raw(api, method, url, body):
+    """httpx 的 json= 會因為 surrogate 編碼失敗，改送 \\ud800 跳脫字元。"""
+    return api.request(method, url, content=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
+
+
+def test_edit_with_lone_surrogate_is_rejected_and_project_unchanged(opened, project_path):  # noqa: F811
+    before = opened.get("/api/project").json()
+    unit = before["outline"]["units"][0]["id"]
+    for method, url, body in (
+        ("PATCH", f"/api/outline/nodes/{unit}", {"title": "壞\ud800"}),
+        ("PATCH", "/api/segments/S0001", {"note": "壞\ud800"}),
+        ("PUT", "/api/student", {**before["student"], "variant_subdir": "壞\ud800"}),
+    ):
+        response = _post_raw(opened, method, url, body)
+        assert response.status_code == 400 and "無法存檔的字元" in response.json()["detail"]["message"], response.text
+    assert opened.get("/api/project").json() == before
+    opened.patch("/api/segments/S0001", json={"note": "正常"})
+    assert opened.post("/api/project/save").status_code == 200
+    assert read_project(project_path).cutlist.segments[0].note == "正常"
+
+
+@pytest.mark.ffmpeg
+def test_new_project_with_lone_surrogate_name_keeps_existing_file(client, inputs, tmp_path):  # noqa: F811
+    request = {**inputs, "output_dir": str(tmp_path / "out"), "name": "第一次"}
+    path = Path(client.post("/api/project/new", json=request).json()["path"])
+    before = path.read_bytes()
+    response = _post_raw(client, "POST", "/api/project/new", {**request, "name": "壞\ud800"})
+    assert response.status_code == 400 and "無法存檔的字元" in response.json()["detail"]["message"]
+    assert path.read_bytes() == before and len(list(path.parent.glob("project.smartcut*.json"))) == 1
+
+
+def test_autosave_survives_value_error(opened, project_path, monkeypatch, caplog):  # noqa: F811
+    from smartcut.server import state as state_mod
+
+    server = opened.app.state.server
+    server.autosave_delay = 60  # 不讓計時器介入，直接呼叫
+    opened.patch("/api/segments/S0001", json={"note": "未存"})
+    original = state_mod.save_project
+
+    def broken(*args):
+        raise ValueError("模擬無法序列化")
+
+    monkeypatch.setattr(state_mod, "save_project", broken)
+    server._autosave()  # 不丟例外
+    assert "自動存檔失敗" in caplog.text
+    response = opened.post("/api/project/save")
+    assert response.status_code == 500 and _code(response) == "SAVE_FAILED"
+    with pytest.raises(ValueError):  # 換專案前的 flush 照樣擋下，不靜默丟掉修改
+        server.flush()
+
+    monkeypatch.setattr(state_mod, "save_project", original)
+    server.flush()  # 修改還在，恢復後可以存
+    assert read_project(project_path).cutlist.segments[0].note == "未存"

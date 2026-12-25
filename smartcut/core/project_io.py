@@ -6,6 +6,7 @@ import copy
 import hashlib
 import json
 import os
+import re
 import shutil
 import tempfile
 from collections.abc import Callable
@@ -20,12 +21,16 @@ from smartcut.core.models import (
     ProjectWarning,
     ProjectWarningCode,
     Span,
+    VideoInput,
 )
 
 PROJECT_FILENAME = "project.smartcut.json"
 
 FINGERPRINT_CHUNK = 1024 * 1024
 """影片指紋取前後各這麼多位元組（PLAN 1.4：大小＋mtime＋前後各 1MB 的 sha1）。"""
+
+_PATH_NODE_ID = re.compile(r"[AU][0-9]{2,}")
+"""主軸與單元的 ID 格式（docs/contracts.md 第 3 節）。這兩種 ID 會進 ``RenderSpec.key``，再變成暫存資料夾名稱。"""
 
 _MIGRATIONS: dict[int, Callable[[dict[str, Any]], dict[str, Any]]] = {}
 """遷移鏈。``_MIGRATIONS[n]`` 把第 n 版的資料轉成第 n+1 版。目前專案檔只有第 1 版，因此沒有任何步驟。"""
@@ -49,13 +54,18 @@ def load_project(path: str | PathLike[str]) -> tuple[Project, list[ProjectWarnin
 
     data, warnings = migrate(raw)
     project = Project.model_validate(data)
+    ensure_serializable(project)
+    if project.outline is not None:
+        for node in (*project.outline.axes, *project.outline.units):
+            if not _PATH_NODE_ID.fullmatch(node.id):
+                raise ValueError(f"大綱節點的 ID 不合法：{node.id!r}")
     base_dir = project_path.parent
 
     video = project.inputs.video
     found = _locate_input("影片", video.path, video.rel_path, base_dir, warnings)
     if found is not None:
         video.path = str(found)
-        if _video_changed(found, video.fingerprint, video.size):
+        if video_changed(video):
             warnings.append(_changed_warning("影片", found))
 
     for label, inp in (("字幕", project.inputs.srt), ("大綱", project.inputs.outline)):
@@ -66,6 +76,14 @@ def load_project(path: str | PathLike[str]) -> tuple[Project, list[ProjectWarnin
                 warnings.append(_changed_warning(label, found))
 
     return project, warnings
+
+
+def ensure_serializable(project: Project) -> None:
+    """專案裡有寫不進 UTF-8 專案檔的文字（不成對的 surrogate）時丟 ValueError。"""
+    try:
+        project.model_dump_json()
+    except ValueError as exc:
+        raise ValueError("內容含有無法存檔的字元（不成對的 surrogate），請移除後再試") from exc
 
 
 def save_project(project: Project, path: str | PathLike[str]) -> None:
@@ -183,24 +201,29 @@ def _locate_input(
 def _changed_warning(label: str, found: Path) -> ProjectWarning:
     return ProjectWarning(
         code=ProjectWarningCode.INPUT_CHANGED,
-        message=f"{label}檔內容與專案記錄不同（可能已被修改），請重新確認：{found}",
+        message=f"{label}檔內容與專案記錄不同（可能已被修改），請重新分析並確認：{found}",
         path=str(found),
     )
 
 
-def _video_changed(found: Path, recorded_fingerprint: str | None, recorded_size: int | None) -> bool:
-    if recorded_fingerprint is not None:
-        return _file_fingerprint(found) != recorded_fingerprint
-    if recorded_size is not None:
-        return found.stat().st_size != recorded_size
+def video_changed(video: VideoInput) -> bool:
+    """影片內容（大小、前後各 1MB）是否和專案記錄不同；檔案要存在。
+
+    指紋的公式含 mtime，所以代入**記錄的** ``mtime_ns`` 重算：只改時間戳記（複製、搬家、touch）不算變更。
+    """
+    path = Path(video.path)
+    if video.fingerprint is not None and video.mtime_ns is not None:
+        return _file_fingerprint(path, video.mtime_ns) != video.fingerprint
+    if video.size is not None:
+        return path.stat().st_size != video.size
     return False
 
 
-def _file_fingerprint(path: Path) -> str:
+def _file_fingerprint(path: Path, mtime_ns: int | None = None) -> str:
     """指紋與快取共用同一個定義（``cache.fingerprint``）。"""
     from smartcut.core.cache import fingerprint
 
-    return fingerprint(path)
+    return fingerprint(path, mtime_ns)
 
 
 def _file_sha1(path: Path) -> str:

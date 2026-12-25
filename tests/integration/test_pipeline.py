@@ -780,3 +780,116 @@ def test_server_memory_with_real_pipeline(lesson: Path) -> None:
     finally:
         process.send_signal(signal.SIGINT)
         process.wait(15)
+
+
+# ---------------------------------------------------------------------------
+# P1：不碰輸出資料夾外的檔案、不覆寫來源、影片換過要重新分析
+# ---------------------------------------------------------------------------
+
+
+def test_render_all_refuses_replaced_video(course: Path, analyzed: Project) -> None:
+    video = course / "課程.mp4"
+    project = confirm(analyzed)
+    os.utime(video, ns=(1, 1))  # 只改時間戳記：照常輸出
+    assert [r.status for r in pipeline.render_all(project, ["unit:U01"])] == ["done"]
+
+    data = bytearray(video.read_bytes())
+    data[-1] ^= 0xFF  # 大小不變
+    video.write_bytes(data)
+    with pytest.raises(ValueError, match="重新分析"):
+        pipeline.render_all(project, ["unit:U02"])
+    assert not list((course / "輸出").rglob("*U02*"))
+
+
+def test_render_all_rejects_video_replaced_between_outputs(monkeypatch, course: Path, analyzed: Project) -> None:
+    video = course / "課程.mp4"
+    replacement = course / "新.mp4"
+    ff("-i", str(video), "-c", "copy", "-metadata", "title=changed", str(replacement))
+    project = confirm(analyzed)
+    original = pipeline.render
+
+    def replace_after_first(spec, ctx, on_progress, cancel):
+        result = original(spec, ctx, on_progress, cancel)
+        if spec.key == "unit:U01":
+            os.replace(replacement, video)
+        return result
+
+    monkeypatch.setattr(pipeline, "render", replace_after_first)
+    results = pipeline.render_all(project, ["unit:U01", "unit:U02"])
+    assert [(r.key, r.status) for r in results] == [("unit:U01", "done"), ("unit:U02", "failed")]
+    assert "重新分析" in (results[1].error or "")
+    assert not list((course / "輸出").rglob("*U02*"))
+
+
+def test_reanalysis_clears_confirmation_and_unblocks(course: Path, analyzed: Project) -> None:
+    project = confirm(analyzed)
+    ff("-i", str(course / "課程.mp4"), "-c", "copy", "-metadata", "title=changed", str(course / "新.mp4"))
+    os.replace(course / "新.mp4", course / "課程.mp4")
+    with pytest.raises(ValueError, match="重新分析"):
+        pipeline.render_all(project, ["unit:U01"])
+    again = pipeline.analyze(project)
+    assert again.review.confirmed_hash is None
+    assert [r.status for r in pipeline.render_all(confirm(again), ["unit:U01"])] == ["done"]
+
+
+def test_render_all_evil_unit_id_deletes_nothing_outside(course: Path, analyzed: Project) -> None:
+    victim = course / "victim"
+    victim.mkdir()
+    (victim / "keep.txt").write_text("keep")
+    evil = "/../../../victim"  # 記憶體中的專案沒有經過 load_project 的 ID 檢查
+    old = analyzed.outline.units[0].id
+    analyzed.outline.units[0].id = evil
+    for segment in analyzed.cutlist.segments:
+        if segment.unit_id == old:
+            segment.unit_id = evil
+    results = pipeline.render_all(confirm(analyzed), [f"unit:{evil}"])
+    assert (victim / "keep.txt").read_text() == "keep"
+    assert [r.status for r in results] == ["failed"]
+
+
+def test_render_all_refuses_symlinked_work_root(course: Path, analyzed: Project, tmp_path: Path) -> None:
+    victim = tmp_path / "victim"
+    victim.mkdir()
+    (victim / "source.mp4").write_text("keep")
+    (course / "輸出").mkdir(exist_ok=True)
+    (course / "輸出" / ".work").symlink_to(victim, target_is_directory=True)
+    with pytest.raises(ValueError, match="符號連結"):
+        pipeline.render_all(confirm(analyzed), ["unit:U01", "unit:U02"])
+    assert (victim / "source.mp4").read_text() == "keep"
+
+
+def test_render_all_unlinks_symlinked_remux_target(course: Path) -> None:
+    ts = course / "課程.ts"
+    ff("-i", str(course / "課程.mp4"), "-c", "copy", str(ts))
+    project = confirm(pipeline.analyze(new_project(course, "課程.ts")))
+    before = ts.read_bytes()
+    work = course / "輸出" / ".work"
+    work.mkdir(parents=True, exist_ok=True)
+    (work / "source.mp4").symlink_to(ts)
+
+    results = pipeline.render_all(project, ["unit:U01", "unit:U02"])
+    assert ts.read_bytes() == before
+    assert [r.status for r in results] == ["done", "done"], [r.error for r in results]
+
+
+@pytest.mark.parametrize(
+    ("field", "original", "summary"),
+    [
+        ("srt", "字幕.srt", "report.md"),
+        ("outline", "大綱.docx", "cutlist.json"),
+    ],
+)
+def test_render_all_never_overwrites_inputs(
+    course: Path, analyzed: Project, field: str, original: str, summary: str
+) -> None:
+    """輸出資料夾就是來源資料夾：精簡版與影片同路徑、字幕或大綱與清單檔同路徑都不覆寫。"""
+    target = course / summary
+    (course / original).rename(target)
+    getattr(analyzed.inputs, field).path = str(target)
+    analyzed.output_dir = str(course)
+    analyzed.outputs.filename_overrides["condensed"] = "課程"
+    before = (course / "課程.mp4").read_bytes(), target.read_bytes()
+    results = pipeline.render_all(confirm(analyzed), ["condensed", "unit:U01"])
+    assert ((course / "課程.mp4").read_bytes(), target.read_bytes()) == before
+    assert {r.key: r.status for r in results} == {"condensed": "failed", "unit:U01": "done"}
+    assert any(summary in w and "覆寫來源檔" in w for r in results for w in r.warnings)

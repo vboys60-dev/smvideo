@@ -364,3 +364,12 @@ def test_render_outputs_go_next_to_project_file(opened, facade, project_path):  
     job = wait_job(opened, opened.post("/api/render", json={}).json()["id"])
     for result in job["result"]["results"]:
         assert all(Path(f["path"]).parent == project_path.parent for f in result["files"])
+
+
+def test_render_refused_when_video_replaced(opened, project_path):  # noqa: F811
+    _confirm(opened)
+    video = project_path.parent.parent / "小法課程.mp4"
+    video.write_bytes(b"x" * (video.stat().st_size + 1))
+    response = opened.post("/api/render", json={})
+    assert response.status_code == 409 and response.json()["detail"]["code"] == "INPUT_CHANGED"
+    assert "重新分析" in response.json()["detail"]["message"]

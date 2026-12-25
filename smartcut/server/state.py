@@ -24,7 +24,7 @@ from smartcut.core.models import (
     ProductEstimate,
     Project,
 )
-from smartcut.core.project_io import save_project
+from smartcut.core.project_io import ensure_serializable, save_project
 
 if TYPE_CHECKING:
     from smartcut.core.audio_scan import PeaksFile
@@ -137,7 +137,8 @@ class ServerState:
             self.generation += 1
 
     def commit(self, project: Project, *, save_now: bool = False) -> None:
-        """換上修改後的專案並排定自動存檔（debounce）。"""
+        """換上修改後的專案並排定自動存檔（debounce）。含有存不進檔案的文字時丟 ValueError，原本的專案不變。"""
+        ensure_serializable(project)
         with self.lock:
             self._project = project
             self._dirty = True
@@ -150,7 +151,7 @@ class ServerState:
                 self._timer.start()
 
     def save_now(self) -> str:
-        """立即存檔，回傳 ``updated_at``。失敗時丟 OSError。"""
+        """立即存檔，回傳 ``updated_at``。失敗時丟 OSError 或 ValueError。"""
         with self.lock:
             project = self.require()
             assert self._path is not None
@@ -164,16 +165,16 @@ class ServerState:
         with self.lock:
             if self._dirty:
                 self._cancel_timer()
-                self._autosave()
+                self._autosave(swallow=(OSError,))  # ValueError 往上丟，擋住換專案，才不會丟掉修改
 
-    def _autosave(self) -> None:
+    def _autosave(self, swallow: tuple[type[Exception], ...] = (OSError, ValueError)) -> None:
         with self.lock:
             if not self._dirty or self._project is None or self._path is None:
                 return
             try:
                 save_project(self._project, self._path)
                 self._dirty = False
-            except OSError:
+            except swallow:
                 log.error("自動存檔失敗：%s", self._path, exc_info=True)
 
     def _cancel_timer(self) -> None:

@@ -32,7 +32,8 @@
   | 404 | `NOT_FOUND` | ID 或檔案不存在 |
   | 409 | `CONFIRM_REQUIRED` | 尚未確認，或確認後又有修改（hash 不一致） |
   | 409 | `HASH_MISMATCH` | `POST /api/confirm` 送的 hash 不是目前的 hash |
-  | 409 | `JOB_RUNNING` | 已有同類工作在執行（分析中不能編輯剪輯清單、渲染中不能再開渲染） |
+  | 409 | `INPUT_CHANGED` | 來源影片內容與分析時不同（v2.5.0）。須重新分析並確認後再輸出 |
+| 409 | `JOB_RUNNING` | 已有同類工作在執行（分析中不能編輯剪輯清單、渲染中不能再開渲染） |
   | 412 | `LLM_UNAVAILABLE` | 沒有安裝 `smartcut[llm]` 或沒有金鑰；或指定的 CLI 未安裝、不支援自動執行 |
   | 416 | — | Range 超出檔案範圍 |
   | 421 | — | Host 不合法 |
@@ -114,7 +115,7 @@ index.html 一律用相對路徑引用。
 | 方法 | 路徑 | 請求 | 回應 | 說明 |
 |---|---|---|---|---|
 | POST | `/api/analyze` | `AnalyzeRequest` | `Job`（202） | 步驟權重：probe 2%、大綱 3%、SRT 2%、關鍵影格 20%、音訊掃描 60%、剪輯清單 13%。完成後專案已更新，`review` 清空。分析或 LLM 工作執行中回 `409 JOB_RUNNING`（LLM 部分 v2.4.0） |
-| POST | `/api/render` | `RenderRequest` | `Job`（202） | 先檢查確認 hash，不一致回 `409 CONFIRM_REQUIRED`。`children` 是各 RenderSpec.key。完成後 `result.results` 是 `RenderResult[]`，也寫入 `project.last_render` |
+| POST | `/api/render` | `RenderRequest` | `Job`（202） | 先檢查來源影片是否與分析時相同（不同回 `409 INPUT_CHANGED`，v2.5.0），再檢查確認 hash，不一致回 `409 CONFIRM_REQUIRED`。`children` 是各 RenderSpec.key。完成後 `result.results` 是 `RenderResult[]`，也寫入 `project.last_render` |
 | GET | `/api/jobs` | — | `Job[]` | 新到舊 |
 | GET | `/api/jobs/{id}` | — | `Job` | 每 500ms 輪詢 |
 | POST | `/api/jobs/{id}/cancel` | — | `Job` | 設定取消；子行程在 2 秒內結束，未完成的輸出會刪除 |

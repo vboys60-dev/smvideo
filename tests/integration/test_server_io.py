@@ -10,6 +10,7 @@ import pytest
 from smartcut.core.llm import client as llm_client
 from smartcut.core.models import ImportReport, Suggestion
 from test_server_support import (  # noqa: F401
+    read_project,
     client,
     example,
     facade,
@@ -176,3 +177,21 @@ def test_io_without_project(client, method, url):  # noqa: F811
     body = {"content": b'{"task": "match", "items": []}'} if method == "post" else {}
     response = client.request(method.upper(), url, **body)
     assert response.status_code == 404 and response.json()["detail"]["code"] == "NO_PROJECT"
+
+
+def test_llm_import_with_lone_surrogate_keeps_project_saveable(opened, project_path):  # noqa: F811
+    payload = _result(opened.get("/api/project").json())
+    good = payload["items"][0]
+    payload["items"] = [{**good, "reason": "壞\ud800"}, good]
+    response = opened.post("/api/llm/import", content=json.dumps(payload).encode())  # \\ud800 跳脫字元
+    assert response.status_code == 200, response.text
+    report = response.json()
+    assert len(report["accepted"]) == 1 and "無法存檔的字元" in report["rejected"][0]["reason"]
+    assert opened.post("/api/project/save").status_code == 200
+    assert read_project(project_path).suggestions[-1].id == report["accepted"][0]["id"]
+
+    bad_key = opened.post("/api/llm/import", content=b'{"task": "match", "items": [], "bad\\ud800": 1}')
+    assert bad_key.status_code == 200, bad_key.text
+    body = bad_key.json()
+    assert body["accepted"] == [] and body["rejected"][0]["field"] is None
+    assert "無法存檔的字元" in body["rejected"][0]["reason"]
