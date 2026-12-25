@@ -288,16 +288,17 @@ Wave 1（T10–T17）已合併，契約 2.1.0（見 `docs/contracts-changelog.md
 ## 12. 交接（2026-12-25 深夜：本輪修復合併與未完成事項）
 
 ### 12.1 目前狀態
-- 分支 `main`，與 `origin/main` 同步於 `0daeda1`。工作區乾淨，沒有殘留 worktree 或 impl 分支。
+- 分支 `main`，與 `origin/main` 同步於 `99a2bef`。工作區乾淨，沒有殘留 worktree 或 impl 分支。
 - 契約：`CONTRACT_VERSION` 3.2.0，`PROJECT_SCHEMA_VERSION` 1。舊版程式打不開 3.2.0 的專案（`extra_forbidden`），README 與 changelog 已說明。
 - 測試基準（目前）：
-  - unit＋integration：1349 通過、22 略過
+  - unit＋integration：1351 通過、1 略過（`99a2bef` 後，`-m "not slow and not e2e"`）
   - e2e：35 通過、1 xfail
   - slow：20 通過、1 略過（略過的是需要 Linux `/proc` 的記憶體測試，Mac 上未驗證）
   - 前端 `smartcut/web/test.html`：38 通過
   - `contracts/generate_schemas.py --check`：OK，40 個檔案皆為最新
 
 ### 12.2 本輪合併的項目（新到舊）
+- `99a2bef` 「需要重新分析」補兩個觸發條件：`settings.snap` 算進分析參數（`routes_edit._analysis_params`）；專案已有剪輯清單時換了 SRT，設旗標並清掉舊確認（`state.load_cues`）。新增 2 個測試。已 push 到 `origin/main`。
 - `0daeda1` 精華少 2 格（項目 1）：根因是 open-GOP 來源切片時，`-ss` 跳到較晚的關鍵影格。`_encode_all` 改為兩段式 seek，輸入端提早 16 格（`REENCODE_PREROLL_FRAMES`），輸出端精確裁切。真實專案以 h264_videotoolbox 與 libx264 重跑，皆為 12641 格，狀態 done。±1 容許值、`_verify`、copy 模式都未改。
 - `1b3307c`、`9459212` 「需要重新分析」的低嚴重度修正：render.js 收到 `REANALYZE_REQUIRED` 時先取消勾選再重新載入，畫面只顯示「需要先重新分析」；README 補上學生版編註與「讀不到字幕」兩種觸發條件。
 - `aead83f`、`b8a9699` 「需要重新分析」旗標（項目 2，契約 3.2.0）：旗標存進專案檔。設定與大綱編輯時設旗標；只有分析成功套用才清除；一般編輯、失敗或取消都不清。`/api/confirm` 與 CLI 自動確認回 409 `REANALYZE_REQUIRED`。改分析參數時會清空舊確認，使 `/api/render` 也被擋下。
@@ -305,11 +306,11 @@ Wave 1（T10–T17）已合併，契約 2.1.0（見 `docs/contracts-changelog.md
 - 之前已合併的批次一、E、A：見 §9、§10、§11。
 
 ### 12.3 尚未完成／需要注意
-- **真實專案的精華仍是 failed**：需要重新輸出一次，確認 12641 格、狀態 done。
-- **修正前的重新編碼成品可能有 1 格誤差**（開頭少 1 格、結尾多 1 格，總數正確但內容錯一格）：建議重新輸出。
-- **`settings.snap` 與換 SRT 檔不設旗標**：目前列為已知限制，是否納入需要使用者決定。
+- **已完成（2026-12-25 20:08）**：小法拜師專案的精華已重新輸出，狀態 done，影片 12641 格（ffprobe 確認），無警告。輸出在專案的 `_剪輯輸出/` 資料夾。
+- **其他重新編碼的成品仍可能是修正前的**：精華已重出，但章節短片與單元片段是否含修正前的 1 格誤差尚未確認，未重新輸出。建議需要時一併重出。
+- **已解決**：`settings.snap` 與換 SRT 檔現在會設旗標（`99a2bef`）。
 - **文件條件不完整**：`docs/api.md` 第 94 行與本檔 §11 附近的觸發條件只寫「沒有快取」，沒有列出學生版編註、讀不到字幕、主軸單元。
-- **本檔 §11 的測試數字與 main 版本已過時**：目前 unit＋integration 為 1349，main 為 `0daeda1`。
+- **本檔 §11 的測試數字與 main 版本已過時**：目前 unit＋integration 為 1351，main 為 `99a2bef`。
 - **copy 模式多段串接**：可能在接點破圖（出現 `Could not find ref with POC`）。只用簡化指令觀察，未用播放器確認，也未跑 smartcut 完整流程。
 - **mock 的 `patchOutlineNode`**：不模擬「沒有靜音快取或讀不到字幕」的情況，與伺服器有既有差異。
 - **mock 的順序斷言**：「通用重新載入訊息不會短暫出現」尚未用 MutationObserver 之類的方式斷言。
@@ -327,8 +328,9 @@ Wave 1（T10–T17）已合併，契約 2.1.0（見 `docs/contracts-changelog.md
 - 只有使用者能拍板的項目才列出選項，Opus 給建議。
 
 ### 12.5 建議的下一步
-1. 重新輸出小法拜師專案的精華，確認 12641 格且狀態為 done。
-2. 修正 §11 與 `docs/api.md` 第 94 行的觸發條件描述與測試數字。
-3. 決定 `settings.snap` 是否納入旗標。
-4. 用播放器確認 copy 模式的接點，決定是否另立項目。
-5. 決定是否刪除 `scratchpad/diag_frames/` 與 `real_vt/`。
+1. ✅ 小法拜師專案的精華已重出（12641 格、done）。
+2. ⬜ 修正 §11 與 `docs/api.md` 第 94 行的觸發條件描述與測試數字。
+3. ✅ `settings.snap` 已納入旗標（`99a2bef`）。
+4. ⬜ 用播放器確認 copy 模式的接點，決定是否另立項目。
+5. ⬜ 決定是否刪除 `scratchpad/diag_frames/` 與 `real_vt/`（精華已確認，可以再決定）。
+6. ⬜ 需要時重出章節短片與單元片段，確認沒有修正前的 1 格誤差。
