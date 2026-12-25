@@ -135,9 +135,10 @@ export function createHttpApi({ baseUrl = "", fetchImpl } = {}) {
 
     // 匯出匯入與 LLM
     exportCsvUrl: () => `${baseUrl}/api/export/cutlist.csv`,
-    importCsv: (text, { dryRun = false } = {}) =>
+    // data：File／Blob（原始位元組，由伺服器判斷編碼）或字串
+    importCsv: (data, { dryRun = false } = {}) =>
       call("POST", `/api/import/cutlist.csv?dry_run=${dryRun ? 1 : 0}`, {
-        body: text,
+        body: data,
         headers: { "Content-Type": "text/csv" },
       }),
     llmExport: (task) => get(`/api/llm/export?task=${id(task)}`),

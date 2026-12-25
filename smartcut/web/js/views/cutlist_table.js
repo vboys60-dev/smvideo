@@ -325,11 +325,11 @@ export function mount(el, ctx) {
     "匯入 CSV",
   );
 
+  // 直接把 File 原樣送給伺服器解碼（UTF-8 或 Big5／CP950）；不能用 file.text()，那會以 UTF-8 解讀 Big5 檔
   async function importCsvFile(file) {
-    const text = await file.text();
     let preview;
     try {
-      preview = await api.importCsv(text, { dryRun: true });
+      preview = await api.importCsv(file, { dryRun: true });
     } catch (error) {
       toastError(error, "CSV 檢查失敗");
       return;
@@ -346,7 +346,7 @@ export function mount(el, ctx) {
     });
     if (!ok) return;
     try {
-      await api.importCsv(text);
+      await api.importCsv(file);
       await store.reload();
       toast(`已套用 ${changed} 項變更`);
     } catch (error) {
