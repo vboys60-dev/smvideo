@@ -70,6 +70,8 @@ class _Planned:
     # 精簡版的刪除清單 (ID, 區間)；None 表示以「片段之間的空隙」當作刪除
     deletions: list[tuple[str | None, Span]] | None = None
     notes: tuple[str, ...] = ()
+    # copy 模式實際切到的範圍不可以碰到這些區間（精華：使用者已套用的刪除）
+    protected: tuple[Span, ...] = ()
 
 
 @dataclass(slots=True)
@@ -319,9 +321,12 @@ class _Planner:
         rest = sorted((c for c in chosen.values() if c.id not in ids), key=lambda c: (c.effective.start_ms, c.id))
         ids += [c.id for c in rest]
 
+        # 只扣使用者親自按「套用」的刪除；未審核的（含待定的靜音）不動
+        removed = [r.span for r in self.cutlist.removals if r.decision == Decision.APPLY]
         drafts: list[_Draft] = []
         used: list[Span] = []
         overlapped: list[str] = []
+        emptied: list[str] = []
         for candidate_id in ids:
             candidate = chosen[candidate_id]
             span = intervals.clip(candidate.effective, 0, self.duration)
@@ -329,18 +334,22 @@ class _Planner:
                 continue
             if intervals.intersect([span], used):
                 overlapped.append(candidate_id)
+            if not intervals.subtract([span], removed):
+                emptied.append(candidate_id)
             labels = highlight_labels(candidate, self.cutlist.segments)
-            for part in self.tidy(intervals.subtract([span], used + self.cut)):
+            for part in self.tidy(intervals.subtract([span], used + self.cut + removed)):
                 drafts.append(_Draft(part, labels, (candidate_id,)))
             used.append(span)
         if not drafts:
             return None
         notes = (f"精華片段 {'、'.join(overlapped)} 和排在前面的片段重疊，重疊部分只播放一次",) if overlapped else ()
+        if emptied:
+            notes += (f"精華片段 {'、'.join(emptied)} 的內容已全部被你套用的刪除扣掉，沒有輸出",)
         mid = [i for i in ids if (u := chosen[i].user) and snap.assert_no_mid_cue([u.start_ms, u.end_ms], self.groups)]
         if mid:
             notes += (f"精華片段 {'、'.join(mid)} 的切點落在句子中間",)
         title = f"{self._video_stem()} 重點精華"
-        return _Planned("highlights", Product.HIGHLIGHTS, title, drafts, notes=notes)
+        return _Planned("highlights", Product.HIGHLIGHTS, title, drafts, notes=notes, protected=tuple(removed))
 
     def _video_stem(self) -> str:
         return Path(self.project.inputs.video.path).stem
@@ -377,7 +386,8 @@ class _Planner:
                 spans.append(span)
                 seg_ids.add(seg.id)
                 covered.add(seg.item_id)
-                if seg.user is None:  # 和相鄰段落重疊的部分，不論一般版分給誰，學生版一律剪掉
+                # 和相鄰段落重疊的部分，不論一般版分給誰，學生版一律剪掉；調過又調回原位視同沒調過
+                if seg.effective == seg.snapped:
                     spans.extend(o.original for o in seg.overlap)
                 # 鎖定之後大綱時間又改過：新的時間也剪
                 ranges = items[seg.item_id].ranges if seg.item_id in items else []
@@ -548,6 +558,9 @@ def _pieces(
     reach = [Span(start_ms=s.start_ms, end_ms=s.end_ms + tail) for s in actual]
     if planner.cut and (not keyframes or intervals.intersect(reach, planner.cut)):
         warnings.append("copy 模式的關鍵影格切點可能帶到學生版要剪掉的內容，本支改用重新編碼")
+        return EncodeMode.REENCODE, plain, warnings
+    if planned.protected and (not keyframes or intervals.intersect(reach, planned.protected)):
+        warnings.append("copy 模式的關鍵影格切點可能帶回你已套用刪除的內容，本支改用重新編碼")
         return EncodeMode.REENCODE, plain, warnings
     if not keyframes:
         warnings.append("沒有關鍵影格資料，copy 模式的切點未調整，實際內容與長度可能有出入")

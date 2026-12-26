@@ -419,8 +419,21 @@
       },
       {
         "src_start_ms": 1659000,
-        "src_end_ms": 1728500,
+        "src_end_ms": 1690500,
         "planned_start_ms": 1659000,
+        "labels": {
+          "axis_id": "A01",
+          "unit_id": "U09",
+          "item_id": "U09-02"
+        },
+        "origin_ids": [
+          "H011"
+        ]
+      },
+      {
+        "src_start_ms": 1694000,
+        "src_end_ms": 1728500,
+        "planned_start_ms": 1694000,
         "labels": {
           "axis_id": "A01",
           "unit_id": "U09",
@@ -444,7 +457,7 @@
         ]
       }
     ],
-    "expected_duration_ms": 412500,
+    "expected_duration_ms": 409000,
     "est_seconds": 92.5,
     "subtitle": {
       "sidecar_srt": true,

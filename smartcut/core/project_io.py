@@ -17,6 +17,7 @@ from typing import Any
 
 from smartcut.core.models import (
     PROJECT_SCHEMA_VERSION,
+    Flag,
     Project,
     ProjectWarning,
     ProjectWarningCode,
@@ -300,6 +301,7 @@ def compute_confirm_hash(project: Project) -> str:
     """確認雜湊：所有影響輸出的欄位正規化後的 sha1 hex。
 
     包含：cutlist 各項的實際生效範圍與決定（Segment.effective、Gap.decision、Removal.span／decision）、
+    Segment 影響學生版的欄位（有無手動範圍、locked、snapped、outline、range_index、overlap 的 original、是否 ORPHAN）、
     selections、highlights（selected、effective、order）、student、outputs、typos 的修正
     （decision、fixed_text）、settings 中影響輸出的部分（snap、silence、title_track、encode、heuristics.unreviewed_policy）、
     outline 中使用者改過的標題、時間、主軸對應的單元（unit_nos）與有無學生版編註（student_note），
@@ -361,6 +363,13 @@ def _cutlist_part(project: Project) -> dict[str, Any] | None:
                 "item_id": s.item_id,
                 "axis_ids": list(s.axis_ids),
                 "effective": _span(s.effective),
+                "user": s.user is not None,
+                "locked": s.locked,
+                "snapped": _span(s.snapped),
+                "outline": _span(s.outline),
+                "range_index": s.range_index,
+                "overlap": [_span(o.original) for o in s.overlap],
+                "orphan": Flag.ORPHAN in s.flags,
             }
             for s in cutlist.segments
         ],

@@ -20,7 +20,9 @@ import pytest
 from smartcut.core import project_io as pio
 from smartcut.core.models import (
     Decision,
+    Flag,
     GapDecision,
+    OverlapInfo,
     PolicyAction,
     Product,
     Project,
@@ -461,6 +463,37 @@ def _shift_segment(p: Project) -> None:
     seg.user = Span(start_ms=eff.start_ms, end_ms=eff.end_ms + 1)
 
 
+def _user_equals_snapped(p: Project) -> None:
+    seg = next(s for s in p.cutlist.segments if s.user is None)
+    seg.user = seg.snapped.model_copy()
+
+
+def _lock_segment(p: Project) -> None:
+    p.cutlist.segments[0].locked = not p.cutlist.segments[0].locked
+
+
+def _move_snapped(p: Project) -> None:
+    seg = p.cutlist.segments[0]
+    seg.user = seg.effective  # 生效範圍不變
+    seg.snapped = Span(start_ms=seg.snapped.start_ms, end_ms=seg.snapped.end_ms + 1)
+
+
+def _move_outline(p: Project) -> None:
+    seg = p.cutlist.segments[0]
+    seg.outline = Span(start_ms=seg.outline.start_ms, end_ms=seg.outline.end_ms + 1)
+
+
+def _add_overlap(p: Project) -> None:
+    seg = p.cutlist.segments[0]
+    other = p.cutlist.segments[1]
+    seg.overlap = [*seg.overlap, OverlapInfo(with_=other.id, original=seg.snapped, boundary_ms=0, assigned="other")]
+
+
+def _orphan_segment(p: Project) -> None:
+    seg = p.cutlist.segments[0]
+    seg.flags = [*seg.flags, Flag.ORPHAN]
+
+
 def _flip_selection(p: Project) -> None:
     uid = _first_unit_id(p)
     p.selections.unit_clips[uid] = not p.selections.unit_clips.get(uid, True)
@@ -551,6 +584,12 @@ def _edit_item_student_note(p: Project) -> None:
 
 AFFECTING: dict[str, Callable[[Project], None]] = {
     "cutlist segment effective": _shift_segment,
+    "segment user equals snapped": _user_equals_snapped,
+    "segment locked": _lock_segment,
+    "segment snapped": _move_snapped,
+    "segment outline": _move_outline,
+    "segment overlap": _add_overlap,
+    "segment orphan": _orphan_segment,
     "gap decision": _flip_gap,
     "removal decision": _flip_removal,
     "selections": _flip_selection,
@@ -665,6 +704,16 @@ def test_unrelated_change_keeps_hash(base: Project, name: str) -> None:
     changed = base.model_copy(deep=True)
     UNAFFECTING[name](changed)
     assert pio.compute_confirm_hash(changed) == before
+
+
+def test_hash_covers_snapped_when_user_range_is_set(base: Project) -> None:
+    """手動範圍沒動、只有 snapped 變：生效範圍相同，學生版規劃仍可能不同。"""
+    _lock_segment(base)
+    base.cutlist.segments[0].user = base.cutlist.segments[0].effective
+    before = pio.compute_confirm_hash(base)
+    changed = base.model_copy(deep=True)
+    _move_snapped(changed)
+    assert pio.compute_confirm_hash(changed) != before
 
 
 def test_hash_ignores_ui_even_with_big_change(base: Project) -> None:

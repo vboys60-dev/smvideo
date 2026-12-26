@@ -609,6 +609,20 @@ def test_student_cut_takes_whole_overlap():
     assert times(plan(project)["condensed:student"])[0] == (0, 40)
 
 
+def test_student_cut_when_adjusted_back_to_auto():
+    """切點調過又調回原位視同沒調過；真的不同才照使用者的範圍。"""
+    project = student_project()
+    cut = next(s for s in project.cutlist.segments if s.item_id == "U01-02")
+    cut.snapped = span(35, 60)
+    cut.overlap = [OverlapInfo(with_="S0001", original=span(25, 35), boundary_ms=35_000, assigned="other")]
+    untouched = times(plan(project)["condensed:student"])
+    cut.user = span(35, 60)
+    assert times(plan(project)["condensed:student"]) == untouched
+    assert untouched[0] == (0, 25)
+    cut.user = span(35, 59)
+    assert times(plan(project)["condensed:student"])[0] == (0, 35)
+
+
 def test_student_cut_adds_new_time_of_locked_segment():
     project = student_project()
     cut = next(s for s in project.cutlist.segments if s.item_id == "U01-02")
@@ -617,6 +631,63 @@ def test_student_cut_adds_new_time_of_locked_segment():
     assert not intervals.intersect(
         [Span(start_ms=p.src_start_ms, end_ms=p.src_end_ms) for p in plan(project)["condensed:student"].pieces], [span(30, 80)]
     )
+
+
+def test_highlights_drop_only_applied_removals():
+    project = make_project()
+    project.highlights.candidates = [candidate(1, 10, 50)]
+    project.cutlist.removals = [
+        removal(1, 20, 23, decision=Decision.APPLY),
+        removal(2, 25, 28),  # 待定靜音
+        removal(3, 30, 32, RemovalKind.RESTART),  # 待定口誤
+        removal(4, 35, 37, RemovalKind.MANUAL),  # 待定手動
+        removal(5, 40, 42, decision=Decision.REJECT),
+    ]
+    spec = plan(project)["highlights"]
+    assert times(spec) == [(10, 20), (23, 50)]
+    first, second = spec.pieces
+    assert (first.labels, first.origin_ids) == (second.labels, second.origin_ids)
+    assert not any("扣掉" in w for w in spec.warnings)
+
+    # 整段扣光：有提示；同一刪除可以跨兩個候選
+    project.highlights.candidates = [candidate(1, 10, 20), candidate(2, 25, 35), candidate(3, 40, 50)]
+    project.cutlist.removals = [removal(1, 15, 36, decision=Decision.APPLY)]
+    spec = plan(project)["highlights"]
+    assert times(spec) == [(10, 15), (40, 50)]
+    assert "精華片段 H002 的內容已全部被你套用的刪除扣掉，沒有輸出" in spec.warnings
+    project.cutlist.removals = [removal(1, 0, 60, decision=Decision.APPLY)]
+    assert "highlights" not in plan(project)
+
+    # 學生版剪除和已套用的刪除同時生效
+    project = student_project()
+    project.highlights.candidates = [candidate(1, 40, 80)]
+    project.cutlist.removals = [removal(1, 65, 67, decision=Decision.APPLY)]
+    assert times(plan(project)["highlights:student"]) == [(60, 65), (67, 80)]
+
+
+@pytest.mark.parametrize(
+    ("start", "cut", "keyframes", "decision", "expected"),
+    [
+        (10.3, (9.9, 10.2), every(3), Decision.APPLY, EncodeMode.REENCODE),  # 關鍵影格 9 會帶回
+        (10.3, (5, 6), every(3), Decision.APPLY, EncodeMode.COPY),
+        (12, (11, 12), every(3), Decision.APPLY, EncodeMode.COPY),  # 起點就是關鍵影格
+        (12, (20.2, 21), every(3), Decision.APPLY, EncodeMode.REENCODE),  # copy 片尾多帶
+        (12, (100, 101), every(3), Decision.APPLY, EncodeMode.COPY),
+        (12, (100, 101), None, Decision.APPLY, EncodeMode.REENCODE),
+        (10.3, (9.9, 10.2), every(3), Decision.PENDING, EncodeMode.COPY),
+    ],
+)
+def test_highlights_copy_never_brings_back_applied_removals(start, cut, keyframes, decision, expected):
+    project = make_project()
+    project.highlights.candidates = [candidate(1, start, 20)]
+    project.cutlist.removals = [removal(1, *cut, decision=decision)]
+    for product in (Product.HIGHLIGHTS, Product.CONDENSED):
+        project.outputs.products[product] = ProductOutput(encode=EncodeMode.COPY)
+    specs = {s.key: s for s in plan_outputs(project, make_cues(), keyframes)}
+    spec = specs["highlights"]
+    assert spec.encode == expected
+    assert any("已套用刪除" in w for w in spec.warnings) == (expected == EncodeMode.REENCODE)
+    assert specs["condensed"].encode == EncodeMode.COPY  # 精簡版不受影響
 
 
 def test_highlight_cut_inside_sentence_is_reported():
