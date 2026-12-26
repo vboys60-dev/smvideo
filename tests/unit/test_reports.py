@@ -9,7 +9,10 @@ import pytest
 
 from smartcut.core.models import (
     Decision,
+    Flag,
     GapDecision,
+    Issue,
+    IssueSeverity,
     MeasuredPiece,
     PieceLabels,
     Project,
@@ -115,7 +118,8 @@ def test_report_deleted_total_counts_applied_and_policy_applied(project: Project
 def test_report_pending_items_and_typos(project: Project, tmp_path: Path) -> None:
     text = _report(project, [], tmp_path)
     pending = _section(text, "## 待確認項目")
-    assert "段落 S0017" in pending  # PENDING_REVIEW
+    assert "段落 S0017" not in pending  # PENDING_REVIEW 已由 I002 列出
+    assert "清單提示 I002" in pending and "（S0017）" in pending
     assert "空檔 G001" in pending  # 未決定的空檔
     assert "刪除候選 R0005" in pending  # 未審核、依設定保留
     assert "錯字 T002" in pending  # 待確認的錯字
@@ -123,6 +127,60 @@ def test_report_pending_items_and_typos(project: Project, tmp_path: Path) -> Non
     typos = _section(text, "## 錯字修正")
     assert "修正 1 處" in typos and "略過 1 處" in typos and "待確認 1 處" in typos
     assert "T001" in typos and "法符 → 法服" in typos
+
+
+def test_report_counts_pending_manual_removal(project: Project, tmp_path: Path) -> None:
+    rem = project.cutlist.removals[0].model_copy(
+        update={"kind": RemovalKind.MANUAL, "span": Span(start_ms=10_000, end_ms=20_000), "decision": Decision.PENDING}
+    )
+    cutlist = project.cutlist.model_copy(update={"removals": [rem], "gaps": []})
+    text = _report(project.model_copy(update={"cutlist": cutlist}), [], tmp_path)
+    assert "刪掉的總時間（合併重疊後）：**00:00:10.000**" in text
+    assert "| 未審核，依設定套用 | 1 | 00:00:10.000 |" in text
+    assert f"| {rem.id} | 手動 | 00:00:10.000 | 00:00:20.000 | 00:00:10.000 | 未審核，依設定套用 |" in text
+
+
+def test_report_excludes_orphans(project: Project, tmp_path: Path) -> None:
+    segs = project.cutlist.segments
+    orphan = segs[0].model_copy(update={"flags": [Flag.ORPHAN]})
+    cutlist = project.cutlist.model_copy(
+        update={
+            "segments": [orphan, *segs[1:]],
+            "issues": [*project.cutlist.issues, Issue(id="I099", severity=IssueSeverity.INFO, code="ORPHAN", message="孤兒段落", refs=[orphan.id])],
+        }
+    )
+    text = _report(project.model_copy(update={"cutlist": cutlist}), [], tmp_path)
+    live_total = sum(s.effective.duration_ms for s in segs[1:])
+    assert f"內容段落：{len(segs) - 1} 段，合計 {format_clock(live_total, 3)}（另有 1 段對應的大綱已不存在，未計入）" in text
+    section = _section(text, "## 各段長度")
+    assert f"| {orphan.id} |" not in section
+    total_row = next(line for line in section.splitlines() if line.startswith("| 合計 |"))
+    assert total_row.split("|")[6].strip() == format_clock(live_total, 3)
+    assert f"I099 [info] ORPHAN：孤兒段落（{orphan.id}）" in _section(text, "## 剪輯清單提示")
+
+
+def test_report_pending_items_listed_once(project: Project, tmp_path: Path) -> None:
+    # 一個待確認 Issue 涉及兩段 PENDING_REVIEW：只算一次、只列一次
+    seg2 = project.cutlist.segments[17].model_copy(update={"flags": [Flag.PENDING_REVIEW]})  # S0018
+    segments = list(project.cutlist.segments)
+    segments[17] = seg2
+    issue = Issue(id="I009", severity=IssueSeverity.PENDING, code="OVERLAP_PENDING", message="重疊待確認", refs=["S0017", "S0018"])
+    cutlist = project.cutlist.model_copy(update={"segments": segments, "issues": [*project.cutlist.issues, issue]})
+    text = _report(project.model_copy(update={"cutlist": cutlist}), [], tmp_path)
+    pending = _section(text, "## 待確認項目")
+    assert pending.count("I009") == 1
+    assert "段落 S0017" not in pending and "段落 S0018" not in pending
+    assert "G001" in pending and pending.count("G001") == 1  # 空檔只列一次（GAP_PENDING 的 Issue 不另列）
+    lines = [line for line in pending.splitlines() if line.startswith("- ")]
+    assert f"待確認項目：{len(lines)} 項" in text
+    # 沒有對應 Issue 的 PENDING_REVIEW 段落仍要列出
+    issues = [i for i in project.cutlist.issues if i.severity != IssueSeverity.PENDING]
+    cutlist = project.cutlist.model_copy(update={"issues": issues})
+    text = _report(project.model_copy(update={"cutlist": cutlist}), [], tmp_path)
+    pending = _section(text, "## 待確認項目")
+    assert pending.count("段落 S0017") == 1
+    lines = [line for line in pending.splitlines() if line.startswith("- ")]
+    assert f"待確認項目：{len(lines)} 項" in text
 
 
 def test_report_outline_issues_and_review_notes(project: Project, tmp_path: Path) -> None:

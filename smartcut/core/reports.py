@@ -3,6 +3,7 @@
 刪除的計算方式（report 與章節共用）：
 - 「已套用」：removal.decision=apply；gap.decision=delete。
 - 「未審核，依設定套用」：decision=pending，且 ``Settings.heuristics.unreviewed_policy`` 對應的值為 apply。
+  手動刪除（kind=manual）的待定項目一律視為套用（輸出時實際就是這樣做），不看設定。
   章節短片不納入未決定的空檔（Q3），這裡的空檔規則只用在精簡版的刪除統計。
 - 其他（拒絕、待確認且設定為保留、合併、獨立）不計入刪除總時間。
 
@@ -106,6 +107,7 @@ def _policy_action(policy: UnreviewedPolicy, kind: str) -> PolicyAction:
         RemovalKind.RESTART.value: policy.restart,
         RemovalKind.REPEAT.value: policy.repeat,
         RemovalKind.OFFTOPIC.value: policy.offtopic,
+        RemovalKind.MANUAL.value: PolicyAction.APPLY,  # 待定的手動刪除一律視為套用
     }
     return mapping.get(kind, PolicyAction.KEEP)
 
@@ -259,13 +261,40 @@ def write_report(project: Project, results: Sequence[RenderResult], path: str | 
     pending = [c for c in cuts if c.state in _PENDING_STATES]
     removed_ms = total_ms(c.span for c in effective)
     media_ms = project.media.duration_ms if project.media is not None else 0
-    seg_total = sum(s.effective.duration_ms for s in cutlist.segments)
+    live = [s for s in cutlist.segments if Flag.ORPHAN not in s.flags]
+    orphan_count = len(cutlist.segments) - len(live)
+    seg_total = sum(s.effective.duration_ms for s in live)
     typo_fixed = [t for t in project.typos if t.decision == TypoDecision.FIXED and t.fixed_text is not None]
     typo_pending = [t for t in project.typos if t.decision == TypoDecision.PENDING]
     typo_ignored = [t for t in project.typos if t.decision == TypoDecision.IGNORED]
-    pending_issues = [i for i in cutlist.issues if i.severity == IssueSeverity.PENDING]
-    flagged_pending = [s for s in cutlist.segments if Flag.PENDING_REVIEW in s.flags]
-    pending_count = len(pending) + len(pending_issues) + len(flagged_pending) + len(typo_pending)
+    # GAP_PENDING 的空檔本身已列在待確認；Issue 的 refs 指到的段落只列 Issue 一次。
+    pending_issues = [i for i in cutlist.issues if i.severity == IssueSeverity.PENDING and i.code != "GAP_PENDING"]
+    issue_refs = {ref for i in pending_issues for ref in i.refs}
+    flagged_pending = [s for s in live if Flag.PENDING_REVIEW in s.flags and s.id not in issue_refs]
+    pending_lines = [
+        f"段落 {s.id}（{s.unit_id} {s.item_id or ''}）：{', '.join(f.value for f in s.flags)}，"
+        f"範圍 {_t(s.effective.start_ms)}–{_t(s.effective.end_ms)}"
+        for s in flagged_pending
+    ]
+    pending_lines += [
+        f"刪除候選 {c.id}（{_KIND_LABELS.get(c.kind, c.kind)}）：{_t(c.span.start_ms)}–{_t(c.span.end_ms)}，"
+        f"{c.state}，{c.detail}"
+        for c in pending
+        if c.kind != "gap"
+    ]
+    pending_lines += [
+        f"空檔 {c.id}：{_t(c.span.start_ms)}–{_t(c.span.end_ms)}，{c.state}，字幕：{c.detail}"
+        for c in pending
+        if c.kind == "gap"
+    ]
+    pending_lines += [
+        f"錯字 {t.id}（字幕 {t.cue_id}）：{t.original} → {t.suggestion or '（無建議）'}，{t.reason}"
+        for t in typo_pending
+    ]
+    pending_lines += [
+        f"清單提示 {i.id}：{i.message}" + (f"（{', '.join(i.refs)}）" if i.refs else "") for i in pending_issues
+    ]
+    pending_count = len(pending_lines)
     chapters_has_cond, cond_chapters, orig_chapters = _chapter_blocks(results, outline) if outline else (False, "", "")
     review_text = (
         f"已於 {project.review.confirmed_at} 確認"
@@ -280,7 +309,8 @@ def write_report(project: Project, results: Sequence[RenderResult], path: str | 
         f"- 影片：{Path(project.inputs.video.path).name}（長度 {_t(media_ms)}）",
         f"- 剪輯清單產生時間：{cutlist.generated_at}",
         f"- 審核狀態：{review_text}",
-        f"- 內容段落：{len(cutlist.segments)} 段，合計 {_t(seg_total)}",
+        f"- 內容段落：{len(live)} 段，合計 {_t(seg_total)}"
+        + (f"（另有 {orphan_count} 段對應的大綱已不存在，未計入）" if orphan_count else ""),
         f"- 刪掉的總時間：{_t(removed_ms)}（占影片 {_pct(removed_ms, media_ms)}）",
         f"- 待確認項目：{pending_count} 項",
         f"- 錯字：已修正 {len(typo_fixed)} 處，待確認 {len(typo_pending)} 處，略過 {len(typo_ignored)} 處",
@@ -292,7 +322,7 @@ def write_report(project: Project, results: Sequence[RenderResult], path: str | 
     # --- 各段長度 ---
     titles = {item.id: one_line(item.title) for u in outline.units for item in u.items} if outline else {}
     seg_rows = []
-    for seg in cutlist.segments:
+    for seg in live:
         item_label = f"{seg.item_id or ''} {titles.get(seg.item_id or '', '')}".strip() or "（單元範圍）"
         flags = ", ".join(f.value for f in seg.flags)
         seg_rows.append(
@@ -339,27 +369,6 @@ def write_report(project: Project, results: Sequence[RenderResult], path: str | 
     ]
 
     # --- 待確認項目 ---
-    pending_lines = [
-        f"段落 {s.id}（{s.unit_id} {s.item_id or ''}）：{', '.join(f.value for f in s.flags)}，"
-        f"範圍 {_t(s.effective.start_ms)}–{_t(s.effective.end_ms)}"
-        for s in flagged_pending
-    ]
-    pending_lines += [
-        f"刪除候選 {c.id}（{_KIND_LABELS.get(c.kind, c.kind)}）：{_t(c.span.start_ms)}–{_t(c.span.end_ms)}，"
-        f"{c.state}，{c.detail}"
-        for c in pending
-        if c.kind != "gap"
-    ]
-    pending_lines += [
-        f"空檔 {c.id}：{_t(c.span.start_ms)}–{_t(c.span.end_ms)}，{c.state}，字幕：{c.detail}"
-        for c in pending
-        if c.kind == "gap"
-    ]
-    pending_lines += [
-        f"錯字 {t.id}（字幕 {t.cue_id}）：{t.original} → {t.suggestion or '（無建議）'}，{t.reason}"
-        for t in typo_pending
-    ]
-    pending_lines += [f"清單提示 {i.id}：{i.message}" for i in pending_issues]
     lines += ["## 待確認項目", "", *_bullets(pending_lines), ""]
 
     # --- 大綱疑點 ---
