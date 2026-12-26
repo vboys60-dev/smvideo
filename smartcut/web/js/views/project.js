@@ -182,7 +182,10 @@ function build(ctx) {
   const cancelButton = progress.el.querySelector(".c-progress-cancel");
 
   function showJob(job) {
-    if (job.kind !== "analyze") return;
+    if (job.kind !== "analyze") {
+      refreshAll();
+      return;
+    }
     analyzeJobId = job.id;
     progress.el.hidden = false;
     cancelButton.disabled = false;
@@ -255,7 +258,11 @@ function build(ctx) {
         await store.newProject({ ...request, discard_unsaved: true });
       }
       if (signal.aborted) return;
-      await store.startAnalyze({ keep_edits: true });
+      try {
+        await store.startAnalyze({ keep_edits: true });
+      } catch (error) {
+        toastError(error, "專案已建立，但無法開始分析");
+      }
     } catch (error) {
       toastError(error, "建立專案失敗");
     } finally {
@@ -497,10 +504,12 @@ function build(ctx) {
     const p = project();
     const busy = creating || uploading > 0;
     const job = analyzing();
+    const rendering = Boolean(store.activeJob("render"));
 
     createButton.disabled = busy || job;
     createButton.textContent = creating ? "建立中…" : "建立專案並分析";
-    reanalyzeButton.disabled = !p || busy || job;
+    reanalyzeButton.disabled = !p || busy || job || rendering;
+    reanalyzeButton.title = rendering ? "輸出進行中，完成或取消後才能重新分析" : "";
     openFileButton.disabled = busy || job;
     for (const button of recentButtons) button.disabled = busy || job;
 

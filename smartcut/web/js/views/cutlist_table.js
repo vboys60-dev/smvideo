@@ -4,7 +4,7 @@
 // K／D 依列的類型：內容段改勾選（目前的成品）、空檔改決定、刪除候選改決定。
 import { h, clear } from "../../components/dom.js";
 import { emptyState } from "../../components/placeholder.js";
-import { confirmDialog } from "../../components/modal.js";
+import { confirmDialog, openModal } from "../../components/modal.js";
 import { toast, toastError } from "../../components/toast.js";
 import {
   EVENTS,
@@ -345,6 +345,21 @@ export function mount(el, ctx) {
     "匯入 CSV",
   );
 
+  function rejectedListNode(rejected) {
+    if (!rejected?.length) return null;
+    const shown = rejected.slice(0, 10).map((r) => {
+      const head = [`第 ${r.index} 列`, r.id, r.field].filter(Boolean).join(" ");
+      return h("li", {}, `${head}：${r.reason}`);
+    });
+    const rest = rejected.length - shown.length;
+    return h(
+      "div",
+      { class: "stack" },
+      h("ul", {}, shown),
+      rest > 0 ? h("p", { class: "muted" }, `…還有 ${rest} 筆`) : null,
+    );
+  }
+
   // 直接把 File 原樣送給伺服器解碼（UTF-8 或 Big5／CP950）；不能用 file.text()，那會以 UTF-8 解讀 Big5 檔
   async function importCsvFile(file) {
     let preview;
@@ -356,19 +371,38 @@ export function mount(el, ctx) {
     }
     const changed = preview.changed?.length ?? 0;
     const rejected = preview.rejected?.length ?? 0;
+    const list = rejectedListNode(preview.rejected);
     if (!changed) {
-      toast(`CSV 沒有需要套用的變更（退回 ${rejected} 列）`, { type: "warn" });
+      if (!rejected) {
+        toast(`CSV 沒有需要套用的變更（退回 ${rejected} 列）`, { type: "warn" });
+        return;
+      }
+      await openModal({
+        title: "匯入 CSV",
+        body: h("div", { class: "stack" }, h("p", {}, `CSV 沒有需要套用的變更（退回 ${rejected} 列）`), list),
+        signal: ctx.signal,
+      }).result;
       return;
     }
-    const ok = await confirmDialog(`將套用 ${changed} 項變更，${rejected} 列會被退回。要套用嗎？`, {
-      title: "匯入 CSV",
-      okLabel: "套用",
-    });
+    const ok = await confirmDialog(
+      h("div", { class: "stack" }, h("p", {}, `將套用 ${changed} 項變更，${rejected} 列會被退回。要套用嗎？`), list),
+      {
+        title: "匯入 CSV",
+        okLabel: "套用",
+        signal: ctx.signal,
+      },
+    );
     if (!ok) return;
     try {
-      await api.importCsv(file);
+      const applied = await api.importCsv(file);
       await store.reload();
-      toast(`已套用 ${changed} 項變更`);
+      const appliedChanged = applied?.changed?.length ?? 0;
+      const appliedRejected = applied?.rejected?.length ?? 0;
+      toast(
+        appliedRejected
+          ? `已套用 ${appliedChanged} 項變更（退回 ${appliedRejected} 列）`
+          : `已套用 ${appliedChanged} 項變更`,
+      );
     } catch (error) {
       toastError(error, "匯入 CSV 失敗");
     }

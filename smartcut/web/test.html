@@ -744,6 +744,241 @@
       }
     });
 
+    test("加入詞庫：用自行輸入的字", async () => {
+      const { api, store } = await setup();
+      const main = h("div");
+      document.getElementById("sandbox").append(main);
+      const router = createRouter({ main, store, context: { api, host: createHost(api, undefined) } });
+      try {
+        await router.show("subtitles");
+        await until(() => main.querySelector('select[aria-label="篩選錯字狀態"]'));
+        const filter = main.querySelector('select[aria-label="篩選錯字狀態"]');
+        filter.value = "all";
+        filter.dispatchEvent(new Event("change"));
+
+        await store.patchTypo("T002", { decision: "fixed", fixed_text: "自訂字" });
+        const row = [...main.querySelectorAll("tr.v-subtitles-row")].find(
+          (tr) => tr.querySelector("td")?.textContent === "C0319",
+        );
+        assert(row, "應找到 T002（C0319）那一列");
+        const dictBtn = [...row.querySelectorAll("button")].find((b) => b.textContent === "加入詞庫");
+        assert(dictBtn && !dictBtn.disabled, "加入詞庫按鈕應可按");
+        equal(dictBtn.title, "把「跋貝→自訂字」加入錯字詞庫，並套用");
+
+        const calls = [];
+        const origPatchTypo = api.patchTypo;
+        api.patchTypo = (id, patch) => {
+          calls.push({ id, patch });
+          return origPatchTypo(id, patch);
+        };
+        dictBtn.click();
+        await until(() => calls.length === 1, "應送出 patchTypo 請求");
+        equal(calls[0], { id: "T002", patch: { decision: "fixed", fixed_text: "自訂字", add_to_dict: true } });
+        await store.flush();
+      } finally {
+        const filter = main.querySelector('select[aria-label="篩選錯字狀態"]');
+        if (filter) {
+          filter.value = "pending";
+          filter.dispatchEvent(new Event("change"));
+        }
+        router.stop();
+        main.remove();
+        store.destroy();
+      }
+    });
+
+    async function mountCutlist() {
+      const { api, store } = await setup();
+      const main = h("div");
+      document.getElementById("sandbox").append(main);
+      const router = createRouter({
+        main,
+        store,
+        context: { api, host: createHost(api, undefined) },
+        tabs: [{ id: "cutlist", label: "剪輯清單", views: ["cutlist_table"], requiresProject: true }],
+      });
+      await router.show("cutlist");
+      await until(() => main.querySelector('input[type="file"]'));
+      const triggerCsv = () => {
+        const input = main.querySelector('input[type="file"]');
+        const dt = new DataTransfer();
+        dt.items.add(new File(["id,action\n"], "cutlist.csv", { type: "text/csv" }));
+        input.files = dt.files;
+        input.dispatchEvent(new Event("change"));
+      };
+      const cleanup = () => {
+        router.stop();
+        main.remove();
+        document.querySelectorAll("dialog.c-modal, .c-toast").forEach((x) => x.remove());
+        store.destroy();
+      };
+      return { api, store, main, triggerCsv, cleanup };
+    }
+
+    test("CSV：有變更也有退回", async () => {
+      const { api, triggerCsv, cleanup } = await mountCutlist();
+      try {
+        api.importCsv = async (_file, { dryRun = false } = {}) =>
+          dryRun
+            ? {
+                changed: [{ id: "S0001", field: "note", old: "", new: "甲" }],
+                rejected: [{ index: 3, id: "S0002", field: "start_ms", reason: "時間格式錯誤" }],
+                unknown_ids: [],
+                applied: false,
+              }
+            : {
+                changed: [
+                  { id: "S0001", field: "note", old: "", new: "甲" },
+                  { id: "S0003", field: "note", old: "", new: "乙" },
+                ],
+                rejected: [
+                  { index: 3, id: "S0002", field: "start_ms", reason: "時間格式錯誤" },
+                  { index: 4, id: "G001", field: "action", reason: "無效的動作" },
+                ],
+                unknown_ids: [],
+                applied: true,
+              };
+        triggerCsv();
+        await until(() => document.querySelector("dialog.c-modal[open]"), "應開啟確認對話框");
+        const modal = document.querySelector("dialog.c-modal[open]");
+        const text = modal.querySelector(".c-modal-body").textContent;
+        assert(text.includes("將套用 1 項變更，1 列會被退回"), `對話框應含預覽摘要：${text}`);
+        assert(text.includes("第 3 列 S0002 start_ms：時間格式錯誤"), `對話框應列出退回原因：${text}`);
+        const applyBtn = [...modal.querySelectorAll(".c-modal-actions button")].find((b) => b.textContent === "套用");
+        assert(applyBtn, "應有套用按鈕");
+        applyBtn.click();
+        await until(
+          () => [...document.querySelectorAll(".c-toast")].some((x) => x.textContent.includes("已套用")),
+          "應顯示完成訊息",
+        );
+        const doneText = [...document.querySelectorAll(".c-toast")].find((x) =>
+          x.textContent.includes("已套用"),
+        ).textContent;
+        assert(
+          doneText.includes("已套用 2 項變更") && doneText.includes("退回 2 列"),
+          `完成訊息應使用正式匯入的數量：${doneText}`,
+        );
+      } finally {
+        cleanup();
+      }
+    });
+
+    test("CSV：只有退回", async () => {
+      const { api, triggerCsv, cleanup } = await mountCutlist();
+      try {
+        let calls = 0;
+        api.importCsv = async (_file, { dryRun = false } = {}) => {
+          calls += 1;
+          return {
+            changed: [],
+            rejected: [{ index: 2, id: "G001", field: "action", reason: "動作不合法" }],
+            unknown_ids: [],
+            applied: !dryRun,
+          };
+        };
+        triggerCsv();
+        await until(() => document.querySelector("dialog.c-modal[open]"), "應開啟退回原因對話框");
+        const modal = document.querySelector("dialog.c-modal[open]");
+        const text = modal.querySelector(".c-modal-body").textContent;
+        assert(text.includes("第 2 列 G001 action：動作不合法"), `對話框應列出退回原因：${text}`);
+        const buttons = [...modal.querySelectorAll(".c-modal-actions button")];
+        equal(buttons.map((b) => b.textContent), ["關閉"], "對話框應只有關閉按鈕");
+        buttons[0].click();
+        await until(() => !document.querySelector("dialog.c-modal[open]"), "按關閉後應關閉對話框");
+        equal(calls, 1, "不應執行正式匯入");
+      } finally {
+        cleanup();
+      }
+    });
+
+    test("CSV：超過十筆與 HTML 字元", async () => {
+      const { api, triggerCsv, cleanup } = await mountCutlist();
+      try {
+        const rejected = Array.from({ length: 13 }, (_, i) => ({
+          index: i + 1,
+          id: i === 0 ? "<b>S0001</b>" : `S${String(i + 1).padStart(4, "0")}`,
+          field: "note",
+          reason: i === 0 ? "含 <b>HTML</b> 字元" : `錯誤 ${i + 1}`,
+        }));
+        api.importCsv = async () => ({ changed: [], rejected, unknown_ids: [], applied: false });
+        triggerCsv();
+        await until(() => document.querySelector("dialog.c-modal[open]"), "應開啟對話框");
+        const body = document.querySelector("dialog.c-modal[open] .c-modal-body");
+        equal(body.querySelectorAll("li").length, 10, "最多只列 10 筆");
+        assert(body.textContent.includes("還有 3 筆"), `應顯示剩餘筆數：${body.textContent}`);
+        assert(!body.textContent.includes("錯誤 11"), "第 11 筆不應顯示");
+        assert(
+          body.textContent.includes("<b>S0001</b>") && body.textContent.includes("含 <b>HTML</b> 字元"),
+          "HTML 應以純文字顯示",
+        );
+        equal(body.querySelectorAll("b").length, 0, "不可把 <b> 解析成元素");
+      } finally {
+        cleanup();
+      }
+    });
+
+    test("建立成功但分析失敗", async () => {
+      const { api, store } = await setup({ empty: true });
+      store.startAnalyze = () => Promise.reject(new Error("模擬分析失敗"));
+      const main = h("div");
+      document.getElementById("sandbox").append(main);
+      const router = createRouter({ main, store, context: { api, host: createHost(api, undefined) } });
+      const toasts = () => [...document.querySelectorAll(".c-toast")];
+      try {
+        await router.show("project");
+        await until(() => main.querySelector("#v-project-video"));
+        const setVal = (id, value) => {
+          const input = main.querySelector(`#v-project-${id}`);
+          input.value = value;
+          input.dispatchEvent(new Event("input"));
+        };
+        setVal("video", "/a.mp4");
+        setVal("srt", "/a.srt");
+        setVal("outline", "/a.docx");
+        setVal("outputDir", "/out-new");
+        const createBtn = [...main.querySelectorAll("button")].find((b) => b.textContent === "建立專案並分析");
+        assert(createBtn && !createBtn.disabled, "建立按鈕應可按");
+        createBtn.click();
+        await until(
+          () => toasts().some((x) => x.textContent.includes("模擬分析失敗")) && createBtn.textContent === "建立專案並分析",
+          "應顯示錯誤 toast 並恢復按鈕",
+        );
+        const messages = toasts().map((x) => x.textContent).join("\n");
+        assert(messages.includes("專案已建立"), `toast 應含「專案已建立」：${messages}`);
+        assert(!messages.includes("建立專案失敗"), `toast 不應含「建立專案失敗」：${messages}`);
+        assert(store.getState().project, "專案應已建立");
+      } finally {
+        router.stop();
+        main.remove();
+        toasts().forEach((x) => x.remove());
+        store.destroy();
+      }
+    });
+
+    test("輸出中不能重新分析", async () => {
+      const { api, store } = await setup({ jobMs: 500 });
+      await store.confirm((await api.getReview()).current_hash);
+      const main = h("div");
+      document.getElementById("sandbox").append(main);
+      const router = createRouter({ main, store, context: { api, host: createHost(api, undefined) } });
+      try {
+        await router.show("project");
+        await until(() => [...main.querySelectorAll("button")].some((b) => b.textContent.includes("重新分析")));
+        const reanalyzeBtn = [...main.querySelectorAll("button")].find((b) => b.textContent.includes("重新分析"));
+        assert(!reanalyzeBtn.disabled, "輸出前重新分析應可按");
+        const job = await store.startRender({ keys: ["unit:U01"] });
+        assert(reanalyzeBtn.disabled, "輸出中重新分析應停用");
+        equal(reanalyzeBtn.title, "輸出進行中，完成或取消後才能重新分析");
+        await store.trackJob(job);
+        assert(!reanalyzeBtn.disabled, "輸出結束後重新分析應恢復可用");
+        equal(reanalyzeBtn.title, "");
+      } finally {
+        router.stop();
+        main.remove();
+        store.destroy();
+      }
+    });
+
     // ---- 執行 --------------------------------------------------------------
     const results = { passed: 0, failed: 0, failures: [], done: false };
     window.testResults = results;

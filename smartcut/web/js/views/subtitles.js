@@ -314,6 +314,8 @@ function cueTime(cue, ctx) {
 
 function typoRow(t, cue, ctx, refresh) {
   const hasSuggestion = Boolean(t.suggestion) && t.suggestion !== t.original;
+  const dictText = t.fixed_text ?? t.suggestion;
+  const canAddToDict = Boolean(dictText) && dictText !== t.original;
   const isBusy = busy.has(t.id);
   const act = (label, onclick, { disabled = false, title = "" } = {}) =>
     h("button", { type: "button", class: "btn btn-small", disabled: isBusy || disabled, title, onclick }, label);
@@ -327,9 +329,9 @@ function typoRow(t, cue, ctx, refresh) {
     }),
     act("自行輸入…", () => typeOwn(t, ctx, refresh)),
     act("略過", () => decideTypo(t, { decision: "ignored", fixed_text: null }, ctx, refresh)),
-    act("加入詞庫", () => decideTypo(t, { decision: "fixed", fixed_text: t.suggestion, add_to_dict: true }, ctx, refresh), {
-      disabled: !hasSuggestion,
-      title: hasSuggestion ? "把「原文→建議」加入錯字詞庫，並套用建議" : "沒有可用的建議",
+    act("加入詞庫", () => decideTypo(t, { decision: "fixed", fixed_text: dictText, add_to_dict: true }, ctx, refresh), {
+      disabled: !canAddToDict,
+      title: canAddToDict ? `把「${t.original}→${dictText}」加入錯字詞庫，並套用` : "沒有可用的建議",
     }),
     t.decision !== "pending"
       ? act("還原待處理", () => decideTypo(t, { decision: "pending", fixed_text: null }, ctx, refresh))
