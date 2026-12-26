@@ -51,6 +51,7 @@
 - 上一版契約把 `/api/llm/export` 改成 POST；目前版本見 `contracts.md`，`PROJECT_SCHEMA_VERSION` 1。
 - 死碼清理與文件壓縮已完成；`spikes/` 需要時 `git checkout 3b234de -- spikes`。
 - 測試（Mac，app 打包後）：unit＋integration 1391 通過、22 略過（slow 與 `/proc`）；e2e 35 通過、1 xfail；slow 20 通過、1 略過；`smartcut/web/test.html` 44 通過。
+- GitHub 建置：`gh workflow run build-macos.yml`（手動觸發，`macos-26` runner），產物 `smartcut-macos-arm64` 保留 14 天。2026-12-26 首次建置通過（簽章驗證、內建 ffmpeg 9.1 可執行）；下載的 app 沒有開啟試用過。repo 公開，登入 GitHub 的人都能下載產物（含 GPL 的 ffmpeg）。
 - macOS app：`packaging/build.sh [輸出資料夾]`（PyInstaller 6.22.3、獨立 venv 在 `build/venv`、內含 ffmpeg／ffprobe、ad-hoc 簽章）。在 M5／macOS 26.6 上以 `sandbox-exec` 禁讀 `/opt/homebrew`、`/usr/local`、repo＋`env -i` 驗證過分析、輸出、GUI 啟動與存檔；結果見第 5 節的未驗證項目。`pywebview` 版本固定，因為關閉確認框用到它的 cocoa 內部函式 `BrowserView.display_confirmation_dialog`（升版要重測關閉鈕與 ⌘Q）。
 - `--window` 的收尾在 `closing` 事件（`server/native.py` 的 `confirm_and_shutdown`）：⌘Q 不會執行 `webview.start()` 之後的程式。`closing` 裡不能用 `window.create_confirmation_dialog`（死鎖，已實測）。有分析／輸出／LLM 工作才詢問，peaks 不算。
 - 小法拜師成品已用 3.3.1 重新輸出（2026-12-25 晚）：11 支影格數、長度與舊版相同，只有精華 `.標題.srt` 多主軸行；之後把精華 H006 終點延到 10:38 只重出精華（7:08），沒有人播放確認。舊成品備份在輸出資料夾旁的 `…_修復前備份/`。
