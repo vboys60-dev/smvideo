@@ -3194,7 +3194,8 @@
           "start_ms": 1131000,
           "end_ms": 1151000
         },
-        "reason": "本段主要在講杯象判讀以前的閒談；擲杯姿勢的說明出現在 00:18:51 之後"
+        "reason": "本段主要在講杯象判讀以前的閒談；擲杯姿勢的說明出現在 00:18:51 之後",
+        "cues_sha1": "0466c206ea43e6b0cad080f9163f04c8ca4b120f"
       },
       "evidence_cue_ids": [
         "C0320",
@@ -3213,7 +3214,8 @@
       "task": "typo",
       "target_id": "T002",
       "payload": {
-        "suggestion": "跋杯"
+        "suggestion": "跋杯",
+        "cues_sha1": "09ba9a4cc6aa2734936d9ae89b8cdafb725004d7"
       },
       "evidence_cue_ids": [
         "C0319"

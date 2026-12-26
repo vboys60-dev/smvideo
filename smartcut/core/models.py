@@ -21,7 +21,7 @@ from typing import Annotated, Any, Literal, Union
 
 from pydantic import BaseModel, ConfigDict, Field, NonNegativeInt, model_validator
 
-CONTRACT_VERSION = "4.0.0"
+CONTRACT_VERSION = "5.0.0"
 """資料契約版本（semver）。契約有任何變更就遞增，記錄在 docs/contracts-changelog.md。"""
 
 PROJECT_SCHEMA = "smartcut/project"
@@ -235,7 +235,7 @@ class Cue(Model):
 
 
 class SentenceGroup(Model):
-    """時間互相重疊或相接的 cue 合併成一組，作為「句子邊界」。"""
+    """時間重疊的 cue 才合併成一組；首尾相接各自成組。每組作為「句子邊界」。"""
 
     start_ms: Ms
     end_ms: Ms

@@ -5,6 +5,52 @@
 > 版本規則：新增欄位或端點＝minor；改名、刪除、改語意＝major；只改說明＝patch。
 > 舊版節只留摘要，完整內容：`git show fa8fc58:docs/contracts-changelog.md`。
 
+## 5.0.0（2026-12-26，第二次全專案審查的修正）
+
+多項語意改變，依版本規則屬 major。模型沒有新增或刪改欄位，`PROJECT_SCHEMA_VERSION` 維持 1，新舊版都能開同一個專案檔。影響任務 T01–T13、T15、T16。
+
+**語意**
+
+- `SentenceGroup`：時間**重疊**的 cue 才合併，首尾相接各自成組（原本相接也合併）。切點與口誤／重複候選要重新分析後才會套用新規則；主軸短片、空檔與句中判斷是即時計算，不必重新分析。剪輯清單的 `generator_version` 為 2.0.0。
+- 學生版剪除：相鄰段落重疊區一律剪掉的例外，由「段落有 `user`」改成「實際範圍和自動範圍不同」（調過又調回原位視同沒調過）。
+- 學生版剪除：重新分析時，大綱裡已找不到且有編註的細項，會在 `student.per_item` 記為 `cut`（`cut` 模式一律記，其他模式只在該細項還沒有決定時記）；`cut` 模式也剪 `per_item` 為 `cut` 但已不在大綱的細項，GUI 看不到也無法取消。`per_item` 模式下，大綱時間和它完全相同、且細項選 `keep` 的現有段落不剪。
+- 精華（輸出與 `LengthEstimates`）扣掉 `decision=apply` 的刪除；`pending` 不扣（含依政策預設套用的靜音與待定的手動刪除）。精華設為 copy 時，只有在有已套用的刪除、而且關鍵影格切點可能帶回其內容或沒有關鍵影格資料時，該支改用重新編碼（沒有已套用的刪除時，缺關鍵影格仍是 copy，只警告）。
+- docx 裡已刪除的節點不再放回大綱，改過的也一樣；`OUTLINE_NODE_LOST` 訊息以「（你改過）」標出。相關的手動、AI 加入或調整過切點的已勾選精華會取消勾選（候選保留）。
+- 新編註優先：docx 有變、你改過的細項沒有學生版編註而新版有時，採用新版編註。
+- 重新分析保留 `source=llm` 的刪除候選（含重設回 `pending` 的）；接受口誤建議後該候選的 `source` 為 `llm`。
+- 確認 hash 另含段落有無 `user`、`locked`、`snapped`、`outline`、`range_index`、重疊區原始範圍、是否 `ORPHAN`；有大綱已不存在的細項設為 `cut` 時，`per_item` 的 `keep` 也算在內。**更新後每個現有專案都要重新確認一次。**
+
+**錯誤碼與端點**
+
+- 新增 `409 PROJECT_CHANGED_ON_DISK`（`POST /api/confirm`、`POST /api/render`）與 `500 PICKER_FAILED`（`/api/pick`、`/api/reveal`）。
+- `POST /api/render` 在 `Project.reanalyze_needed=true` 時回 `409 REANALYZE_REQUIRED`（原本回 `CONFIRM_REQUIRED`）。
+- 輸出中 `POST /api/analyze` 回 `409 JOB_RUNNING`。
+- `PATCH /api/typos/{id}` 和已修正的錯字範圍重疊時回 `409 CONFLICT`。
+- `PATCH /api/segments/{id}`、批次與 CSV 匯入改到切點或鎖定時，可能重建整份剪輯清單，或設 `reanalyze_needed`（見 contracts.md 4.3）。
+- `POST /api/suggestions/{id}/accept`：字幕簽章不符、或 LLM 建議沒有簽章時回 `409 CONFLICT`。接受精華建議時，單元已不在大綱回 409；範圍吸附到句子邊界並加前後緩衝，`item_id` 取同單元重疊最多的段落。
+- LLM 匯入：口誤與精華建議的起訖必須是某一句字幕的起點／終點。CLI／API 逐單元呼叫精華時，目標長度依各單元字幕長度比例分配。
+- `POST /api/project/new` 讀不到字幕或大綱時回 `400 BAD_REQUEST`。
+
+**Issue 與 payload**
+
+- 新增 Issue code `STUDENT_NOTE_ADOPTED`、`SUGGESTION_STALE`。
+- `Suggestion.payload` 可含 `cues_sha1`（匯入時由程式計算）。重新分析時，未處理的 LLM 建議若沒有簽章或簽章不符就移除。簽章是依**匯入當下**的字幕計算，`llm-export` 之後換過字幕要重新匯出，程式無法發現用舊匯出檔產生的結果。
+- 範例 `project.example.json` 的 SG001、SG002 補上 `cues_sha1`。
+
+**檔案行為**
+
+- 拖放上傳的字幕、大綱在伺服器（GUI）建立或開啟專案時複製到 `<輸出>/來源/`。開啟時有搬移會自動存一次專案檔。
+- 只有介面狀態（`ui`）變更、或開啟時搬移來源檔的自動存檔，不更新 `.bak`。
+- 輸出暫存改用 `.work/smartcut-<隨機>/`，結束只刪自己的資料夾，不再清空整個 `.work`。
+- 含封面圖的影片改取第一個非封面的影像串流（`0:V:0`）。
+- CLI：`render` 在詢問期間專案檔被改過就不輸出；`export-csv --out` 拒絕覆寫輸入檔與專案檔；LLM 建議寫回最新的專案檔，分析期間換過專案或字幕就不寫入。
+- `report.md` 統計：內容段落不計 `ORPHAN`（另列未計入的段數）；待定的手動刪除算「未審核，依設定套用」；待確認項目不重複計（`GAP_PENDING` 只列空檔本身，Issue 指到的段落只列一次）。
+- 這次沒輸出 ASS、但資料夾裡有同名的舊 `.ass` 時，`RenderResult.warnings` 提示時間可能不同步。
+- 大綱檔存在但讀不到時，回 `INPUT_CHANGED` 警告（無法確認是否有變更），不讓請求失敗。
+- CLI：尚未確認時用 `render --only`，會提示這次確認適用整個專案。
+- `EnvReport.llm_key_present` 也認 `ANTHROPIC_AUTH_TOKEN`。
+- mock：`contract_version` 更新，並對齊上述的分析互斥、`REANALYZE_REQUIRED`、重疊錯字、精華預估與確認 hash（只到範例資料需要的程度）。
+
 ## 4.0.0（2026-12-25，剩餘六項修復：匯出、取消、工作紀錄、HEVC 預覽、大綱頁文案）
 
 `GET /api/llm/export` 移除，依版本規則屬 major。沒有新增或刪改任何模型欄位，`PROJECT_SCHEMA_VERSION` 維持 1，舊專案檔不受影響。

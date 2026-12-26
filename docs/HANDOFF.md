@@ -5,38 +5,40 @@
 
 ## 1. 目前狀態（2026-12-26）
 
-### 進行中：第二次全專案審查的修正。第 1、2 波完成，**第 3 波（T14）等使用者說開工，沒說不可開工**
+### 進行中：第二次全專案審查的修正。第 1、2 波完成；第 3 波（T14）已實作，待驗收與關卡 3
 
 **現況（2026-12-26）**
-- T01–T13 與驗收中加開的 T15、T16 都通過 Opus high 驗收，關卡 1、2 通過。分支 `fix/int`，回復點 `c268da4`。**未合併 main、未 push**，使用者在用的 `smartcut.app` 沒更新。
-- `main` 比 499e115 多幾個只改 `docs/` 的 commit；文件一律改在 `main`。合併 main、push 都要使用者同意。
+- T01–T13 與驗收中加開的 T15、T16 都通過 Opus high 驗收，關卡 1、2 通過（分支 `fix/int`，回復點 `c268da4`）。**未合併 main、未 push**，使用者在用的 `smartcut.app` 沒更新。
+- T14 在分支 `fix/t14`：契約 5.0.0、schema、mock、文件。
+- `main` 比 499e115 多幾個只改 `docs/` 的 commit。合併 main、push 都要使用者同意。
 - 關卡 2 實跑：pytest 1515 通過／58 略過（名單同基準）、e2e 35＋1 xfail、slow（render＋pipeline）14＋1 略過、schema OK、WEB 52。
-- worktree 在 `../smvideo-wt/`：`int`、`t01`–`t13`、`t15`、`t16`（已合併，可移除）、`_verify/`、`_jobs/`。
+- 關卡 3 實跑：（關卡 3 後填）
+- worktree 在 `../smvideo-wt/`：`int`、`t01`–`t16`、`_verify/`、`_jobs/`。
 
-**下一步（第 3 波，T14）**
-- 從 `fix/int` 開分支；契約 5.0.0、schema、mock、文件（`fix-plan.md` T14）。之後關卡 3：另加 slow 全部、打包三步（§5.3）。
+**下一步**
+- T14 由 Opus high 驗收，之後關卡 3：另加 slow 全部、打包三步（`fix-plan.md` §5.3）。
 - 指派：編碼全部用 sonnet high（codex sol 額度用完，使用者 2026-12-26 改派）；Opus high 驗收。
 - 提示裡寫明不可 `git stash`，反證用 `git archive HEAD` 解到暫存資料夾。
 
-**帶到後面的事項**
-- T03 例外改了 `plan.py`：學生版 CUT 也剪「已不在大綱但標 `cut`」的細項；GUI 看不到也無法取消。T14 寫進契約。
-- T14 另要寫：`llm-export` 之後換過字幕要重新匯出；`models.py` `SentenceGroup` 等處「重疊或相接」的舊說法。
-- 「逐一決定」選了保留、節點遺失後才改成 CUT，仍會保留（已知限制）。
-- T14 另要寫第 2 波的契約影響：`/api/analyze` 輸出中 409 `JOB_RUNNING`；render／confirm 的 409 `PROJECT_CHANGED_ON_DISK`、render 的 409 `REANALYZE_REQUIRED`；`PICKER_FAILED`；Issue `SUGGESTION_STALE`、`STUDENT_NOTE_ADOPTED`；編輯切點與 CSV 可能重建清單或設 `reanalyze_needed`；重疊錯字 409；開啟專案可能寫專案檔、建立 `來源/`（不更新 `.bak`）；確認 hash 在「消失細項被剪」時也含保留選擇。
-- 尚存限制：兩個細項大綱時間完全相同時，刪掉選剪掉的那個會依另一個的保留輸出；換字幕並重新分析後再還原鎖定段落，仍用舊切點（再分析一次即可）；改大綱時間或還原過期切點重建清單時，`SUGGESTION_STALE`／`OUTLINE_NODE_LOST` 提示可能消失（讀碼推論）；舊版沒有 `item_id` 的已接受 AI 精華，只刪細項時不會取消勾選。
-- 關卡 3 前：`build.sh` 還原用的 `mv` 若也失敗，舊版只剩 `.smartcut.app.old.*`，可加一行提示。
-- 尚未做：打包與失敗還原實跑（§5.3）、使用者實機驗收（§6）、真實專案唯讀比對（只由 Claude 在本機做）。
+**尚存限制與待辦**
+- 「逐一決定」選了保留、節點遺失後才改成 CUT，仍會保留。
+- 兩個細項大綱時間完全相同時，刪掉選剪掉的那個會依另一個的保留輸出。
+- 換字幕並重新分析後再還原鎖定段落，仍用舊切點（再分析一次即可）。
+- 改大綱時間或還原過期切點重建清單時，`SUGGESTION_STALE`／`OUTLINE_NODE_LOST` 提示可能消失（讀碼推論）。
+- 舊版沒有 `item_id` 的已接受 AI 精華，只刪細項時不會取消勾選。
+- `build.sh` 還原用的 `mv` 若也失敗，舊版只剩 `.smartcut.app.old.*`，可加一行提示。
+- 尚未做：打包與失敗還原實跑（`fix-plan.md` §5.3）、使用者實機驗收（`manual-test.md` 第 9 節）、真實專案唯讀比對（只由 Claude 在本機做）。
 
 **給使用者的提醒**
 - 更新後每個舊專案要重新確認一次；使用前先備份課程專案資料夾（`fix-plan.md` §7）。
-- 真實專案的大綱 docx 指向系統快取，清快取就讀不到；T12 修之後的行為與開啟時搬移。
+- 真實專案的大綱 docx 指向系統快取，清快取就讀不到；新版第一次開啟時會複製到輸出資料夾的 `來源/`。
 
 **背景**：依據 `docs/review-report.md`。使用者拍板過：首尾相接字幕各算一句；Word 已刪的節點不放回大綱、只提示；切點調回原位時學生版重疊區照剪；精華扣掉親自套用的刪除；Claude API 路徑保留。規劃時延伸的兩項（「已刪不放回」也套用細項與主軸、精華 copy 可能帶回刪除內容時改重新編碼）使用者沒單獨回覆，隨開工照規劃書實作。規劃書定稿未再送 astra 覆審。
 
 ### 先前狀態
 
 - 三方審查與後續 #07、#13、#14、#11、#12、#19、#20、M4、M6 修復都已合併並 push 到 `origin/main`。
-- 契約 `CONTRACT_VERSION` 4.0.0（`/api/llm/export` 改 POST），`PROJECT_SCHEMA_VERSION` 1。
+- 上一版契約把 `/api/llm/export` 改成 POST；目前版本見 `contracts.md`，`PROJECT_SCHEMA_VERSION` 1。
 - 死碼清理與文件壓縮已完成；`spikes/` 需要時 `git checkout 3b234de -- spikes`。
 - 測試（Mac，app 打包後）：unit＋integration 1391 通過、22 略過（slow 與 `/proc`）；e2e 35 通過、1 xfail；slow 20 通過、1 略過；`smartcut/web/test.html` 44 通過。
 - macOS app：`packaging/build.sh [輸出資料夾]`（PyInstaller 6.22.3、獨立 venv 在 `build/venv`、內含 ffmpeg／ffprobe、ad-hoc 簽章）。在 M5／macOS 26.6 上以 `sandbox-exec` 禁讀 `/opt/homebrew`、`/usr/local`、repo＋`env -i` 驗證過分析、輸出、GUI 啟動與存檔；結果見第 5 節的未驗證項目。`pywebview` 版本固定，因為關閉確認框用到它的 cocoa 內部函式 `BrowserView.display_confirmation_dialog`（升版要重測關閉鈕與 ⌘Q）。
@@ -56,6 +58,11 @@
 - `.work/source.mp4` 為資料夾的情況不處理。
 - 學生版編註細項與相鄰段落重疊時，重疊區在學生版一律剪掉（一般版分配不變）。
 - 大綱 docx 被改只警告「仍使用舊版大綱」，不禁止輸出。
+- 首尾相接的字幕各算一句（`SentenceGroup` 只合併時間重疊的）。
+- Word 已刪、使用者改過的節點不放回大綱，只在 `OUTLINE_NODE_LOST` 標「（你改過）」。
+- 切點調回原位視同沒調過：學生版重疊區照剪。
+- 精華扣掉親自按「套用」的刪除；待定的不動。
+- Claude API 路徑保留，不刪。
 - **`agy` 維持不支援**（smartcut 不呼叫，只能走匯出／匯入）。原因（agy 1.6.4 實測）：`--settings` 的 deny 可擋寫檔、shell、讀檔，但 `search_web` 找不到有效規則名稱仍會執行；無效規則名稱不會警告，不能當 fail-closed；`--mode plan` 不給最終答案。`web_search`、`read_url`、`mcp`、子代理、hooks、deny/allow 優先序、字幕注入都未驗證。若日後要做：所有呼叫附靜態 deny、在空暫存目錄執行、版本精確白名單。
 
 不可退步的行為：輸出目的地不得等於任何輸入檔；清理只限輸出下的 `.work`、單元 ID 入口驗證；來源影片換過要擋輸出（指紋以記錄的 `mtime_ns` 重算）；自動存檔失敗要看得見、阻擋切換專案但給放棄出口；拒絕孤立代理字元；改狀態或寫檔的 API 一律非 GET；背景工作寫回時保留目前的狀態欄位。
@@ -93,6 +100,15 @@
 - CLI `llm-run`／`llm-auto` 在最後一塊完成到存檔之間按 Ctrl-C，建議仍可能寫入（毫秒級）。
 - 真實模型呼叫（claude／codex／Claude API）沒有實測紀錄。
 
+**第二次審查修正：尚未實機驗證**（步驟見 `manual-test.md` 第 9 節）
+- 相接字幕新規則下的真實課程切點、精華扣除刪除後的接點聽感、100 段以上 copy 精簡版的 QuickTime 播放。
+- 現有小法專案開啟後搬到 `來源/`、拖放建新專案。
+- 精華頁「◀句／句▶」與字幕頁「加入詞庫」（只有讀碼與瀏覽器測試）。
+- 重新打包的 app；（選用）訂閱版 CLI 跑精華看長度是否遵守。
+
+**已知限制**
+- 以前如果因封面圖產生過錯誤的預覽檔（`preview-2.mp4`），要刪掉該影片的快取資料夾才會重建。
+
 **macOS app 未驗證**
 - 沒在另一台乾淨的 Mac 上開過；Gatekeeper 放行步驟（README 1.6）沒有實際走過。
 - TCC：沒測過從 Finder 開啟時，桌面／文件／下載／外接磁碟的授權提示，以及允許後 osascript 選檔與 ffmpeg 讀寫是否正常。
@@ -106,7 +122,6 @@
 **審查發現、沒修**（編號見 `git show fa8fc58:docs/archive/review-fixes-plan.md`）
 - 同一空檔反覆調整會累積 `GAP_RESET` 提示；第二次存檔衝突會蓋掉第一份「未存的修改」。
 - 未驗：網路磁碟／iCloud 的存檔保護、copy 片尾實際畫面、GUI 與 CLI 同時輸出。
-- 字幕首尾相接時，相鄰重講句不再自動列為刪除候選（刻意取捨）。
 
 **使用者已決定、尚未實作**
 - 裁切後零字幕的段落要加 `PENDING_REVIEW`，`NO_CUES` issue 改為 pending（目前只有 `NO_CUES` warn）。

@@ -246,7 +246,13 @@ export async function createMockApi({
       sum(cl.segments.filter((s) => !included("condensed", s)), (s) => length(effectiveSpan(s)));
     out.condensed = { count: 1, total_ms: Math.max(0, project.media.duration_ms - cut) };
     const picked = project.highlights.candidates.filter((c) => c.selected);
-    out.highlights = { count: picked.length ? 1 : 0, total_ms: sum(picked, (c) => length(effectiveSpan(c))) };
+    // 精華扣掉已套用的刪除（plan.py）；只照範例資料需要的行為，不重寫規劃器
+    const applied = cl.removals.filter((r) => r.decision === "apply").map((r) => r.span);
+    const kept = (c) => {
+      const s = effectiveSpan(c);
+      return length(s) - sum(applied, (r) => Math.max(0, Math.min(s.end_ms, r.end_ms) - Math.max(s.start_ms, r.start_ms)));
+    };
+    out.highlights = { count: picked.length ? 1 : 0, total_ms: sum(picked, kept) };
     return out;
   }
 
@@ -261,7 +267,7 @@ export async function createMockApi({
     const cl = p.cutlist;
     return hashText(
       JSON.stringify([
-        cl?.segments.map((s) => [s.id, effectiveSpan(s)]),
+        cl?.segments.map((s) => [s.id, effectiveSpan(s), s.user !== null, s.locked, s.snapped]),
         cl?.gaps.map((g) => [g.id, g.decision]),
         cl?.removals.map((r) => [r.id, r.decision, r.span]),
         p.selections,
@@ -351,7 +357,8 @@ export async function createMockApi({
       })
       .map((spec) => ({
         ...clone(spec),
-        encode: p.outputs.products[spec.product].encode,
+        // 範例有已套用的刪除，後端在 copy 時精華也會改重新編碼，所以精華固定用範例的 reencode
+        encode: spec.product === "highlights" ? spec.encode : p.outputs.products[spec.product].encode,
         filename_stem: p.outputs.filename_overrides[spec.key] ?? spec.filename_stem,
       }));
   }
@@ -437,7 +444,7 @@ export async function createMockApi({
     setProjectId() {},
     async health() {
       await step();
-      return { ok: true, version: "mock", contract_version: "2.0.0" };
+      return { ok: true, version: "mock", contract_version: "5.0.0" };
     },
     async env() {
       await step();
@@ -646,13 +653,19 @@ export async function createMockApi({
     patchTypo: (typoId, body) =>
       edit(() => {
         const t = byId(need().typos, typoId);
+        const fixed = body.decision === "fixed" ? body.fixed_text || t.suggestion : null;
+        const other = fixed === null ? null : project.typos.find((x) => x.id !== t.id && x.cue_id === t.cue_id &&
+          x.decision === "fixed" && x.char_start < t.char_end && x.char_end > t.char_start);
+        if (other) {
+          fail(409, "CONFLICT", `和已修正的錯字 ${other.id}（${other.original}→${other.fixed_text}）範圍重疊，請先把 ${other.id} 還原為待處理`);
+        }
         t.decision = body.decision;
-        t.fixed_text = body.decision === "fixed" ? body.fixed_text || t.suggestion : null;
+        t.fixed_text = fixed;
         return t;
       }),
 
     async putSettings(settings) {
-      const stale = (s) => JSON.stringify([s.silence, { ...s.heuristics, unreviewed_policy: null }]);
+      const stale = (s) => JSON.stringify([s.silence, s.snap, { ...s.heuristics, unreviewed_policy: null }]);
       const reanalyze = Boolean(project?.cutlist) && stale(project.settings) !== stale(settings);
       return edit(() => (project.settings = clone(settings)), { reanalyze_needed: reanalyze });
     },
@@ -706,6 +719,7 @@ export async function createMockApi({
       await step();
       need();
       if (running("analyze")) fail(409, "JOB_RUNNING", "分析工作已在執行");
+      if (running("render")) fail(409, "JOB_RUNNING", "輸出還在執行，請等它完成或取消後再重新分析");
       const target = project;
       return addJob("analyze", jobMs, {
         onDone: () => {
@@ -725,6 +739,9 @@ export async function createMockApi({
       await step();
       need();
       if (running("render")) fail(409, "JOB_RUNNING", "已有輸出工作在執行");
+      if (project.reanalyze_needed) {
+        fail(409, "REANALYZE_REQUIRED", "字幕、大綱或分析參數改過，剪輯清單還是舊的結果，請先重新分析再輸出");
+      }
       if (project.review.confirmed_hash !== currentHash()) {
         fail(409, "CONFIRM_REQUIRED", "尚未確認剪輯清單，或確認後又有修改");
       }

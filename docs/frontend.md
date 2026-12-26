@@ -38,7 +38,9 @@ python -m http.server 8000 --bind 127.0.0.1
 
 mock 的其他行為：`mediaVideoUrl()` 是一段和影片等長的**靜音 WAV**（`<video>` 可以播放、跳轉，沒有畫面）；
 `getPeaks()` 依字幕合成；輸出前必須確認（否則 409 `CONFIRM_REQUIRED`）；分析中編輯回 409 `JOB_RUNNING`；
-`newProject` 的路徑含 `missing` 時回 `INPUT_NOT_FOUND`。預估值是簡化算法，不等於真正的規劃器。
+`newProject` 的路徑含 `missing` 時回 `INPUT_NOT_FOUND`；輸出中分析回 409 `JOB_RUNNING`；需要重新分析時輸出回
+409 `REANALYZE_REQUIRED`；錯字範圍重疊回 409 `CONFLICT`。預估值是簡化算法（精華只扣已套用的刪除），不等於真正的規劃器；
+精華的規劃固定用範例的重新編碼。
 在 console 可用 `smartcut.store`、`smartcut.api`。
 
 ## 2. 檔案與擁有者

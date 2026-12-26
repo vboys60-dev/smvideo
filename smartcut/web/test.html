@@ -226,7 +226,8 @@
       assert(again.getState().reanalyzeNeeded, "重開後旗標應還在");
       const code = await again.confirm((await api.getReview()).current_hash).catch((e) => e.code);
       equal(code, "REANALYZE_REQUIRED");
-      equal(await again.startRender().catch((e) => e.code), "CONFIRM_REQUIRED", "舊的確認應一起作廢");
+      equal(await again.startRender().catch((e) => e.code), "REANALYZE_REQUIRED");
+      equal((await api.getProject()).review.confirmed_hash, null, "舊的確認應一起作廢");
       await again.trackJob(await again.startAnalyze());
       assert(!again.getState().reanalyzeNeeded, "分析完成應清除");
       await again.confirm((await api.getReview()).current_hash);
@@ -999,7 +1000,9 @@
 
     test("精華總長顯示扣除後長度", async () => {
       const { api, store } = await setup();
-      const total = store.getState().estimates.highlights.total_ms;
+      // 畫面自己加總的是扣除前長度
+      const total = store.getState().project.highlights.candidates.filter((c) => c.selected)
+        .reduce((sum, c) => sum + (c.user ?? c.span).end_ms - (c.user ?? c.span).start_ms, 0);
       assert(total > 3500, "前提：mock 有已勾選的精華");
       const { getState } = store;
       let total_ms = total - 3500;
@@ -1029,6 +1032,70 @@
         main.remove();
         store.destroy();
       }
+    });
+
+    // ---- mock 和後端 5.0.0 的行為一致 ---------------------------------------
+    const errorCode = async (promise) => {
+      try { await promise; } catch (error) { return error.code; }
+      return "（沒有錯誤）";
+    };
+    const confirmNow = async (api) => api.confirm((await api.getReview()).current_hash);
+
+    test("mock：契約版本是 5.0.0", async () => {
+      const api = await createMockApi({ delayMs: 0 });
+      equal((await api.health()).contract_version, "5.0.0");
+    });
+
+    test("mock：輸出中不能分析", async () => {
+      const api = await createMockApi({ delayMs: 0, jobMs: 1000 });
+      await confirmNow(api);
+      await api.render({ keys: ["unit:U01"] });
+      equal(await errorCode(api.analyze()), "JOB_RUNNING");
+    });
+
+    test("mock：需要重新分析時 render 回 REANALYZE_REQUIRED", async () => {
+      const api = await createMockApi({ delayMs: 0 });
+      const settings = structuredClone((await api.getProject()).settings);
+      settings.silence.min_silence_ms += 500;
+      await api.putSettings(settings);
+      equal(await errorCode(api.render()), "REANALYZE_REQUIRED");
+    });
+
+    test("mock：和已修正的錯字範圍重疊回 409 CONFLICT", async () => {
+      // 範例沒有重疊的錯字：載入時在 T001（已修正）旁邊加一筆
+      const realFetch = window.fetch;
+      window.fetch = async (url) => {
+        const response = await realFetch(url);
+        if (!String(url).endsWith("project.example.json")) return response;
+        const data = await response.json();
+        data.typos.push({ ...data.typos[0], id: "T004", char_start: 3, char_end: 5, decision: "pending", fixed_text: null });
+        return new Response(JSON.stringify(data));
+      };
+      let api;
+      try { api = await createMockApi({ delayMs: 0 }); } finally { window.fetch = realFetch; }
+      equal(await errorCode(api.patchTypo("T004", { decision: "fixed" })), "CONFLICT");
+      equal((await api.getProject()).typos.at(-1).decision, "pending", "失敗時不可改到資料");
+    });
+
+    test("mock：精華預估扣掉已套用的刪除，copy 時仍重新編碼", async () => {
+      const api = await createMockApi({ delayMs: 0 });
+      const project = await api.getProject();
+      const selected = project.highlights.candidates.filter((c) => c.selected)
+        .reduce((sum, c) => sum + (c.user ?? c.span).end_ms - (c.user ?? c.span).start_ms, 0);
+      equal((await api.getEstimates()).highlights.total_ms, selected - 3500, "H011 少 3500 毫秒");
+      project.outputs.products.highlights.encode = "copy";
+      await api.putOutputs(project.outputs);
+      equal((await api.getPlan()).find((s) => s.key === "highlights").encode, "reencode");
+    });
+
+    test("mock：切點調過再調回後要重新確認", async () => {
+      const api = await createMockApi({ delayMs: 0 });
+      const segment = (await api.getProject()).cutlist.segments.find((s) => s.user === null);
+      await confirmNow(api);
+      const { start_ms, end_ms } = segment.snapped;
+      await api.patchSegment(segment.id, { user: { start_ms, end_ms: end_ms - 1000 } });
+      await api.patchSegment(segment.id, { user: { start_ms, end_ms } });
+      equal((await api.getReview()).up_to_date, false);
     });
 
     // ---- 執行 --------------------------------------------------------------
