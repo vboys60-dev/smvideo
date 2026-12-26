@@ -5,18 +5,19 @@
 
 ## 1. 目前狀態（2026-12-26）
 
-### 進行中：第二次全專案審查的修正。第 1、2 波完成；第 3 波（T14）已實作，待驗收與關卡 3
+### 進行中：第二次全專案審查的修正。三波全部完成、最終驗收通過，**等使用者同意合併 main**
 
 **現況（2026-12-26）**
-- T01–T13 與驗收中加開的 T15、T16 都通過 Opus high 驗收，關卡 1、2 通過（分支 `fix/int`，回復點 `c268da4`）。**未合併 main、未 push**，使用者在用的 `smartcut.app` 沒更新。
+- T01–T13 與驗收中加開的 T15、T16 都通過 Opus high 驗收，關卡 1、2 通過（分支 `fix/int`）；T14 與最終驗收（`fix-plan.md` §5.3、§5.5 共 38 列）也通過。**未合併 main、未 push**，使用者在用的 `smartcut.app` 沒更新。
 - T14 在分支 `fix/t14`：契約 5.0.0、schema、mock、文件。
 - `main` 比 499e115 多幾個只改 `docs/` 的 commit。合併 main、push 都要使用者同意。
 - 關卡 2 實跑：pytest 1515 通過／58 略過（名單同基準）、e2e 35＋1 xfail、slow（render＋pipeline）14＋1 略過、schema OK、WEB 52。
-- 關卡 3 實跑：（關卡 3 後填）
+- 關卡 3 實跑：pytest 1515 通過／58 略過（名單同基準）、e2e 35＋1 xfail、slow 20＋1 略過、schema OK、WEB 58；打包與失敗還原通過。
+- 真實專案唯讀比對（12-21）：單元／主軸差幾秒；**重新分析後精華 428.3 → 378.0 秒、9 → 11 段**（原因是相接字幕各算一句）；不重新分析則不變。更新前先備份專案資料夾，要維持現有精華就不要重新分析。
 - worktree 在 `../smvideo-wt/`：`int`、`t01`–`t16`、`_verify/`、`_jobs/`。
 
 **下一步**
-- T14 由 Opus high 驗收，之後關卡 3：另加 slow 全部、打包三步（`fix-plan.md` §5.3）。
+- 使用者同意後：`main` fast-forward 到 `fix/int`；push、換掉 `smartcut.app` 另外要同意。之後使用者實機驗收（`manual-test.md` 第 9 節），完成後移除 worktree 與分支。
 - 指派：編碼全部用 sonnet high（codex sol 額度用完，使用者 2026-12-26 改派）；Opus high 驗收。
 - 提示裡寫明不可 `git stash`，反證用 `git archive HEAD` 解到暫存資料夾。
 
@@ -27,7 +28,7 @@
 - 改大綱時間或還原過期切點重建清單時，`SUGGESTION_STALE`／`OUTLINE_NODE_LOST` 提示可能消失（讀碼推論）。
 - 舊版沒有 `item_id` 的已接受 AI 精華，只刪細項時不會取消勾選。
 - `build.sh` 還原用的 `mv` 若也失敗，舊版只剩 `.smartcut.app.old.*`，可加一行提示。
-- 尚未做：打包與失敗還原實跑（`fix-plan.md` §5.3）、使用者實機驗收（`manual-test.md` 第 9 節）、真實專案唯讀比對（只由 Claude 在本機做）。
+- 尚未做：使用者實機驗收（`manual-test.md` 第 9 節）。copy 長度警告寫「每段約多 0.1–0.2 秒」，10 fps 合成片實測約 0.5 秒。
 
 **給使用者的提醒**
 - 更新後每個舊專案要重新確認一次；使用前先備份課程專案資料夾（`fix-plan.md` §7）。
