@@ -43,6 +43,7 @@ from smartcut.core.models import (
     ReviewState,
     Span,
     StudentItemChoice,
+    StudentMode,
     TypoDecision,
 )
 from smartcut.core.project_io import compute_confirm_hash, load_project, save_project
@@ -254,26 +255,194 @@ def test_reanalyze_keeps_user_edits(course: Path, analyzed: Project) -> None:
     assert len({i.id for i in result.cutlist.issues}) == len(result.cutlist.issues)
 
 
-def test_merge_outline_keeps_edited_nodes_missing_from_new_docx(example_project: Project) -> None:
+def test_merge_outline_drops_edited_nodes_missing_from_new_docx(example_project: Project) -> None:
     old = example_project.outline.model_copy(deep=True)
     for nodes in (old.axes, old.units, [i for u in old.units for i in u.items]):
         for node in nodes:
             node.edited = False
     old.units[2].items[1].title, old.units[2].items[1].edited = "改過的細項", True
-    kept_id = old.units[2].items[1].id
+    old.units[0].title, old.units[0].edited = "改過的單元", True
     new = old.model_copy(deep=True)
-    for unit in new.units:
-        for item in unit.items:
-            item.edited = False
+    for nodes in (new.units, [i for u in new.units for i in u.items]):
+        for node in nodes:
+            node.edited = False
     removed = new.units.pop(2)
-    merged, ids = pipeline._merge_outline(old, new, 2_220_000)
-    assert ids == [kept_id]
-    assert [u.no for u in merged.units] == [u.no for u in old.units]
-    back = next(u for u in merged.units if u.id == removed.id)
-    assert [i.title for i in back.items] == ["改過的細項"]
+    merged, ids, adopted = pipeline._merge_outline(old, new, 2_220_000)
+    assert ids == [old.units[0].id] and adopted == []
+    assert removed.id not in [u.id for u in merged.units]
+    assert merged.units[0].title == "改過的單元"
     # 沒有改過任何東西：直接用新的
-    old.units[2].items[1].edited = False
-    assert pipeline._merge_outline(old, new, None) == (new, [])
+    old.units[2].items[1].edited = old.units[0].edited = False
+    assert pipeline._merge_outline(old, new, None) == (new, [], [])
+
+
+def edit_outline(course: Path, change) -> None:
+    """``change`` 收 docx 各段文字、回傳新的各段文字。"""
+    lines = [p.text for p in docx.Document(str(course / "大綱.docx")).paragraphs]
+    document = docx.Document()
+    for line in change(lines):
+        document.add_paragraph(line)
+    document.save(str(course / "大綱.docx"))
+
+
+def add_note(lines: list[str]) -> list[str]:
+    at = next(i for i, t in enumerate(lines) if t.startswith("1. 法服組成"))
+    return [*lines[: at + 1], "［學生版編註：這段是私下的話，不公開］", *lines[at + 1 :]]
+
+
+def test_reanalyze_adopts_new_student_note(course: Path, analyzed: Project) -> None:
+    project = analyzed.model_copy(deep=True)
+    item = project.outline.units[0].items[0]
+    assert item.student_note is None
+    item.title, item.edited = "我改的細項", True
+    project.student.mode = StudentMode.CUT
+    project.outputs.student_variant = True
+    edit_outline(course, add_note)
+
+    result = pipeline.analyze(project)
+    merged = result.outline.units[0].items[0]
+    assert merged.title == "我改的細項" and merged.edited
+    assert merged.student_note and "私下的話" in merged.student_note
+    issue = next(i for i in result.cutlist.issues if i.code == "STUDENT_NOTE_ADOPTED")
+    assert issue.refs == [merged.id] and "我改的細項" in issue.message
+    specs = {s.key: s for s in pipeline.plan(result)}
+    length = {k: sum(p.src_end_ms - p.src_start_ms for p in specs[k].pieces) for k in ("unit:U01", "unit:U01:student")}
+    assert length["unit:U01:student"] < length["unit:U01"]
+
+
+def test_reanalyze_keeps_cleared_student_note_when_docx_unchanged(course: Path, analyzed: Project) -> None:
+    edit_outline(course, add_note)
+    project = pipeline.analyze(analyzed)
+    item = project.outline.units[0].items[0]
+    assert item.student_note is not None
+    item.student_note, item.edited = None, True  # GUI 清空編註
+
+    result = pipeline.analyze(project)
+    assert result.outline.units[0].items[0].student_note is None
+    assert "STUDENT_NOTE_ADOPTED" not in {i.code for i in result.cutlist.issues}
+
+
+@pytest.mark.parametrize("change", ["delete", "move"])
+def test_reanalyze_student_cut_keeps_lost_edited_item_cut(
+    course: Path, analyzed: Project, change: str
+) -> None:
+    _check_lost_student_item(course, analyzed, change)
+
+
+def test_reanalyze_student_cut_keeps_legacy_lost_item_cut(course: Path, analyzed: Project) -> None:
+    _check_lost_student_item(course, analyzed, "delete", legacy_id=True)
+
+
+def test_reanalyze_student_cut_overrides_stale_keep(course: Path, analyzed: Project) -> None:
+    _check_lost_student_item(course, analyzed, "delete", choice=StudentItemChoice.KEEP)
+
+
+@pytest.mark.parametrize("legacy_id", [False, True])
+def test_reanalyze_student_per_item_preserves_keep(course: Path, analyzed: Project, legacy_id: bool) -> None:
+    _check_lost_student_item(
+        course, analyzed, "delete", legacy_id=legacy_id,
+        mode=StudentMode.PER_ITEM, choice=StudentItemChoice.KEEP,
+    )
+
+
+def _check_lost_student_item(
+    course: Path, analyzed: Project, change: str, *, legacy_id: bool = False,
+    mode: StudentMode = StudentMode.CUT, choice: StudentItemChoice | None = None,
+) -> None:
+    edit_outline(course, add_note)
+    project = pipeline.analyze(analyzed)
+    item = project.outline.units[0].items[0]
+    assert item.student_note is not None
+    item.title, item.edited = "我只改了標題", True
+    original = next(s.effective for s in project.cutlist.segments if s.item_id == item.id)
+    if legacy_id:
+        old_id = item.id
+        item.id, item.no = "U01-91", 91  # 舊版曾把消失的節點放回大綱
+        for segment in project.cutlist.segments:
+            if segment.item_id == old_id:
+                segment.item_id = item.id
+    project.student.mode = mode
+    project.outputs.student_variant = True
+    assert project.student.per_item == {}
+    if choice is not None:
+        project.student.per_item[item.id] = choice
+    cues = pipeline.load_cues(project)
+    project.highlights.candidates = [HighlightCandidate(
+        id="H900", unit_id="U01", item_id=item.id,
+        span=Span(start_ms=0, end_ms=39_000), cue_ids=(cues[0].id, cues[-1].id),
+        source=CandidateSource.USER, selected=True,
+    )]
+    project.highlights.order = ["H900"]
+
+    def revise(lines: list[str]) -> list[str]:
+        at = next(i for i, t in enumerate(lines) if t.startswith("1. 法服組成"))
+        removed = lines[at : at + 2]  # 細項及其學生版編註一起刪除或搬移
+        assert "學生版編註" in removed[1]
+        remaining = lines[:at] + lines[at + 2 :]
+        if change == "move":
+            to = next(i for i, t in enumerate(remaining) if t.startswith("第三單元"))
+            moved = removed[0].replace("1.", "2.", 1).replace("00:00:00--00:00:06", "00:00:20--00:00:25")
+            remaining[to:to] = [moved, removed[1]]  # 搬到第二單元的新時間，舊區間仍須剪掉
+        return remaining
+
+    edit_outline(course, revise)
+    result = project
+    for _ in range(2):
+        result = pipeline.analyze(result)
+        assert all(i.title != item.title for u in result.outline.units for i in u.items)
+        if change == "move":
+            assert result.outline.units[1].items[1].student_note is not None
+        orphans = [s for s in result.cutlist.segments if s.item_id == "U01-91"]
+        assert orphans and all(Flag.ORPHAN in s.flags for s in orphans)
+        specs = {s.key: s for s in pipeline.plan(result)}
+        students = [s for s in specs.values() if s.student]
+        assert {s.product for s in students} >= {Product.UNIT_CLIPS, Product.CONDENSED, Product.HIGHLIGHTS}
+        keep = mode == StudentMode.PER_ITEM and choice == StudentItemChoice.KEEP
+        if keep:
+            for key in ("condensed:student", "highlights:student"):
+                assert any(
+                    p.src_start_ms < original.end_ms and p.src_end_ms > original.start_ms
+                    for p in specs[key].pieces
+                ), key
+        else:
+            for spec in students:
+                assert all(
+                    p.src_end_ms <= original.start_ms or p.src_start_ms >= original.end_ms
+                    for p in spec.pieces
+                ), spec.key
+        expected = StudentItemChoice.KEEP if keep else StudentItemChoice.CUT
+        assert result.student.per_item == {"U01-91": expected}
+        # 一般版仍可保留原內容，避免因測試素材本身沒有這段而誤判通過。
+        for key in ("condensed", "highlights"):
+            assert any(
+                p.src_start_ms < original.end_ms and p.src_end_ms > original.start_ms
+                for p in specs[key].pieces
+            )
+
+
+def test_reanalyze_does_not_revive_deleted_unit(course: Path, analyzed: Project) -> None:
+    project = analyzed.model_copy(deep=True)
+    unit = project.outline.units[2]
+    unit.title, unit.edited = "我改的單元", True
+    unit.items[0].title, unit.items[0].edited = "我改的細項", True
+
+    def drop(lines: list[str]) -> list[str]:
+        return lines[: next(i for i, t in enumerate(lines) if t.startswith("第三單元"))]
+
+    edit_outline(course, drop)
+    result = pipeline.analyze(project)
+    assert [u.id for u in result.outline.units] == ["U01", "U02"]
+    assert "unit:U91" not in {s.key for s in pipeline.plan(result)}
+    orphans = [s for s in result.cutlist.segments if s.unit_id == "U91"]
+    assert orphans and all(Flag.ORPHAN in s.flags for s in orphans)
+    lost = next(i for i in result.cutlist.issues if i.code == "OUTLINE_NODE_LOST")
+    assert "「我改的單元」（你改過）" in lost.message
+    assert lost.message.endswith("不會放回大綱，也不會輸出成單元或主軸短片；精簡版仍含這段內容")
+    assert "OUTLINE_SOURCE_CHANGED" not in {i.code for i in result.cutlist.issues}
+
+    again = pipeline.analyze(result)
+    assert "OUTLINE_NODE_LOST" not in {i.code for i in again.cutlist.issues}
+    assert [u.id for u in again.outline.units] == ["U01", "U02"]
 
 
 def test_merge_typos_drops_decisions_that_no_longer_match(analyzed: Project, course: Path) -> None:
@@ -443,7 +612,9 @@ def test_render_progress_failure_and_summaries(monkeypatch, course: Path, analyz
     original = pipeline.render
 
     def flaky(spec, ctx, on_progress, cancel):
-        assert ctx.work_dir == course / "輸出" / ".work" / spec.key.replace(":", "_")
+        assert ctx.work_dir.name == spec.key.replace(":", "_")
+        assert ctx.work_dir.parent.parent == course / "輸出" / ".work"
+        assert ctx.work_dir.parent.name.startswith("smartcut-")
         if spec.key == "unit:U02":
             return RenderResult(key=spec.key, status=RenderStatus.FAILED, error="磁碟已滿")
         return original(spec, ctx, on_progress, cancel)
@@ -913,7 +1084,7 @@ def test_render_all_refuses_symlinked_work_root(course: Path, analyzed: Project,
     assert (victim / "source.mp4").read_text() == "keep"
 
 
-def test_render_all_unlinks_symlinked_remux_target(course: Path) -> None:
+def test_render_all_leaves_user_link_in_work_alone(course: Path) -> None:
     ts = course / "課程.ts"
     ff("-i", str(course / "課程.mp4"), "-c", "copy", str(ts))
     project = confirm(pipeline.analyze(new_project(course, "課程.ts")))
@@ -923,8 +1094,100 @@ def test_render_all_unlinks_symlinked_remux_target(course: Path) -> None:
     (work / "source.mp4").symlink_to(ts)
 
     results = pipeline.render_all(project, ["unit:U01", "unit:U02"])
-    assert ts.read_bytes() == before
+    assert (work / "source.mp4").is_symlink() and ts.read_bytes() == before
     assert [r.status for r in results] == ["done", "done"], [r.error for r in results]
+
+
+def test_render_all_keeps_foreign_files_in_work(monkeypatch, course: Path, analyzed: Project) -> None:
+    project = confirm(analyzed)
+    work = course / "輸出" / ".work"
+    foreign = [work / "別人的檔案", work / "smartcut" / "私人檔案", work / "smartcut-abc" / "內容"]
+    for path in foreign:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("keep")
+
+    def check() -> None:
+        assert all(p.read_text() == "keep" for p in foreign)
+        assert sorted(p.name for p in work.iterdir()) == ["smartcut", "smartcut-abc", "別人的檔案"]
+
+    assert pipeline.render_all(project, ["unit:U01"])[0].status == RenderStatus.DONE
+    check()
+
+    def boom(*args):
+        raise RuntimeError("失敗")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(pipeline, "render", boom)
+        with pytest.raises(RuntimeError):
+            pipeline.render_all(project, ["unit:U01"])
+    check()
+
+    cancel = CancelToken()
+    results = pipeline.render_all(project, ["unit:U01"], lambda p: cancel.cancel(), cancel)
+    assert results[0].status == RenderStatus.CANCELLED
+    check()
+
+
+@pytest.mark.parametrize("locked", [True, False])
+def test_render_all_cleans_crashed_run_only_with_lock(
+    monkeypatch, course: Path, analyzed: Project, tmp_path: Path, locked: bool
+) -> None:
+    project = confirm(analyzed)
+    work = course / "輸出" / ".work"
+    crashed = work / "smartcut-crashed"
+    crashed.mkdir(parents=True)
+    (crashed / ".smartcut-run").touch()
+    (crashed / "source.mp4").write_text("殘留")
+    outside = tmp_path / "別處"
+    outside.mkdir()
+    (outside / ".smartcut-run").touch()
+    (work / "smartcut-link").symlink_to(outside, target_is_directory=True)
+    if not locked:
+        monkeypatch.setattr(pipeline, "_lock_output", lambda folder: None)
+
+    assert pipeline.render_all(project, ["unit:U01"])[0].status == RenderStatus.DONE
+    assert crashed.exists() is not locked
+    assert (outside / ".smartcut-run").is_file() and (work / "smartcut-link").is_symlink()
+
+
+def test_render_all_loads_cues_once(monkeypatch, analyzed: Project) -> None:
+    project = confirm(analyzed)
+    loaded, planned, rendered = [], [], []
+    load, plan_outputs = pipeline.load_cues, pipeline.plan_outputs
+
+    def counting(p):
+        loaded.append(1)
+        return load(p)
+
+    def spy_plan(p, cues, keyframes):
+        planned.append(cues)
+        return plan_outputs(p, cues, keyframes)
+
+    def fake_render(spec, ctx, on_progress, cancel):
+        rendered.append(ctx.cues)
+        return RenderResult(key=spec.key, status=RenderStatus.FAILED, error="測試")
+
+    monkeypatch.setattr(pipeline, "load_cues", counting)
+    monkeypatch.setattr(pipeline, "plan_outputs", spy_plan)
+    monkeypatch.setattr(pipeline, "render", fake_render)
+    pipeline.render_all(project, ["unit:U01", "unit:U02"])
+    assert len(loaded) == 1
+    assert len(rendered) == 2 and all(cues is planned[0] for cues in rendered)
+
+
+def test_shared_remux_skips_cover_art(monkeypatch, example_project: Project, tmp_path: Path) -> None:
+    seen: list[list[str]] = []
+
+    def capture(args, *rest):
+        seen.append(args)
+        raise pipeline.FFmpegError("攔截", None)
+
+    monkeypatch.setattr(pipeline, "cache_for", lambda video: None)
+    monkeypatch.setattr(pipeline.keyframes_mod, "list_keyframes", lambda *a: [])
+    monkeypatch.setattr(pipeline, "run_ffmpeg", capture)
+    example_project.media.format_name = "mpegts"
+    pipeline._render_sources(example_project, tmp_path / "x.ts", [None, None], tmp_path, None, None)
+    assert seen[0][seen[0].index("-map") + 1] == "0:V:0"
 
 
 @pytest.mark.parametrize(

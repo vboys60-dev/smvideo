@@ -7,7 +7,8 @@
 - 所有函式都不修改傳入的 ``Project``，唯一例外是 ``load_cues``：SRT 檔變了要更新 ``project.inputs.srt``
   （伺服器靠這個發現變更，確認 hash 隨之失效）。
 - 關鍵影格、峰值、靜音、編碼速度都存在影片的快取資料夾（``cache.cache_for``），換參數才重算。
-- 渲染的暫存檔在 ``<output_dir>/.work/<key>/``，全部輸出結束（完成、失敗、取消）後整個 ``.work`` 刪除。
+- 渲染的暫存檔在 ``<output_dir>/.work/smartcut-*/<key>/``，每次輸出用自己的 ``smartcut-*`` 資料夾，結束（完成、失敗、
+  取消）後只刪這個資料夾；``.work`` 空了才移除。
 """
 
 from __future__ import annotations
@@ -16,11 +17,12 @@ import hashlib
 import logging
 import os
 import shutil
+import tempfile
 import threading
 import uuid
 from collections import Counter
 from collections.abc import Callable, Iterator, Sequence
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from itertools import count
 from pathlib import Path
 from typing import Any, Protocol, TypeVar, runtime_checkable
@@ -63,6 +65,7 @@ from smartcut.core.models import (
     Selections,
     SrtInput,
     StudentItemChoice,
+    StudentMode,
     SuggestionTask,
     TypoCandidate,
     TypoDecision,
@@ -111,6 +114,10 @@ CHAPTERS_FILENAME = "chapters.txt"
 REPORT_FILENAME = "report.md"
 CUTLIST_JSON_FILENAME = "cutlist.json"
 CUTLIST_CSV_FILENAME = "cutlist.csv"
+
+_RUN_PREFIX = "smartcut-"
+_RUN_MARKER = ".smartcut-run"
+"""放在每次輸出的暫存資料夾裡；清殘留時只刪有它的資料夾。"""
 
 _SPEED_CACHE_NAME = "render-speed.json"
 _REMUX_WEIGHT = 0.05
@@ -313,7 +320,7 @@ def analyze(project: Project, on_progress: ProgressCallback | None = None, cance
     if old_outline is not None:
         id_changes = _remap_outline_ids(result, parsed)
         old_outline = result.outline
-    outline, edited_ids = _merge_outline(old_outline, parsed, media.duration_ms)
+    outline, edited_ids, adopted = _merge_outline(old_outline, parsed, media.duration_ms)
     outline_changed = bool(edited_ids) and old_outline is not None and old_outline.source.sha1 != parsed.source.sha1
     result.inputs.outline = result.inputs.outline.model_copy(update={"sha1": parsed.source.sha1})
 
@@ -349,6 +356,15 @@ def analyze(project: Project, on_progress: ProgressCallback | None = None, cance
             f"大綱 docx 已變更；你改過的 {len(edited_ids)} 個節點（{'、'.join(edited_ids[:8])}"
             f"{'…' if len(edited_ids) > 8 else ''}）沿用你的修改，請核對是否和新的大綱一致。",
             edited_ids,
+        )
+    if adopted:
+        titles = {i.id: one_line(i.title) for u in outline.units for i in u.items}
+        text = "、".join(f"「{titles[i]}」" for i in adopted[:8]) + ("…" if len(adopted) > 8 else "")
+        _add_issue(
+            cutlist,
+            "STUDENT_NOTE_ADOPTED",
+            f"大綱 docx 已變更，這些你改過的細項採用了新版的學生版編註，請核對：{text}",
+            adopted,
         )
     for code, message, refs in id_changes:
         _add_issue(cutlist, code, message, refs)
@@ -450,11 +466,19 @@ def _remap_outline_ids(project: Project, new: OutlineTree) -> list[tuple[str, st
         text = names_of(unsure, lambda i: f"{i}「{one_line(names[i])}」")
         issues.append(("OUTLINE_MATCH_UNSURE", f"這些節點的標題和時間都改了，只能依編號沿用你的勾選與修改，請核對：{text}", [ids[i] for i in unsure]))
     if lost:
-        text = names_of(lost, lambda i: f"{i}「{one_line(names[i])}」")
-        issues.append(("OUTLINE_NODE_LOST", f"新的大綱裡找不到這些節點，相關的勾選與學生版決定不再套用到其他內容，請核對：{text}", []))
+        edited = {n.id for n in (*old.axes, *old.units, *(i for u in old.units for i in u.items)) if n.edited}
+        lost.sort(key=lambda i: i not in edited)  # 改過的排前面，截斷時才看得到
+        text = names_of(lost, lambda i: f"{i}「{one_line(names[i])}」{'（你改過）' if i in edited else ''}")
+        message = f"新的大綱裡找不到這些節點，相關的勾選與學生版決定不再套用到其他內容，請核對：{text}；不會放回大綱，也不會輸出成單元或主軸短片；精簡版仍含這段內容"
+        issues.append(("OUTLINE_NODE_LOST", message, []))
     for node_id in unsure:  # 不確定是不是同一項：「保留」要重新決定，學生版才會提醒
         if project.student.per_item.get(node_id) == StudentItemChoice.KEEP:
             del project.student.per_item[node_id]
+    per_item = project.student.per_item
+    for item in (i for u in old.units for i in u.items):
+        if item.id in lost and item.edited and item.student_note is not None:
+            if project.student.mode == StudentMode.CUT or item.id not in per_item:
+                per_item[item.id] = StudentItemChoice.CUT
     if all(k == v for k, v in ids.items()):
         return issues
 
@@ -506,43 +530,47 @@ _EDITABLE: dict[type, tuple[str, ...]] = {
 """GUI 可以改的大綱欄位（docs/api.md：PATCH /api/outline/nodes）。"""
 
 
-def _merge_nodes(old: Sequence[Any], new: Sequence[Any]) -> list[Any]:
-    """使用者改過的節點沿用修改後的欄位；新大綱裡已經沒有的節點，只有改過的才保留。"""
+def _merge_nodes(old: Sequence[Any], new: Sequence[Any], docx_changed: bool, adopted: list[str]) -> list[Any]:
+    """使用者改過的節點沿用修改後的欄位；新大綱裡已經沒有的節點不放回（段落由 ``build_cutlist`` 標 ORPHAN）。
+
+    例外：docx 變了、使用者的細項沒有學生版編註而新版有，採用新版的編註，細項 ID 記進 ``adopted``。
+    docx 沒變時 ``None`` 代表使用者清掉的，照舊沿用。
+    """
     edited = {n.id: n for n in old if n.edited}
     result = []
     for node in new:
-        mine = edited.pop(node.id, None)
+        mine = edited.get(node.id)
         if mine is not None:
             fields = {name: getattr(mine, name) for name in _EDITABLE[type(node)]}
+            if docx_changed and isinstance(node, Item) and mine.student_note is None and node.student_note is not None:
+                del fields["student_note"]
+                adopted.append(node.id)
             node = node.model_copy(update={**fields, "edited": True})
         result.append(node)
-    return sorted([*result, *edited.values()], key=lambda n: n.no)
+    return sorted(result, key=lambda n: n.no)
 
 
-def _merge_outline(old: OutlineTree | None, new: OutlineTree, duration_ms: int) -> tuple[OutlineTree, list[str]]:
-    """重新解析的大綱套上使用者的修改（``edited``），回傳 ``(大綱, 改過的節點 ID)``。"""
+def _merge_outline(
+    old: OutlineTree | None, new: OutlineTree, duration_ms: int
+) -> tuple[OutlineTree, list[str], list[str]]:
+    """重新解析的大綱套上使用者的修改（``edited``），回傳 ``(大綱, 仍在大綱裡的改過節點 ID, 採用新編註的細項 ID)``。"""
     if old is None:
-        return new, []
+        return new, [], []
     old_nodes = [*old.axes, *old.units, *(i for u in old.units for i in u.items)]
-    edited_ids = [n.id for n in old_nodes if n.edited]
-    if not edited_ids:
-        return new, []
+    if not any(n.edited for n in old_nodes):
+        return new, [], []
+    docx_changed = old.source.sha1 != new.source.sha1
+    adopted: list[str] = []
+
+    def merge(mine: Sequence[Any], theirs: Sequence[Any]) -> list[Any]:
+        return _merge_nodes(mine, theirs, docx_changed, adopted)
+
     old_items = {u.id: u.items for u in old.units}
-    known = {u.id for u in new.units}
-    # 單元本身沒改、但裡面有改過的細項：新大綱沒有這個單元時也要留著，細項才有地方放
-    vanished = [
-        u.model_copy(update={"edited": True, "items": []})
-        for u in old.units
-        if u.id not in known and (u.edited or any(i.edited for i in u.items))
-    ]
-    old_units = [u for u in old.units if u.id in known] + vanished
-    units = [
-        u.model_copy(update={"items": _merge_nodes(old_items.get(u.id, []), u.items)})
-        for u in _merge_nodes(old_units, new.units)
-    ]
-    merged = new.model_copy(update={"axes": _merge_nodes(old.axes, new.axes), "units": units})
+    units = [u.model_copy(update={"items": merge(old_items.get(u.id, []), u.items)}) for u in merge(old.units, new.units)]
+    merged = new.model_copy(update={"axes": merge(old.axes, new.axes), "units": units})
     merged.outline_issues = find_outline_issues(merged, duration_ms)
-    return merged, edited_ids
+    present = {n.id for n in (*merged.axes, *merged.units, *(i for u in merged.units for i in u.items))}
+    return merged, [n.id for n in old_nodes if n.edited and n.id in present], adopted
 
 
 # ---------------------------------------------------------------------------
@@ -719,12 +747,14 @@ def _needs_remux(media: MediaInfo | None) -> bool:
     return media is not None and bool(set((media.format_name or "").split(",")) & REMUX_FORMATS)
 
 
-def plan(project: Project) -> list[RenderSpec]:
+def plan(project: Project, cues: list[Cue] | None = None) -> list[RenderSpec]:
     """``plan_outputs`` 加上關鍵影格（毫秒）與 ``est_seconds``。尚未分析時丟 ValueError。
 
     預估秒數只用快取的測速結果，不會在這裡執行編碼。影片檔不見時照樣規劃（切點不調整，``warnings`` 會說明）。
+    ``cues`` 有給就不再讀字幕（``render_all`` 讓規劃和渲染用同一份）。
     """
-    cues = load_cues(project)
+    if cues is None:
+        cues = load_cues(project)
     video = Path(project.inputs.video.path)
     cache = cache_for(video) if video.is_file() else None
     keyframes = keyframes_mod.list_keyframes(video, cache) if cache else None
@@ -795,7 +825,7 @@ def render_all(
     changed_msg = f"來源影片的內容和分析時不同，請重新分析並確認後再輸出：{video}"
     if project_io.video_changed(project.inputs.video):
         raise ValueError(changed_msg)
-    specs = select_specs(plan(project), keys)
+    specs = select_specs(plan(project, cues), keys)
     output_dir = Path(project.output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     work_root = output_dir / WORK_DIRNAME
@@ -810,9 +840,15 @@ def render_all(
             raise ValueError(f"來源檔位於暫存資料夾之下，輸出會刪除來源：{source.path}")
     results: list[RenderResult] = []
     lock = _lock_output(output_dir)
+    run_root: Path | None = None
     try:
+        work_root.mkdir(exist_ok=True)
+        if lock is not None:  # 沒鎖到（檔案系統不支援）就不清：可能是別的執行個體正在用
+            _remove_crashed_runs(work_root)
+        run_root = Path(tempfile.mkdtemp(prefix=_RUN_PREFIX, dir=work_root))
+        (run_root / _RUN_MARKER).touch()
         try:
-            extra = _render_sources(project, video, specs, work_root, on_progress, cancel)
+            extra = _render_sources(project, video, specs, run_root, on_progress, cancel)
         except Cancelled:
             extra = {}  # 下面的迴圈會把每一支標成取消
         bins = find_ffmpeg()
@@ -836,12 +872,15 @@ def render_all(
                 cues=cues,
                 bins=bins,
                 output_dir=output_dir,
-                work_dir=work_root / spec.key.replace(":", "_"),
+                work_dir=run_root / spec.key.replace(":", "_"),
                 extra=dict(extra),
             )
             results.append(render(spec, context, on_progress, cancel))
     finally:
-        shutil.rmtree(work_root, ignore_errors=True)
+        if run_root is not None:
+            shutil.rmtree(run_root, ignore_errors=True)
+        with suppress(OSError):
+            work_root.rmdir()  # 還有別的東西就留著
         if lock is not None:
             os.close(lock)
     if any(r.status == RenderStatus.DONE for r in results):
@@ -850,7 +889,7 @@ def render_all(
 
 
 def _lock_output(folder: Path) -> int | None:
-    """鎖住輸出資料夾（跨程序；程式結束時自動釋放），避免 GUI 與 CLI 同時輸出時互刪 ``.work``。
+    """鎖住輸出資料夾（跨程序；程式結束時自動釋放），避免 GUI 與 CLI 同時輸出時互相覆寫成品。
 
     回傳要關閉的 fd；平台或檔案系統不支援時回傳 None（不擋輸出）。
     """
@@ -868,6 +907,13 @@ def _lock_output(folder: Path) -> int | None:
         os.close(fd)
         return None
     return fd
+
+
+def _remove_crashed_runs(work_root: Path) -> None:
+    """刪掉先前當掉的輸出留下的暫存資料夾（只認有標記檔的；呼叫端要先拿到鎖）。"""
+    for folder in work_root.glob(f"{_RUN_PREFIX}*"):
+        if not folder.is_symlink() and (folder / _RUN_MARKER).is_file():
+            shutil.rmtree(folder, ignore_errors=True)
 
 
 def _render_sources(
@@ -894,7 +940,7 @@ def _render_sources(
     else:
         codecs = ["-c", "copy"]
     tag = ["-tag:v", "hvc1"] if media.vcodec == "hevc" else []
-    args = ["-y", "-loglevel", "error", "-i", str(video), "-map", "0:v:0", *audio, *codecs, *tag]
+    args = ["-y", "-loglevel", "error", "-i", str(video), "-map", "0:V:0", *audio, *codecs, *tag]
     args += ["-map_metadata", "-1", "-f", "mp4", str(target)]
     message = "轉換來源容器（只做一次，所有輸出共用）"
     try:

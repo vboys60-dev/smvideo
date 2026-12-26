@@ -373,6 +373,7 @@ class _Planner:
         items = {item.id: item for unit in self.outline.units for item in unit.items}
         if student.mode == StudentMode.CUT:
             cut_ids = {i for i, item in items.items() if item.student_note is not None}
+            cut_ids |= {i for i, c in student.per_item.items() if c == StudentItemChoice.CUT and i not in items}
         elif student.mode == StudentMode.PER_ITEM:
             cut_ids = {i for i, choice in student.per_item.items() if choice == StudentItemChoice.CUT}
         else:
