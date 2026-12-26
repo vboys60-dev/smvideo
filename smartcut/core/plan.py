@@ -379,23 +379,30 @@ class _Planner:
         else:
             return []
 
+        keep = {i for i, c in student.per_item.items() if c == StudentItemChoice.KEEP and i in items}
         spans: list[Span] = []
         seg_ids: set[str] = set()
         covered: set[str] = set()
         for seg, span in self.all_segments:
             if seg.item_id in cut_ids:
-                spans.append(span)
+                out = [span]
                 seg_ids.add(seg.id)
                 covered.add(seg.item_id)
                 # 和相鄰段落重疊的部分，不論一般版分給誰，學生版一律剪掉；調過又調回原位視同沒調過
                 if seg.effective == seg.snapped:
-                    spans.extend(o.original for o in seg.overlap)
+                    out.extend(o.original for o in seg.overlap)
                 # 鎖定之後大綱時間又改過：新的時間也剪
                 ranges = items[seg.item_id].ranges if seg.item_id in items else []
                 if seg.locked and seg.range_index < len(ranges):
                     r = ranges[seg.range_index]
                     if (r.start_ms, r.end_ms) != (seg.outline.start_ms, seg.outline.end_ms):
                         spans.append(self.snapped(r))
+                # 消失細項的「剪掉」畫面上看不到、解不掉：大綱時間相同（還原、搬移）且選「保留」的段落要算數。
+                # 只認時間相同的：時間只是涵蓋或重疊的保留細項，不能讓原本剪掉的內容跑回學生版
+                if student.mode == StudentMode.PER_ITEM and seg.item_id not in items:
+                    back = [sp for s, sp in self.segments if s.item_id in keep and s.outline == seg.outline]
+                    out = intervals.subtract(out, back)
+                spans.extend(out)
         for item_id in cut_ids - covered:
             item = items.get(item_id)
             for r in item.ranges if item else []:

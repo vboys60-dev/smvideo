@@ -28,7 +28,7 @@ from smartcut import cli
 from smartcut.core import audio_scan, pipeline
 from smartcut.core.cache import cache_for
 from smartcut.core.llm.importer import import_result_data
-from smartcut.core.llm.schema import CUES_KEY
+from smartcut.core.llm.schema import CUES_KEY, cue_signature
 from smartcut.core.models import (
     CandidateSource,
     Decision,
@@ -50,6 +50,7 @@ from smartcut.core.models import (
     Suggestion,
     SuggestionSource,
     SuggestionStatus,
+    SuggestionTask,
     TypoDecision,
 )
 from smartcut.core.project_io import compute_confirm_hash, load_project, save_project
@@ -430,6 +431,89 @@ def _check_lost_student_item(
                 p.src_start_ms < original.end_ms and p.src_end_ms > original.start_ms
                 for p in specs[key].pieces
             )
+
+
+@pytest.mark.parametrize("change", ["restore", "move"])
+def test_reanalyze_student_keep_applies_after_item_returns(course: Path, analyzed: Project, change: str) -> None:
+    """有編註的細項從 Word 刪掉後又放回（原處或別的單元、時間相同），選「保留」要算數。"""
+    edit_outline(course, add_note)
+    project = pipeline.analyze(analyzed)
+    project.student.mode = StudentMode.PER_ITEM
+    project.outputs.student_variant = True
+    original = next(s.effective for s in project.cutlist.segments if s.item_id == "U01-01")
+    block: list[str] = []
+
+    def remove(lines: list[str]) -> list[str]:
+        at = next(i for i, t in enumerate(lines) if t.startswith("1. 法服組成"))
+        block.extend(lines[at : at + 2])
+        return lines[:at] + lines[at + 2 :]
+
+    def put_back(lines: list[str]) -> list[str]:
+        if change == "restore":
+            at = next(i for i, t in enumerate(lines) if t.startswith("2. 派別差異"))
+            return lines[:at] + block + lines[at:]
+        at = next(i for i, t in enumerate(lines) if t.startswith("第三單元"))
+        return lines[:at] + [block[0].replace("1.", "2.", 1), block[1]] + lines[at:]
+
+    edit_outline(course, remove)
+    project = pipeline.analyze(project)
+    assert project.student.per_item == {"U01-91": StudentItemChoice.CUT}
+    edit_outline(course, put_back)
+    project = pipeline.analyze(project)
+    back = next(i for u in project.outline.units for i in u.items if i.title == "法服組成")
+
+    def included() -> dict[str, bool]:
+        return {
+            s.key: any(p.src_start_ms < original.end_ms and p.src_end_ms > original.start_ms for p in s.pieces)
+            for s in pipeline.plan(project)
+            if s.student
+        }
+
+    assert not included()["condensed:student"]  # 還沒選「保留」：照剪
+    project.student.per_item[back.id] = StudentItemChoice.KEEP
+    unit_key = "unit:U01:student" if change == "restore" else "unit:U02:student"
+    result = included()
+    assert result[unit_key] and result["condensed:student"]
+    for spec in pipeline.plan(project):
+        if spec.student and spec.product == Product.HIGHLIGHTS:
+            normal = next(s for s in pipeline.plan(project) if s.key == "highlights")
+            assert [(p.src_start_ms, p.src_end_ms) for p in spec.pieces] == [(p.src_start_ms, p.src_end_ms) for p in normal.pieces]
+
+
+def test_reanalyze_unchecks_accepted_highlight_of_deleted_item(course: Path, analyzed: Project) -> None:
+    """接受 AI 精華建議 → 從 Word 刪掉該細項 → 重新分析：候選取消勾選、精華不含那段。"""
+    project = analyzed.model_copy(deep=True)
+    project.highlights.candidates, project.highlights.order = [], []
+    cues = pipeline.load_cues(project)
+    span = {"start_ms": cues[0].start_ms, "end_ms": cues[0].end_ms}
+    project.suggestions = [
+        Suggestion(
+            id="SG900", source=SuggestionSource.LLM, task=SuggestionTask.HIGHLIGHT, target_id="U01",
+            payload={"span": span, "reason": "精彩", CUES_KEY: cue_signature(cues, [], {"span": span})},
+        )
+    ]  # fmt: skip
+    path = course / "輸出" / "project.smartcut.json"
+    save_project(project, path)
+    headers = {"X-Smartcut-Token": "t"}
+    with TestClient(app_mod.create_app(app_mod._make_facade(), "t", 8000), base_url="http://127.0.0.1:8000", headers=headers) as client:
+        assert client.post("/api/project/open", json={"path": str(path)}).status_code == 200
+        response = client.post("/api/suggestions/SG900/accept")
+        assert response.status_code == 200, response.text
+        project = client.app.state.server.require().model_copy(deep=True)
+    (accepted,) = project.highlights.candidates
+    assert accepted.selected and accepted.item_id == "U01-01"
+
+    def overlaps(result: Project) -> bool:
+        return any(
+            p.src_start_ms < accepted.effective.end_ms and p.src_end_ms > accepted.effective.start_ms
+            for s in pipeline.plan(result) if s.product == Product.HIGHLIGHTS for p in s.pieces
+        )  # fmt: skip
+
+    assert overlaps(project)
+    edit_outline(course, lambda lines: [t for t in lines if not t.startswith("1. 法服組成")])
+    result = pipeline.analyze(project)
+    assert not next(c for c in result.highlights.candidates if c.id == accepted.id).selected
+    assert not overlaps(result)
 
 
 def test_reanalyze_does_not_revive_deleted_unit(course: Path, analyzed: Project) -> None:

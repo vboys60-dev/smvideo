@@ -25,6 +25,7 @@ from smartcut.core.models import (
     Cutlist,
     Decision,
     EncodeMode,
+    Flag,
     Gap,
     GapDecision,
     HighlightCandidate,
@@ -451,6 +452,31 @@ def test_student_per_item_and_mark():
     project.student.mode = StudentMode.CUT
     project.outputs.student_variant = False
     assert not any(s.student for s in plan(project).values())
+
+
+def test_student_keep_overrides_hidden_cut_of_lost_item():
+    project = student_project(StudentMode.PER_ITEM)
+    lost = next(s for s in project.cutlist.segments if s.item_id == "U01-02")  # 30–60
+    project.cutlist.segments.append(lost.model_copy(update={"id": "S0099", "item_id": "U01-91", "flags": [Flag.ORPHAN]}))
+    project.student.per_item = {"U01-91": StudentItemChoice.CUT}
+    assert times(plan(project)["unit:U01:student"]) == [(0, 30), (70, 100)]  # 沒選保留：照剪
+    project.student.per_item["U01-02"] = StudentItemChoice.KEEP
+    assert times(plan(project)["unit:U01:student"]) == times(plan(project)["unit:U01"])
+    project.student.mode = StudentMode.CUT  # 全部剪掉模式不受影響
+    assert times(plan(project)["unit:U01:student"]) == [(0, 30), (70, 100)]
+
+
+@pytest.mark.parametrize(("a", "b"), [(40, 50), (20, 40)], ids=["merged", "overlap"])
+def test_student_keep_does_not_leak_lost_item(a: int, b: int):
+    """A 剪、B 保留：A 從 Word 刪掉，B 只是涵蓋或重疊 A（大綱時間不同），A 的區間仍不進學生版。"""
+    project = student_project(StudentMode.PER_ITEM)
+    project.cutlist.segments.append(seg(99, "U01", "U01-91", a, b, flags=[Flag.ORPHAN]))
+    project.student.per_item = {"U01-91": StudentItemChoice.CUT, "U01-02": StudentItemChoice.KEEP}
+    specs = [s for s in plan(project).values() if s.student]
+    assert specs
+    for spec in specs:
+        pieces = [Span(start_ms=p.src_start_ms, end_ms=p.src_end_ms) for p in spec.pieces]
+        assert not intervals.intersect(pieces, [span(a, b)]), spec.key
 
 
 def test_student_copy_falls_back_to_reencode_when_keyframe_would_leak():
