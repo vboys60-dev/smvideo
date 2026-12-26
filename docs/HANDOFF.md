@@ -5,24 +5,25 @@
 
 ## 1. 目前狀態（2026-12-26）
 
-### 進行中：第二次全專案審查的修正。第 1 波完成，**第 2 波已於 2026-12-26 開工**（第 3 波要使用者另外說開工）
+### 進行中：第二次全專案審查的修正。第 1、2 波完成，**第 3 波（T14）等使用者說開工，沒說不可開工**
 
-**現況**
-- 第 1 波（T01–T09）通過 Opus 驗收與關卡 1，在分支 `fix/int`，回復點 `c90a5fe`。**未合併 main、未 push**，使用者在用的 `smartcut.app` 沒更新。
-- `main` 比 499e115 多幾個只改 `docs/` 的 commit；文件一律改在 `main`（`fix/int` 裡的 docs 是舊的）。合併 main、push 都要使用者同意。
-- 關卡 1 實跑：pytest 1474 通過／58 略過（略過名單同基準）、e2e 35＋1 xfail、slow 輸出器 13、schema OK、WEB 50。
-- worktree 在 `../smvideo-wt/`：`int`、`t01`–`t09`（已合併，可移除）、`_verify/`（web.sh、重現腳本、基準與關卡 log）、`_jobs/`（任務提示）。
+**現況（2026-12-26）**
+- T01–T13 與驗收中加開的 T15、T16 都通過 Opus high 驗收，關卡 1、2 通過。分支 `fix/int`，回復點 `c268da4`。**未合併 main、未 push**，使用者在用的 `smartcut.app` 沒更新。
+- `main` 比 499e115 多幾個只改 `docs/` 的 commit；文件一律改在 `main`。合併 main、push 都要使用者同意。
+- 關卡 2 實跑：pytest 1515 通過／58 略過（名單同基準）、e2e 35＋1 xfail、slow（render＋pipeline）14＋1 略過、schema OK、WEB 52。
+- worktree 在 `../smvideo-wt/`：`int`、`t01`–`t13`、`t15`、`t16`（已合併，可移除）、`_verify/`、`_jobs/`。
 
-**下一步（第 2 波，T10–T13）**
-- 照 `docs/fix-plan.md` §2（從當時的 `fix/int` 開分支、§3＋任務卡組提示、合併順序 T10→T11→T12→T13、關卡 2 的 WEB ≥ 52）與 §5（Opus high 逐卡驗收、退回與改派）。
-- 指派：**使用者 2026-12-26 改派：codex sol 額度用完，後續編碼（T10–T14）全部用 sonnet high**；退回改派也用全新的 sonnet high。Opus high 驗收不變。T13 原給 agy 的「不能跑指令」限制不再適用。
-- T11 已加入使用者 2026-12-26 的兩項決定（做法 4、5）；做法 4 沒有試跑過。
-- 提示裡要寫明：不可 `git stash`（worktree 共用），反證用 `git archive HEAD` 解到暫存資料夾。
+**下一步（第 3 波，T14）**
+- 從 `fix/int` 開分支；契約 5.0.0、schema、mock、文件（`fix-plan.md` T14）。之後關卡 3：另加 slow 全部、打包三步（§5.3）。
+- 指派：編碼全部用 sonnet high（codex sol 額度用完，使用者 2026-12-26 改派）；Opus high 驗收。
+- 提示裡寫明不可 `git stash`，反證用 `git archive HEAD` 解到暫存資料夾。
 
 **帶到後面的事項**
 - T03 例外改了 `plan.py`：學生版 CUT 也剪「已不在大綱但標 `cut`」的細項；GUI 看不到也無法取消。T14 寫進契約。
 - T14 另要寫：`llm-export` 之後換過字幕要重新匯出；`models.py` `SentenceGroup` 等處「重疊或相接」的舊說法。
 - 「逐一決定」選了保留、節點遺失後才改成 CUT，仍會保留（已知限制）。
+- T14 另要寫第 2 波的契約影響：`/api/analyze` 輸出中 409 `JOB_RUNNING`；render／confirm 的 409 `PROJECT_CHANGED_ON_DISK`、render 的 409 `REANALYZE_REQUIRED`；`PICKER_FAILED`；Issue `SUGGESTION_STALE`、`STUDENT_NOTE_ADOPTED`；編輯切點與 CSV 可能重建清單或設 `reanalyze_needed`；重疊錯字 409；開啟專案可能寫專案檔、建立 `來源/`（不更新 `.bak`）；確認 hash 在「消失細項被剪」時也含保留選擇。
+- 尚存限制：兩個細項大綱時間完全相同時，刪掉選剪掉的那個會依另一個的保留輸出；換字幕並重新分析後再還原鎖定段落，仍用舊切點（再分析一次即可）；改大綱時間或還原過期切點重建清單時，`SUGGESTION_STALE`／`OUTLINE_NODE_LOST` 提示可能消失（讀碼推論）；舊版沒有 `item_id` 的已接受 AI 精華，只刪細項時不會取消勾選。
 - 關卡 3 前：`build.sh` 還原用的 `mv` 若也失敗，舊版只剩 `.smartcut.app.old.*`，可加一行提示。
 - 尚未做：打包與失敗還原實跑（§5.3）、使用者實機驗收（§6）、真實專案唯讀比對（只由 Claude 在本機做）。
 
