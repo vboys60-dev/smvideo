@@ -1,6 +1,6 @@
 # smartcut 修正工作規劃書（Opus × Astra 定稿）
 
-基準：`main` 499e115；pytest 1391 通過、58 略過。**狀態：第 1 波 2026-12-26 開工；第 2、3 波等使用者說開工。**
+基準：`main` 499e115；pytest 1391 通過、58 略過。**狀態：第 1、2 波完成（含驗收中加開的 T15、T16），在 `fix/int` c268da4；第 3 波等使用者說開工。**
 依據：審查報告 `docs/review-report.md` 必修 8 項＋順手修全部＋使用者已拍板的 D1–D5。不含第 5 節優化方向。
 
 > 由 Opus 與 Astra 各自獨立寫草案，再由 Opus 逐點對照、讀碼裁決後合併。草案的分歧裁決在 §10，Astra 對合併稿的 26 點審查與處理在 §11。
@@ -99,6 +99,8 @@
 任務需要改表外檔案時：停下來回報，由協調者決定，不可自行擴大。
 
 ### 1.3 指派一覽
+
+> **2026-12-26 使用者改派：codex sol 額度用完，後續編碼全部由 sonnet high 進行。** 下表與 §2.2 中第 2、3 波的其他模型指派作廢；§5.4 改派 codex sol 的地方，改為另開一個全新的 sonnet high（不沿用舊對話）。Opus high 驗收不變。
 
 | 模型 | 任務 | 理由 |
 |---|---|---|
@@ -472,7 +474,7 @@ echo "通過 ${OK:-（沒有全過或沒有結果）}，至少要 ${MIN}"
 
 ### 第 2 波（從通過關卡 1 的 `fix/int` 開分支）
 
-#### T10　編輯端點：還原切點、字幕讀不到、重疊錯字、接受建議　【codex sol】
+#### T10　編輯端點：還原切點、字幕讀不到、重疊錯字、接受建議　【sonnet high】
 **項目**：必修 2c、4（confirm）、8b、8c（接受時）、S1、S12。**理由**：2c 與 S1 是同一個流程的兩個漏洞，要一次在共用處修好。**相依**：T02、T03、T04、T05、T06（都已合併）。
 **可直接使用的既有函式**：`ServerState.ensure_current_on_disk()`（專案檔被別的程式改過時丟 `409 PROJECT_CHANGED_ON_DISK`）；`smartcut.core.llm.schema` 的 `CUES_KEY` 與 `cue_signature(cues, evidence_ids, payload) -> str`（建議所依據字幕的雜湊，匯入時已寫進 `payload[CUES_KEY]`）；`smartcut.core.snap` 的 `build_groups`、`snap_span`。
 **檔案**：`smartcut/server/edits.py`、`routes_edit.py`、`routes_io.py`；測試 `tests/integration/test_server_edit.py`、`test_server_io.py`。
@@ -528,6 +530,16 @@ echo "通過 ${OK:-（沒有全過或沒有結果）}，至少要 ${MIN}"
 3. **8c**，`pipeline.analyze`：讀到新字幕後，把 `source == llm`、`status == open`，而且「沒有 `CUES_KEY`」或「和 `cue_signature(cues, s.evidence_cue_ids, s.payload)` 不同」的建議移除（沒有簽章的是舊版留下的，無法確認是否仍對得上；比照 `TYPO_DECISION_DROPPED` 的做法），並加 Issue `SUGGESTION_STALE`（warn），兩種原因分開寫：「字幕內容已變更，N 筆未處理的 AI 建議已移除」「M 筆舊版匯入的 AI 建議無法確認是否對得上目前的字幕，已移除」，結尾「需要的話請重新執行 AI 分析」。已接受、已拒絕的保留。
    **不能只比 `inputs.srt.sha1`**：`state.load_cues` 在重新分析前就會更新它。
 
+4. **（2026-12-26 使用者決定）沒改過的有編註細項消失，學生版照剪**：`_remap_outline_ids` 寫入 `per_item` CUT 的那段（第 1 波 T03 加的）拿掉 `item.edited` 條件，其餘不變（PER_ITEM 模式使用者選的「保留」不得被改掉）。這個拿法沒有試跑過。測試：CUT 模式下沒改過、有編註的細項被 Word 刪除，重新分析（含再一次）後學生版各成品不含原區間。
+5. **（2026-12-26 使用者決定）節點消失時取消相關精華勾選**：`_remap_outline_ids` 換完候選 ID 之後，只在節點消失的當次做，候選保留、可再勾回；不要放進 `merge_highlights`。細項搬到別的單元也會取消（使用者已知）。`OUTLINE_NODE_LOST` 有取消時加一句「相關精華已取消勾選」。
+   ```python
+   gone = {ids[i] for i in lost}
+   for c in project.highlights.candidates:
+       if (c.source != CandidateSource.HEURISTIC or c.user is not None) and gone & {c.unit_id, c.item_id}:
+           c.selected = False
+   ```
+   注意第 1 波的提早返回（ID 全沒變時）那條路徑也要走到。測試：手動加入、LLM 加入、調過切點三種候選在單元刪除後不再輸出，手動勾回後可輸出。
+
 **不可做**：不改 `render_all` 自己的檢查（最後一道防線）；不取消進行中的輸出；不新增 `SuggestionStatus`；不移除啟發式（`source != llm`）的建議。移除而不是標記過期，重新匯入同一筆時才不會被當成重複。
 **會壞、可以改的既有測試**：只把錯誤碼由 `CONFIRM_REQUIRED` 改成 `REANALYZE_REQUIRED`：`test_reanalyze_flag.py::test_old_confirmation_is_dropped_even_when_hash_is_unchanged`、`test_server_jobs.py::test_render_requires_reconfirm_when_srt_changes`、`test_pipeline.py::test_server_uses_real_pipeline`（最後一行）。
 **測試**
@@ -569,7 +581,7 @@ echo "通過 ${OK:-（沒有全過或沒有結果）}，至少要 ${MIN}"
 
 ---
 
-#### T13　精華頁：句子微調與總長　【agy neon high】
+#### T13　精華頁：句子微調與總長　【sonnet high】
 **項目**：S16、D4 的畫面。**理由**：單檔，改用現成函式。**相依**：T02（扣除規則）、T04（`buildGroups` 規則）、T08（同改 `test.html`）。
 **檔案**：`smartcut/web/js/views/highlights.js`；測試 `smartcut/web/test.html`。
 
@@ -586,6 +598,10 @@ echo "通過 ${OK:-（沒有全過或沒有結果）}，至少要 ${MIN}"
 **驗收（協調者跑）**：WEB 0 失敗、通過數 ≥ 52；`node --check`。
 
 ---
+
+### 第 2 波驗收中加開（已完成）
+- **T15**：「逐一決定」的保留要蓋過已消失細項的隱藏剪掉，限大綱時間相同的現有段落；另加 T10＋T11 跨卡測試。
+- **T16**：確認 hash 在「消失細項被剪」時把保留選擇算進去（T15 引入的繞過）。
 
 ### 第 3 波
 

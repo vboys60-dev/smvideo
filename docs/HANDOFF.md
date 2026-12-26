@@ -5,16 +5,33 @@
 
 ## 1. 目前狀態（2026-12-26）
 
-### 進行中：第二次全專案審查的修正，**第 1 波已於 2026-12-26 開工**（第 2、3 波要使用者另外說開工）
+### 進行中：第二次全專案審查的修正。第 1、2 波完成，**第 3 波（T14）等使用者說開工，沒說不可開工**
 
-- 規劃書 `docs/fix-plan.md`（14 張任務卡、3 波、38 項），依據 `docs/review-report.md`。程式碼沒有任何改動，基準 `main` 499e115。
-- 這兩個檔案和本次 HANDOFF 修改都**還沒 commit**；開 worktree 前要先處理，否則 worktree 裡看不到。
-- 使用者已拍板（照建議）：首尾相接字幕各算一句；Word 已刪但改過的單元不放回大綱、只提示；切點調回原位時學生版重疊區照剪；精華扣掉使用者親自套用的刪除；Claude API 路徑保留。
-- 使用者指定：Opus high＋Codex `gpt-6.3-astra` high 規劃（已完成）；編碼只用 codex sol、haiku、sonnet high、agy neon high；完成後 Opus high 審核驗收。
-- 規劃時延伸、已告知使用者但尚未收到回覆：「Word 已刪就不放回」也套用到細項與學習主軸；精華 copy 模式可能帶回已刪內容時自動改重新編碼。
-- 定稿沒有再送 astra 覆審。開工前提醒使用者先複製現有課程專案資料夾（原因見 `fix-plan.md` §7）。
-- 使用者的真實專案大綱 docx 指向系統快取（`review-report.md`），清快取就讀不到；T12 修的是之後的行為與開啟時搬移。
-- agy 非互動模式改檔的寫法：`agy --model gemini-4-neon-high --mode accept-edits -p="…"`；shell 指令仍會被拒，測試要代跑。
+**現況（2026-12-26）**
+- T01–T13 與驗收中加開的 T15、T16 都通過 Opus high 驗收，關卡 1、2 通過。分支 `fix/int`，回復點 `c268da4`。**未合併 main、未 push**，使用者在用的 `smartcut.app` 沒更新。
+- `main` 比 499e115 多幾個只改 `docs/` 的 commit；文件一律改在 `main`。合併 main、push 都要使用者同意。
+- 關卡 2 實跑：pytest 1515 通過／58 略過（名單同基準）、e2e 35＋1 xfail、slow（render＋pipeline）14＋1 略過、schema OK、WEB 52。
+- worktree 在 `../smvideo-wt/`：`int`、`t01`–`t13`、`t15`、`t16`（已合併，可移除）、`_verify/`、`_jobs/`。
+
+**下一步（第 3 波，T14）**
+- 從 `fix/int` 開分支；契約 5.0.0、schema、mock、文件（`fix-plan.md` T14）。之後關卡 3：另加 slow 全部、打包三步（§5.3）。
+- 指派：編碼全部用 sonnet high（codex sol 額度用完，使用者 2026-12-26 改派）；Opus high 驗收。
+- 提示裡寫明不可 `git stash`，反證用 `git archive HEAD` 解到暫存資料夾。
+
+**帶到後面的事項**
+- T03 例外改了 `plan.py`：學生版 CUT 也剪「已不在大綱但標 `cut`」的細項；GUI 看不到也無法取消。T14 寫進契約。
+- T14 另要寫：`llm-export` 之後換過字幕要重新匯出；`models.py` `SentenceGroup` 等處「重疊或相接」的舊說法。
+- 「逐一決定」選了保留、節點遺失後才改成 CUT，仍會保留（已知限制）。
+- T14 另要寫第 2 波的契約影響：`/api/analyze` 輸出中 409 `JOB_RUNNING`；render／confirm 的 409 `PROJECT_CHANGED_ON_DISK`、render 的 409 `REANALYZE_REQUIRED`；`PICKER_FAILED`；Issue `SUGGESTION_STALE`、`STUDENT_NOTE_ADOPTED`；編輯切點與 CSV 可能重建清單或設 `reanalyze_needed`；重疊錯字 409；開啟專案可能寫專案檔、建立 `來源/`（不更新 `.bak`）；確認 hash 在「消失細項被剪」時也含保留選擇。
+- 尚存限制：兩個細項大綱時間完全相同時，刪掉選剪掉的那個會依另一個的保留輸出；換字幕並重新分析後再還原鎖定段落，仍用舊切點（再分析一次即可）；改大綱時間或還原過期切點重建清單時，`SUGGESTION_STALE`／`OUTLINE_NODE_LOST` 提示可能消失（讀碼推論）；舊版沒有 `item_id` 的已接受 AI 精華，只刪細項時不會取消勾選。
+- 關卡 3 前：`build.sh` 還原用的 `mv` 若也失敗，舊版只剩 `.smartcut.app.old.*`，可加一行提示。
+- 尚未做：打包與失敗還原實跑（§5.3）、使用者實機驗收（§6）、真實專案唯讀比對（只由 Claude 在本機做）。
+
+**給使用者的提醒**
+- 更新後每個舊專案要重新確認一次；使用前先備份課程專案資料夾（`fix-plan.md` §7）。
+- 真實專案的大綱 docx 指向系統快取，清快取就讀不到；T12 修之後的行為與開啟時搬移。
+
+**背景**：依據 `docs/review-report.md`。使用者拍板過：首尾相接字幕各算一句；Word 已刪的節點不放回大綱、只提示；切點調回原位時學生版重疊區照剪；精華扣掉親自套用的刪除；Claude API 路徑保留。規劃時延伸的兩項（「已刪不放回」也套用細項與主軸、精華 copy 可能帶回刪除內容時改重新編碼）使用者沒單獨回覆，隨開工照規劃書實作。規劃書定稿未再送 astra 覆審。
 
 ### 先前狀態
 
