@@ -851,3 +851,24 @@ def test_load_rejects_lone_surrogate(tmp_path: Path, example_project_data: dict[
     path.write_text(json.dumps(example_project_data), encoding="utf-8")  # ensure_ascii：檔案裡是 \\ud800 跳脫字元
     with pytest.raises(ValueError, match="無法存檔的字元"):
         pio.load_project(path)
+
+
+def test_save_without_backup_leaves_bak_alone(prepared: tuple[Path, Project]) -> None:
+    folder, project = prepared
+    path = project_file(folder)
+    bak = path.with_name(path.name + ".bak")
+    pio.save_project(project, path)
+    pio.save_project(project, path, backup=False)
+    assert not bak.exists()
+
+
+def test_outline_warning_when_unreadable(prepared: tuple[Path, Project]) -> None:
+    _, project = prepared
+    outline = Path(project.inputs.outline.path)
+    outline.chmod(0)
+    try:
+        warning = pio.outline_warning(project)
+    finally:
+        outline.chmod(0o644)
+    assert warning is not None and warning.code == ProjectWarningCode.INPUT_CHANGED
+    assert warning.message == "無法讀取大綱檔，無法確認是否有變更" and warning.path == str(outline)

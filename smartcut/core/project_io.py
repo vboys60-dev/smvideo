@@ -84,8 +84,8 @@ def ensure_serializable(project: Project) -> None:
         raise ValueError("內容含有無法存檔的字元（不成對的 surrogate），請移除後再試") from exc
 
 
-def save_project(project: Project, path: str | PathLike[str]) -> None:
-    """原子寫入（先寫同資料夾的暫存檔再 ``os.replace``），覆寫前把舊檔複製成 ``<path>.bak``。
+def save_project(project: Project, path: str | PathLike[str], *, backup: bool = True) -> None:
+    """原子寫入（先寫同資料夾的暫存檔再 ``os.replace``），``backup=True`` 時覆寫前把舊檔複製成 ``<path>.bak``。
 
     更新 ``updated_at``，並在輸入檔存在或 ``rel_path`` 尚為 None 時重算 ``path`` 與 ``rel_path``（否則保留原值）；
     JSON 以 UTF-8、``ensure_ascii=False``、縮排 2 寫出。
@@ -100,7 +100,7 @@ def save_project(project: Project, path: str | PathLike[str]) -> None:
             inp.rel_path = _relpath_or_none(inp.path, target.parent)
 
     text = json.dumps(project.model_dump(mode="json"), ensure_ascii=False, indent=2) + "\n"
-    atomic_write_text(target, text, backup=True)
+    atomic_write_text(target, text, backup=backup)
 
 
 def atomic_write_text(target: Path, text: str, *, backup: bool = False) -> None:
@@ -138,8 +138,15 @@ def file_stamp(path: str | PathLike[str]) -> tuple[int, int] | None:
 def outline_warning(project: Project) -> ProjectWarning | None:
     """磁碟上的大綱 docx 和分析時不同時的警告（輸出仍使用專案裡已解析的大綱）。"""
     inp = project.inputs.outline
-    if inp.sha1 is None or not os.path.isfile(inp.path) or _file_sha1(Path(inp.path)) == inp.sha1:
+    if inp.sha1 is None or not os.path.isfile(inp.path):
         return None
+    try:
+        if _file_sha1(Path(inp.path)) == inp.sha1:
+            return None
+    except OSError:
+        return ProjectWarning(
+            code=ProjectWarningCode.INPUT_CHANGED, message="無法讀取大綱檔，無法確認是否有變更", path=inp.path
+        )
     return _changed_warning("大綱", Path(inp.path))
 
 

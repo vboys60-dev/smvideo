@@ -64,6 +64,7 @@ class ServerState:
         self._project: Project | None = None
         self._path: Path | None = None
         self._dirty = False
+        self._content_dirty = False  # 距上次存檔有沒有內容（ui 以外）的變更；沒有就不更新 .bak
         self._timer: threading.Timer | None = None
         self._stamp: tuple[int, int] | None = None  # 上次讀寫專案檔之後的檔案狀態
         self._save_error: str | None = None
@@ -145,15 +146,18 @@ class ServerState:
         with self.lock:
             self._cancel_timer()
             self._project, self._path, self._dirty = project, path, False
+            self._content_dirty = False
             self._stamp, self._save_error, self.warnings = file_stamp(path), None, list(warnings)
             self.generation += 1
 
-    def commit(self, project: Project, *, save_now: bool = False) -> None:
-        """換上修改後的專案並排定自動存檔（debounce）。含有存不進檔案的文字時丟 ValueError，原本的專案不變。"""
+    def commit(self, project: Project, *, save_now: bool = False, backup: bool = True) -> None:
+        """換上修改後的專案並排定自動存檔（debounce）。含有存不進檔案的文字時丟 ValueError，原本的專案不變。
+        ``backup=False``：只改了介面狀態，這次修改本身不需要更新 ``.bak``。"""
         ensure_serializable(project)
         with self.lock:
             self._project = project
             self._dirty = True
+            self._content_dirty = self._content_dirty or backup
             self._cancel_timer()
             if save_now:
                 self._autosave()
@@ -179,11 +183,12 @@ class ServerState:
                 aside = self._path.with_name(f"{self._path.stem}.未存的修改{self._path.suffix}")
                 save_project(project, aside)
                 raise OSError(f"專案檔已被其他程式修改，沒有覆寫；這裡的修改另存在 {aside.name}，請重新載入專案")
-            save_project(project, self._path)
+            save_project(project, self._path, backup=self._content_dirty)
         except (OSError, ValueError) as exc:
             self._save_error = str(exc)
             raise
         self._dirty, self._save_error, self._stamp = False, None, file_stamp(self._path)
+        self._content_dirty = False
 
     def changed_on_disk(self) -> bool:
         now = file_stamp(self._path) if self._path is not None else None

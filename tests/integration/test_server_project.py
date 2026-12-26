@@ -14,7 +14,8 @@ import pytest
 
 from smartcut.core.paths import cache_root
 from smartcut.core.project_io import compute_confirm_hash, save_project
-from smartcut.server import picker
+from smartcut.core.srt import read_srt
+from smartcut.server import picker, routes_project
 from test_server_support import (  # noqa: F401
     client,
     facade,
@@ -359,7 +360,7 @@ def test_autosave_survives_value_error(opened, project_path, monkeypatch, caplog
     opened.patch("/api/segments/S0001", json={"note": "未存"})
     original = state_mod.save_project
 
-    def broken(*args):
+    def broken(*args, **kwargs):
         raise ValueError("模擬無法序列化")
 
     monkeypatch.setattr(state_mod, "save_project", broken)
@@ -390,7 +391,7 @@ def test_open_save_failed_preserves_project_and_allows_discard(
     opened.patch("/api/segments/S0001", json={"note": "未存修改"})
     other = make_project(tmp_path / "另一個")
 
-    def broken(*args):
+    def broken(*args, **kwargs):
         raise exc
 
     monkeypatch.setattr(state_mod, "save_project", broken)
@@ -423,7 +424,7 @@ def test_new_project_save_failed_preserves_project_and_allows_discard(
     original_id = opened.get("/api/project").json()["id"]
     opened.patch("/api/segments/S0001", json={"note": "未存修改"})
 
-    def broken(*args):
+    def broken(*args, **kwargs):
         raise OSError("模擬寫入失敗")
 
     monkeypatch.setattr(state_mod, "save_project", broken)
@@ -453,7 +454,7 @@ def test_close_swallows_flush_errors(opened, monkeypatch, caplog, exc):  # noqa:
     server.autosave_delay = 60
     opened.patch("/api/segments/S0001", json={"note": "關閉前未存"})
 
-    def broken(*args):
+    def broken(*args, **kwargs):
         raise exc
 
     monkeypatch.setattr(state_mod, "save_project", broken)
@@ -499,3 +500,215 @@ def test_requests_for_another_project_are_rejected(opened):  # noqa: F811
     assert response.status_code == 409 and response.json()["detail"]["code"] == "PROJECT_MISMATCH"
     assert opened.patch(url, json=body, headers={"X-Project-Id": current}).status_code == 200
     assert opened.patch(url, json=body).status_code == 200  # 沒帶 header 的呼叫端照舊
+
+
+# ---------------------------------------------------------------------------
+# 上傳快取裡的來源搬進輸出資料夾、.bak、讀不到檔案的錯誤格式
+# ---------------------------------------------------------------------------
+
+
+def _upload(api, kind: str, name: str, data: bytes) -> str:
+    response = api.post(f"/api/upload?kind={kind}", content=data, headers={"X-Filename": quote(name, safe="")})
+    assert response.status_code == 200, response.text
+    return response.json()["path"]
+
+
+def _cached_project(api, folder: Path) -> Path:
+    """專案引用上傳快取裡的字幕與大綱（舊版建立的專案）。"""
+    path = make_project(folder)
+    project = read_project(path)
+    for kind, inp in (("srt", project.inputs.srt), ("docx", project.inputs.outline)):
+        source = Path(inp.path)
+        inp.path, inp.rel_path = _upload(api, kind, source.name, source.read_bytes()), None
+        source.unlink()
+    save_project(project, path)
+    return path
+
+
+def _copies(body: dict) -> list[str]:
+    return [w["message"] for w in body["warnings"] if "暫存快取" in w["message"]]
+
+
+@pytest.mark.ffmpeg
+def test_new_project_keeps_uploaded_sources(client, inputs, tmp_path):  # noqa: F811
+    srt = _upload(client, "srt", "課.srt", Path(inputs["srt"]).read_bytes())
+    outline = _upload(client, "docx", "綱.docx", b"docx")
+    request = {**inputs, "srt": srt, "outline": outline, "output_dir": str(tmp_path / "out")}
+    response = client.post("/api/project/new", json=request)
+    assert response.status_code == 200, response.text
+    sources = tmp_path / "out" / "來源"
+    made = response.json()["project"]["inputs"]
+    assert made["srt"]["path"] == str(sources / "課.srt") and made["srt"]["rel_path"] == "來源/課.srt"
+    assert made["outline"]["path"] == str(sources / "綱.docx")
+    assert Path(srt).is_file() and Path(outline).is_file()  # 複製，不是移動
+
+    shutil.rmtree(cache_root())
+    body = client.post("/api/project/open", json={"path": response.json()["path"]}).json()
+    assert "INPUT_MISSING" not in {w["code"] for w in body["warnings"]}
+    assert read_srt(body["project"]["inputs"]["srt"]["path"])[0][0].text == "大家好"
+
+
+def test_open_project_adopts_cached_sources(client, tmp_path, monkeypatch):  # noqa: F811
+    path = _cached_project(client, tmp_path / "舊")
+    before = read_project(path)
+    bak = path.with_name(path.name + ".bak")
+    old_bak = bak.read_bytes()
+    body = client.post("/api/project/open", json={"path": str(path)}).json()
+    saved = read_project(path)  # 磁碟上的專案檔
+    assert bak.read_bytes() == old_bak  # 自動寫回不能把 .bak 換成目前的專案檔
+    sources = path.parent / "來源"
+    for old, new in ((before.inputs.srt, saved.inputs.srt), (before.inputs.outline, saved.inputs.outline)):
+        name = Path(old.path).name
+        assert new.path == str(sources / name) and new.rel_path == f"來源/{name}"
+        assert Path(old.path).read_bytes() == Path(new.path).read_bytes()  # 快取原檔還在
+    assert compute_confirm_hash(saved) == compute_confirm_hash(before)
+    assert body["project"]["inputs"]["srt"]["path"] == saved.inputs.srt.path
+    assert [w["code"] for w in body["warnings"]] == ["INPUT_RELOCATED"] * 2
+    assert all("已複製到" in m for m in _copies(body)) and len(_copies(body)) == 2
+
+    again = client.post("/api/project/open", json={"path": str(path)}).json()
+    assert again["warnings"] == [] and len(list(sources.iterdir())) == 2
+
+    # 來源 建不起來
+    path = _cached_project(client, tmp_path / "建不起來")
+    (path.parent / "來源").write_text("x")
+    on_disk = path.read_bytes()
+    response = client.post("/api/project/open", json={"path": str(path)})
+    assert response.status_code == 200, response.text
+    assert len(_copies(response.json())) == 2 and all("沒有複製成功" in m for m in _copies(response.json()))
+    assert path.read_bytes() == on_disk
+
+    # 只有第二個檔案失敗
+    path = _cached_project(client, tmp_path / "第二個失敗")
+    original = routes_project._copy_new
+
+    def flaky(source, folder, name):
+        if name.endswith(".docx"):
+            raise OSError("模擬磁碟已滿")
+        return original(source, folder, name)
+
+    monkeypatch.setattr(routes_project, "_copy_new", flaky)
+    body = client.post("/api/project/open", json={"path": str(path)}).json()
+    srt_message, outline_message = _copies(body)
+    assert "已複製到" in srt_message and "沒有複製成功" in outline_message
+    saved = read_project(path)
+    assert Path(saved.inputs.srt.path).parent == path.parent / "來源"
+    assert Path(saved.inputs.outline.path).is_relative_to(cache_root())
+    monkeypatch.setattr(routes_project, "_copy_new", original)
+
+    # 存檔失敗
+    from smartcut.server import state as state_mod
+
+    path = _cached_project(client, tmp_path / "存檔失敗")
+
+    def broken(*args, **kwargs):
+        raise OSError("模擬寫入失敗")
+
+    monkeypatch.setattr(state_mod, "save_project", broken)
+    response = client.post("/api/project/open", json={"path": str(path)})
+    assert response.status_code == 200, response.text
+    assert len(_copies(response.json())) == 2
+    assert "模擬寫入失敗" in client.get("/api/project/status").json()["save_error"]
+
+
+def test_adopted_source_never_overwrites(client, tmp_path, monkeypatch):  # noqa: F811
+    path = _cached_project(client, tmp_path / "課程")
+    folder = path.parent
+    sources = folder / "來源"
+    sources.mkdir()
+    (sources / "小法課程.srt").write_bytes(b"other srt")  # 同名不同內容
+    (sources / "大綱.docx").write_bytes(b"docx")  # 同名同內容
+    project = read_project(path)
+    assert routes_project._adopt_uploads(project, folder) is True
+    assert project.inputs.srt.path == str(sources / "小法課程 (2).srt")
+    assert project.inputs.outline.path == str(sources / "大綱.docx")
+    assert (sources / "小法課程.srt").read_bytes() == b"other srt"
+    assert len(list(sources.iterdir())) == 3
+    assert routes_project._adopt_uploads(project, folder) is False
+
+    # 檢查之後、建立之前才出現的同名檔
+    shutil.rmtree(sources)
+
+    def racing_open(file, mode="r", *args, **kwargs):
+        if mode == "xb" and Path(file).name == "小法課程.srt" and not Path(file).exists():
+            Path(file).write_bytes(b"late")
+        return open(file, mode, *args, **kwargs)
+
+    monkeypatch.setattr(routes_project, "open", racing_open, raising=False)
+    project = read_project(path)
+    routes_project._adopt_uploads(project, folder)
+    assert (sources / "小法課程.srt").read_bytes() == b"late"
+    assert project.inputs.srt.path == str(sources / "小法課程 (2).srt")
+
+    # 寫到一半失敗：不留半套檔案
+    shutil.rmtree(sources)
+
+    def failing_open(file, mode="r", *args, **kwargs):
+        handle = open(file, mode, *args, **kwargs)
+        if mode == "xb":
+
+            def fail(data):
+                raise OSError("模擬磁碟已滿")
+
+            handle.write = fail
+        return handle
+
+    monkeypatch.setattr(routes_project, "open", failing_open, raising=False)
+    with pytest.raises(OSError):
+        routes_project._adopt_uploads(read_project(path), folder)
+    assert list(sources.iterdir()) == []
+
+
+def test_ui_only_save_keeps_backup(opened, project_path):  # noqa: F811
+    bak = project_path.with_name(project_path.name + ".bak")
+    original = project_path.read_bytes()
+    opened.patch("/api/segments/S0001", json={"note": "改過"})
+    opened.post("/api/project/save")
+    assert bak.read_bytes() == original
+
+    opened.put("/api/project/ui", json={"tab": "a"})
+    opened.post("/api/project/save")
+    assert read_project(project_path).ui == {"tab": "a"} and bak.read_bytes() == original
+    opened.post("/api/project/save")  # 沒有待存的修改
+    assert bak.read_bytes() == original
+
+    before = project_path.read_bytes()
+    opened.patch("/api/segments/S0001", json={"note": "再改"})
+    opened.put("/api/project/ui", json={"tab": "b"})  # 和內容合併成一次存檔
+    opened.post("/api/project/save")
+    assert bak.read_bytes() == before
+
+
+@pytest.mark.ffmpeg
+def test_unreadable_files_return_readable_errors(opened, project_path, inputs, tmp_path, monkeypatch):  # noqa: F811
+    request = {**inputs, "output_dir": str(tmp_path / "out"), "name": "第一次"}
+    old = Path(opened.post("/api/project/new", json=request).json()["path"])
+    before = old.read_bytes()
+    for key, label in (("outline", "大綱"), ("srt", "字幕")):
+        Path(inputs[key]).chmod(0)
+        try:
+            if key == "outline":
+                status = opened.get("/api/project/status")
+                assert status.status_code == 200, status.text
+                (warning,) = status.json()["warnings"]
+                assert warning["code"] == "INPUT_CHANGED" and "無法讀取大綱檔" in warning["message"]
+            response = opened.post("/api/project/new", json=request)
+        finally:
+            Path(inputs[key]).chmod(0o644)
+        assert response.status_code == 400 and _code(response) == "BAD_REQUEST", response.text
+        assert f"無法讀取{label}檔" in response.json()["detail"]["message"]
+    assert old.read_bytes() == before and list(old.parent.glob("project.smartcut*.json")) == [old]
+
+    monkeypatch.setattr("sys.platform", "darwin")
+    monkeypatch.setattr(
+        picker.subprocess, "run", lambda cmd, **kw: subprocess.CompletedProcess(cmd, 1, "", "execution error")
+    )
+    response = opened.post("/api/pick", json={"kind": "video"})
+    assert response.status_code == 500 and _code(response) == "PICKER_FAILED", response.text
+
+    def failed(cmd, **kwargs):
+        raise subprocess.CalledProcessError(1, cmd)
+
+    monkeypatch.setattr(picker.subprocess, "run", failed)
+    response = opened.post("/api/reveal", json={"path": str(old)})
+    assert response.status_code == 500 and _code(response) == "PICKER_FAILED", response.text
