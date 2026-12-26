@@ -528,6 +528,16 @@ echo "通過 ${OK:-（沒有全過或沒有結果）}，至少要 ${MIN}"
 3. **8c**，`pipeline.analyze`：讀到新字幕後，把 `source == llm`、`status == open`，而且「沒有 `CUES_KEY`」或「和 `cue_signature(cues, s.evidence_cue_ids, s.payload)` 不同」的建議移除（沒有簽章的是舊版留下的，無法確認是否仍對得上；比照 `TYPO_DECISION_DROPPED` 的做法），並加 Issue `SUGGESTION_STALE`（warn），兩種原因分開寫：「字幕內容已變更，N 筆未處理的 AI 建議已移除」「M 筆舊版匯入的 AI 建議無法確認是否對得上目前的字幕，已移除」，結尾「需要的話請重新執行 AI 分析」。已接受、已拒絕的保留。
    **不能只比 `inputs.srt.sha1`**：`state.load_cues` 在重新分析前就會更新它。
 
+4. **（2026-12-26 使用者決定）沒改過的有編註細項消失，學生版照剪**：`_remap_outline_ids` 寫入 `per_item` CUT 的那段（第 1 波 T03 加的）拿掉 `item.edited` 條件，其餘不變（PER_ITEM 模式使用者選的「保留」不得被改掉）。這個拿法沒有試跑過。測試：CUT 模式下沒改過、有編註的細項被 Word 刪除，重新分析（含再一次）後學生版各成品不含原區間。
+5. **（2026-12-26 使用者決定）節點消失時取消相關精華勾選**：`_remap_outline_ids` 換完候選 ID 之後，只在節點消失的當次做，候選保留、可再勾回；不要放進 `merge_highlights`。細項搬到別的單元也會取消（使用者已知）。`OUTLINE_NODE_LOST` 有取消時加一句「相關精華已取消勾選」。
+   ```python
+   gone = {ids[i] for i in lost}
+   for c in project.highlights.candidates:
+       if (c.source != CandidateSource.HEURISTIC or c.user is not None) and gone & {c.unit_id, c.item_id}:
+           c.selected = False
+   ```
+   注意第 1 波的提早返回（ID 全沒變時）那條路徑也要走到。測試：手動加入、LLM 加入、調過切點三種候選在單元刪除後不再輸出，手動勾回後可輸出。
+
 **不可做**：不改 `render_all` 自己的檢查（最後一道防線）；不取消進行中的輸出；不新增 `SuggestionStatus`；不移除啟發式（`source != llm`）的建議。移除而不是標記過期，重新匯入同一筆時才不會被當成重複。
 **會壞、可以改的既有測試**：只把錯誤碼由 `CONFIRM_REQUIRED` 改成 `REANALYZE_REQUIRED`：`test_reanalyze_flag.py::test_old_confirmation_is_dropped_even_when_hash_is_unchanged`、`test_server_jobs.py::test_render_requires_reconfirm_when_srt_changes`、`test_pipeline.py::test_server_uses_real_pipeline`（最後一行）。
 **測試**
