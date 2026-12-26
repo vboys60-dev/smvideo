@@ -79,6 +79,8 @@ def analyze(state: State, request: AnalyzeRequest | None = None):
             raise api_error(409, "JOB_RUNNING", "分析工作已在執行")
         if state.has_active_job(JobKind.LLM):  # 分析結果會整份蓋掉這段期間加入的建議
             raise api_error(409, "JOB_RUNNING", "AI 分析還在執行，請等它完成或取消後再重新分析")
+        if state.has_active_job(JobKind.RENDER):
+            raise api_error(409, "JOB_RUNNING", "輸出還在執行，請等它完成或取消後再重新分析")
         _require_inputs(state.require(), "video", "srt", "outline")
         snapshot = state.draft()
         if not keep_edits:  # 全部重來；勾選、設定與輸出選項保留
@@ -144,8 +146,11 @@ def render(state: State, request: RenderRequest | None = None):
         if state.has_active_job(JobKind.RENDER):
             raise api_error(409, "JOB_RUNNING", "已有輸出工作在執行")
         state.ensure_not_analyzing()
+        state.ensure_current_on_disk()
         state.try_load_cues()
         project = state.require()
+        if project.reanalyze_needed:
+            raise api_error(409, "REANALYZE_REQUIRED", "字幕、大綱或分析參數改過，剪輯清單還是舊的結果，請先重新分析再輸出")
         # 未經確認不得輸出
         if project.cutlist is None or project.review.confirmed_hash != compute_confirm_hash(project):
             raise api_error(409, "CONFIRM_REQUIRED", "尚未確認剪輯清單，或確認後又有修改")

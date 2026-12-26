@@ -292,7 +292,60 @@ def test_render_requires_reconfirm_when_srt_changes(opened, project_path):  # no
     _confirm(opened)
     srt = project_path.parent.parent / "小法課程.srt"
     srt.write_bytes(srt.read_bytes() + "\r\n9999\r\n00:36:00,000 --> 00:36:01,000\r\n新增\r\n".encode())
-    assert opened.post("/api/render", json={}).json()["detail"]["code"] == "CONFIRM_REQUIRED"
+    assert opened.post("/api/render", json={}).json()["detail"]["code"] == "REANALYZE_REQUIRED"
+
+
+def test_render_refused_when_file_changed_on_disk(opened, project_path):  # noqa: F811
+    _confirm(opened)
+    assert opened.post("/api/project/save").status_code == 200
+    project_path.write_bytes(project_path.read_bytes() + b"\n")  # 別的程式改過專案檔
+    response = opened.post("/api/render", json={})
+    assert response.status_code == 409 and response.json()["detail"]["code"] == "PROJECT_CHANGED_ON_DISK"
+    assert opened.get("/api/jobs").json() == []
+
+
+def test_render_refused_when_reanalysis_needed(opened):  # noqa: F811
+    _confirm(opened)
+    settings = opened.get("/api/project").json()["settings"]
+    settings["silence"]["noise_db"] = -40
+    assert opened.put("/api/settings", json=settings).json()["reanalyze_needed"] is True
+    response = opened.post("/api/render", json={})
+    assert response.status_code == 409 and response.json()["detail"]["code"] == "REANALYZE_REQUIRED"
+    assert opened.get("/api/jobs").json() == []
+
+
+@pytest.mark.parametrize("ending", ["done", "cancelled"])
+def test_analyze_refused_while_rendering(opened, facade, ending):  # noqa: F811
+    def refused() -> None:
+        response = opened.post("/api/analyze", json={})
+        assert response.status_code == 409 and response.json()["detail"]["code"] == "JOB_RUNNING"
+        assert "輸出還在執行" in response.json()["detail"]["message"]
+
+    _confirm(opened)
+    state = opened.app.state.server
+    release = threading.Event()
+    state.jobs._render.submit(release.wait, 5)  # 佔住渲染執行緒，工作停在排隊中
+    facade.gate_after = 0
+    try:
+        job = opened.post("/api/render", json={}).json()
+        assert opened.get(f"/api/jobs/{job['id']}").json()["status"] == "queued"
+        refused()
+    finally:
+        release.set()
+    wait_job(opened, job["id"], until={"running"})
+    refused()
+    if ending == "cancelled":
+        opened.post(f"/api/jobs/{job['id']}/cancel")
+    else:
+        deadline = time.monotonic() + 5
+        while facade.gate.is_set():  # 等 stub 停在第一支，再放行
+            assert time.monotonic() < deadline
+            time.sleep(0.01)
+        facade.gate_after = None
+        facade.gate.set()
+    assert wait_job(opened, job["id"])["status"] == ending
+    facade.gate.set()
+    assert opened.post("/api/analyze", json={}).status_code == 202
 
 
 def test_render_all_enabled_products(opened, facade, project_path):  # noqa: F811

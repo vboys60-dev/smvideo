@@ -68,7 +68,7 @@ def test_old_confirmation_is_dropped_even_when_hash_is_unchanged(opened, change)
         opened.patch(url, json={"student_note": item["student_note"] + "改"})
     review = opened.get("/api/review").json()
     assert review["current_hash"] == before and review["up_to_date"] is False
-    assert _code(opened.post("/api/render", json={})) == "CONFIRM_REQUIRED"
+    assert _code(opened.post("/api/render", json={})) == "REANALYZE_REQUIRED"
     assert _code(_confirm(opened)) == "REANALYZE_REQUIRED"
 
 

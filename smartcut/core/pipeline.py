@@ -37,6 +37,7 @@ from smartcut.core.cutlist import build_cutlist
 from smartcut.core.ffbin import FFmpegNotFound, env_report, find_ffmpeg, videotoolbox_works
 from smartcut.core.glossary import load_glossary, load_typo_dict
 from smartcut.core.highlights import build_highlight_candidates
+from smartcut.core.llm.schema import CUES_KEY, cue_signature
 from smartcut.core.models import (
     Axis,
     CandidateSource,
@@ -66,6 +67,9 @@ from smartcut.core.models import (
     SrtInput,
     StudentItemChoice,
     StudentMode,
+    Suggestion,
+    SuggestionSource,
+    SuggestionStatus,
     SuggestionTask,
     TypoCandidate,
     TypoDecision,
@@ -328,6 +332,7 @@ def analyze(project: Project, on_progress: ProgressCallback | None = None, cance
     cues = load_cues(result)
     if not cues:
         raise ValueError(f"字幕檔沒有任何可用的字幕：{result.inputs.srt.path}")
+    result.suggestions, stale_note = _drop_stale_suggestions(result.suggestions, cues)
 
     step("keyframes", "掃描關鍵影格")
     keyframes = _interruptible(lambda: keyframes_mod.list_keyframes(video, cache), cancel)
@@ -372,6 +377,8 @@ def analyze(project: Project, on_progress: ProgressCallback | None = None, cance
         _add_issue(
             cutlist, "TYPO_DECISION_DROPPED", f"字幕內容已變更，{dropped} 筆先前的錯字決定對不上新的字幕，已移除。", []
         )
+    if stale_note:
+        _add_issue(cutlist, "SUGGESTION_STALE", stale_note, [])
     _raise_if_cancelled(cancel)
 
     on_speed = scaled(on_progress, 1.0 - ANALYZE_WEIGHTS["cutlist"] * 0.3, 1.0, "測試編碼速度")
@@ -381,6 +388,24 @@ def analyze(project: Project, on_progress: ProgressCallback | None = None, cance
     result.reanalyze_needed = False
     on_speed(Progress(1.0, eta_s=0.0))
     return result
+
+
+def _drop_stale_suggestions(suggestions: Sequence[Suggestion], cues: Sequence[Cue]) -> tuple[list[Suggestion], str]:
+    """移除對不上目前字幕的未處理 AI 建議（移除而非標記，重新匯入同一筆才不會被當成重複）。回傳 ``(保留的, 提示)``。"""
+    pending = [s for s in suggestions if s.source == SuggestionSource.LLM and s.status == SuggestionStatus.OPEN]
+    unsigned = {s.id for s in pending if CUES_KEY not in s.payload}  # 舊版匯入的沒有簽章
+    stale = {
+        s.id
+        for s in pending
+        if s.id not in unsigned and s.payload[CUES_KEY] != cue_signature(cues, s.evidence_cue_ids, s.payload)
+    }
+    notes = []
+    if stale:
+        notes.append(f"字幕內容已變更，{len(stale)} 筆未處理的 AI 建議已移除")
+    if unsigned:
+        notes.append(f"{len(unsigned)} 筆舊版匯入的 AI 建議無法確認是否對得上目前的字幕，已移除")
+    message = "；".join(notes) + "；需要的話請重新執行 AI 分析。" if notes else ""
+    return [s for s in suggestions if s.id not in unsigned | stale], message
 
 
 def _add_issue(cutlist: Cutlist, code: str, message: str, refs: list[str]) -> None:
@@ -470,13 +495,20 @@ def _remap_outline_ids(project: Project, new: OutlineTree) -> list[tuple[str, st
         lost.sort(key=lambda i: i not in edited)  # 改過的排前面，截斷時才看得到
         text = names_of(lost, lambda i: f"{i}「{one_line(names[i])}」{'（你改過）' if i in edited else ''}")
         message = f"新的大綱裡找不到這些節點，相關的勾選與學生版決定不再套用到其他內容，請核對：{text}；不會放回大綱，也不會輸出成單元或主軸短片；精簡版仍含這段內容"
+        gone, cancelled = set(lost), False  # 這裡的候選還是舊 ID
+        for c in project.highlights.candidates:
+            manual = c.source != CandidateSource.HEURISTIC or c.user is not None
+            if c.selected and manual and gone & {c.unit_id, c.item_id}:
+                c.selected, cancelled = False, True  # 候選保留，可再勾回
+        if cancelled:
+            message += "；相關精華已取消勾選"
         issues.append(("OUTLINE_NODE_LOST", message, []))
     for node_id in unsure:  # 不確定是不是同一項：「保留」要重新決定，學生版才會提醒
         if project.student.per_item.get(node_id) == StudentItemChoice.KEEP:
             del project.student.per_item[node_id]
     per_item = project.student.per_item
     for item in (i for u in old.units for i in u.items):
-        if item.id in lost and item.edited and item.student_note is not None:
+        if item.id in lost and item.student_note is not None:
             if project.student.mode == StudentMode.CUT or item.id not in per_item:
                 per_item[item.id] = StudentItemChoice.CUT
     if all(k == v for k, v in ids.items()):

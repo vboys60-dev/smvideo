@@ -27,6 +27,8 @@ from fastapi.testclient import TestClient
 from smartcut import cli
 from smartcut.core import audio_scan, pipeline
 from smartcut.core.cache import cache_for
+from smartcut.core.llm.importer import import_result_data
+from smartcut.core.llm.schema import CUES_KEY
 from smartcut.core.models import (
     CandidateSource,
     Decision,
@@ -36,6 +38,7 @@ from smartcut.core.models import (
     GapDecision,
     HighlightCandidate,
     IssueSeverity,
+    LlmTask,
     Product,
     Project,
     RenderResult,
@@ -44,6 +47,9 @@ from smartcut.core.models import (
     Span,
     StudentItemChoice,
     StudentMode,
+    Suggestion,
+    SuggestionSource,
+    SuggestionStatus,
     TypoDecision,
 )
 from smartcut.core.project_io import compute_confirm_hash, load_project, save_project
@@ -329,6 +335,10 @@ def test_reanalyze_student_cut_keeps_lost_edited_item_cut(
     _check_lost_student_item(course, analyzed, change)
 
 
+def test_reanalyze_student_cut_keeps_lost_unedited_item_cut(course: Path, analyzed: Project) -> None:
+    _check_lost_student_item(course, analyzed, "delete", edited=False)
+
+
 def test_reanalyze_student_cut_keeps_legacy_lost_item_cut(course: Path, analyzed: Project) -> None:
     _check_lost_student_item(course, analyzed, "delete", legacy_id=True)
 
@@ -347,13 +357,15 @@ def test_reanalyze_student_per_item_preserves_keep(course: Path, analyzed: Proje
 
 def _check_lost_student_item(
     course: Path, analyzed: Project, change: str, *, legacy_id: bool = False,
-    mode: StudentMode = StudentMode.CUT, choice: StudentItemChoice | None = None,
+    mode: StudentMode = StudentMode.CUT, choice: StudentItemChoice | None = None, edited: bool = True,
 ) -> None:
     edit_outline(course, add_note)
     project = pipeline.analyze(analyzed)
     item = project.outline.units[0].items[0]
     assert item.student_note is not None
-    item.title, item.edited = "我只改了標題", True
+    if edited:
+        item.title, item.edited = "我只改了標題", True
+    assert item.edited is edited
     original = next(s.effective for s in project.cutlist.segments if s.item_id == item.id)
     if legacy_id:
         old_id = item.id
@@ -368,7 +380,7 @@ def _check_lost_student_item(
         project.student.per_item[item.id] = choice
     cues = pipeline.load_cues(project)
     project.highlights.candidates = [HighlightCandidate(
-        id="H900", unit_id="U01", item_id=item.id,
+        id="H900", unit_id="U01",  # 不掛細項：掛在消失的細項上會被取消勾選
         span=Span(start_ms=0, end_ms=39_000), cue_ids=(cues[0].id, cues[-1].id),
         source=CandidateSource.USER, selected=True,
     )]
@@ -443,6 +455,107 @@ def test_reanalyze_does_not_revive_deleted_unit(course: Path, analyzed: Project)
     again = pipeline.analyze(result)
     assert "OUTLINE_NODE_LOST" not in {i.code for i in again.cutlist.issues}
     assert [u.id for u in again.outline.units] == ["U01", "U02"]
+
+
+@pytest.mark.parametrize("legacy_id", [False, True])
+def test_reanalyze_unchecks_manual_highlights_of_lost_unit(course: Path, analyzed: Project, legacy_id: bool) -> None:
+    """legacy_id：單元本來就是 91 號，再消失時 ID 全沒變，走提早返回那條路徑。"""
+    project = analyzed.model_copy(deep=True)
+    unit_id = "U03"
+    if legacy_id:
+        unit_id, unit = "U91", project.outline.units[2]
+        unit.id, unit.no, unit.items[0].id = "U91", 91, "U91-01"
+        for segment in project.cutlist.segments:
+            if segment.unit_id == "U03":
+                segment.unit_id, segment.item_id = "U91", "U91-01"
+    cues = pipeline.load_cues(project)
+
+    def candidate(number: int, start: int, **extra) -> HighlightCandidate:
+        return HighlightCandidate(
+            id=f"H90{number}", unit_id=unit_id, span=Span(start_ms=start, end_ms=start + 2000),
+            cue_ids=(cues[0].id, cues[0].id), selected=True, **extra,
+        )  # fmt: skip
+
+    mine = [
+        candidate(1, 30_000, source=CandidateSource.USER),
+        candidate(2, 33_000, source=CandidateSource.LLM),
+        candidate(3, 36_000, user=Span(start_ms=36_000, end_ms=38_500)),
+    ]
+    project.highlights.candidates = mine
+    project.highlights.order = [c.id for c in mine]
+    edit_outline(course, lambda lines: lines[: next(i for i, t in enumerate(lines) if t.startswith("第三單元"))])
+
+    def exported(result: Project) -> set[str]:
+        return {
+            c.id
+            for spec in pipeline.plan(result)
+            if spec.product == Product.HIGHLIGHTS
+            for p in spec.pieces
+            for c in mine
+            if p.src_start_ms < c.effective.end_ms and p.src_end_ms > c.effective.start_ms
+        }
+
+    result = pipeline.analyze(project)
+    kept = {c.id: c for c in result.highlights.candidates}
+    assert all(not kept[c.id].selected for c in mine)
+    assert not set(result.highlights.order) & {c.id for c in mine}
+    assert not exported(result)
+    lost = next(i for i in result.cutlist.issues if i.code == "OUTLINE_NODE_LOST")
+    assert lost.message.endswith("相關精華已取消勾選")
+
+    for c in mine:
+        kept[c.id].selected = True  # 手動勾回
+    assert exported(result) == {c.id for c in mine}
+    again = pipeline.analyze(result)  # 只在節點消失的當次取消
+    assert all(c.selected for c in again.highlights.candidates if c.id in kept and c.id.startswith("H90"))
+    assert exported(again) == {c.id for c in mine}
+
+
+def test_reanalyze_drops_stale_suggestions(course: Path, analyzed: Project) -> None:
+    project = analyzed.model_copy(deep=True)
+    cues = pipeline.load_cues(project)
+    cue = next(c for c in cues if "洗手" in c.text)
+    data = {"task": "typos", "items": [{
+        "cue_id": cue.id, "original": "洗手", "suggestion": "淨手", "reason": "測試",
+        "evidence_cue_ids": [cue.id], "confidence": 0.7,
+    }]}  # fmt: skip
+
+    def imported(target: Project) -> Suggestion:
+        report = import_result_data(target, LlmTask.TYPOS, data)
+        assert len(report.accepted) == 1, report.rejected
+        return report.accepted[0]
+
+    signed = imported(project)
+    other = {**signed.payload, "suggestion": "別詞"}  # 其他幾筆內容不同，重新匯入時不算重複
+    unsigned = {k: v for k, v in other.items() if k != CUES_KEY}
+
+    def variant(sid: str, **update) -> Suggestion:
+        return signed.model_copy(update={"id": sid, **update})
+
+    project.suggestions = [
+        signed,
+        variant("SG101", payload=unsigned),
+        variant("SG102", status=SuggestionStatus.ACCEPTED, payload=other),
+        variant("SG103", status=SuggestionStatus.REJECTED, payload=unsigned),
+        variant("SG104", source=SuggestionSource.HEURISTIC, payload=unsigned),
+    ]
+
+    same = pipeline.analyze(project)  # 字幕沒變：有簽章的保留，沒有簽章的移除
+    assert [s.id for s in same.suggestions] == [signed.id, "SG102", "SG103", "SG104"]
+    issue = next(i for i in same.cutlist.issues if i.code == "SUGGESTION_STALE")
+    assert issue.severity == IssueSeverity.WARN and "1 筆舊版匯入" in issue.message
+    assert "字幕內容已變更" not in issue.message
+    assert not import_result_data(same, LlmTask.TYPOS, data).accepted  # 還在就算重複
+
+    write_srt([c.model_copy(update={"start_ms": c.start_ms + 500, "end_ms": c.end_ms + 500}) for c in cues], course / "字幕.srt")
+    pipeline.load_cues(project)  # sha1 先被更新也一樣要移除
+    moved = pipeline.analyze(project)
+    assert [s.id for s in moved.suggestions] == ["SG102", "SG103", "SG104"]
+    message = next(i for i in moved.cutlist.issues if i.code == "SUGGESTION_STALE").message
+    assert "字幕內容已變更，1 筆未處理的 AI 建議已移除" in message
+    assert "1 筆舊版匯入的 AI 建議無法確認" in message and message.endswith("需要的話請重新執行 AI 分析。")
+
+    imported(moved)  # 移除的那筆可以重新匯入
 
 
 def test_merge_typos_drops_decisions_that_no_longer_match(analyzed: Project, course: Path) -> None:
@@ -918,7 +1031,7 @@ def test_server_uses_real_pipeline(course: Path) -> None:
         # SRT 換掉之後要重新確認
         cues, _ = read_srt(course / "字幕.srt")
         write_srt(cues[:-1], course / "字幕.srt")
-        assert client.post("/api/render", json={}).json()["detail"]["code"] == "CONFIRM_REQUIRED"
+        assert client.post("/api/render", json={}).json()["detail"]["code"] == "REANALYZE_REQUIRED"
 
 
 def test_server_partial_renders_preserve_last_render_and_report(course: Path) -> None:
