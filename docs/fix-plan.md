@@ -100,6 +100,8 @@
 
 ### 1.3 指派一覽
 
+> **2026-12-26 使用者改派：codex sol 額度用完，後續編碼全部由 sonnet high 進行。** 下表與 §2.2 中第 2、3 波的其他模型指派作廢；§5.4 改派 codex sol 的地方，改為另開一個全新的 sonnet high（不沿用舊對話）。Opus high 驗收不變。
+
 | 模型 | 任務 | 理由 |
 |---|---|---|
 | codex sol | T10 | 編輯端點：跨函式、邊界多 |
@@ -472,7 +474,7 @@ echo "通過 ${OK:-（沒有全過或沒有結果）}，至少要 ${MIN}"
 
 ### 第 2 波（從通過關卡 1 的 `fix/int` 開分支）
 
-#### T10　編輯端點：還原切點、字幕讀不到、重疊錯字、接受建議　【codex sol】
+#### T10　編輯端點：還原切點、字幕讀不到、重疊錯字、接受建議　【sonnet high】
 **項目**：必修 2c、4（confirm）、8b、8c（接受時）、S1、S12。**理由**：2c 與 S1 是同一個流程的兩個漏洞，要一次在共用處修好。**相依**：T02、T03、T04、T05、T06（都已合併）。
 **可直接使用的既有函式**：`ServerState.ensure_current_on_disk()`（專案檔被別的程式改過時丟 `409 PROJECT_CHANGED_ON_DISK`）；`smartcut.core.llm.schema` 的 `CUES_KEY` 與 `cue_signature(cues, evidence_ids, payload) -> str`（建議所依據字幕的雜湊，匯入時已寫進 `payload[CUES_KEY]`）；`smartcut.core.snap` 的 `build_groups`、`snap_span`。
 **檔案**：`smartcut/server/edits.py`、`routes_edit.py`、`routes_io.py`；測試 `tests/integration/test_server_edit.py`、`test_server_io.py`。
@@ -579,7 +581,7 @@ echo "通過 ${OK:-（沒有全過或沒有結果）}，至少要 ${MIN}"
 
 ---
 
-#### T13　精華頁：句子微調與總長　【agy neon high】
+#### T13　精華頁：句子微調與總長　【sonnet high】
 **項目**：S16、D4 的畫面。**理由**：單檔，改用現成函式。**相依**：T02（扣除規則）、T04（`buildGroups` 規則）、T08（同改 `test.html`）。
 **檔案**：`smartcut/web/js/views/highlights.js`；測試 `smartcut/web/test.html`。
 

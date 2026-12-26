@@ -15,7 +15,7 @@
 
 **下一步（第 2 波，T10–T13）**
 - 照 `docs/fix-plan.md` §2（從當時的 `fix/int` 開分支、§3＋任務卡組提示、合併順序 T10→T11→T12→T13、關卡 2 的 WEB ≥ 52）與 §5（Opus high 逐卡驗收、退回與改派）。
-- 指派：T10 codex sol（`-m gpt-6.1-sol`，指令結尾 `</dev/null`）、T11／T12 sonnet high、T13 agy neon high（`agy --model gemini-4-neon-high --mode accept-edits -p="…"`，不能跑指令，測試代跑）。
+- 指派：**使用者 2026-12-26 改派：codex sol 額度用完，後續編碼（T10–T14）全部用 sonnet high**；退回改派也用全新的 sonnet high。Opus high 驗收不變。T13 原給 agy 的「不能跑指令」限制不再適用。
 - T11 已加入使用者 2026-12-26 的兩項決定（做法 4、5）；做法 4 沒有試跑過。
 - 提示裡要寫明：不可 `git stash`（worktree 共用），反證用 `git archive HEAD` 解到暫存資料夾。
 
