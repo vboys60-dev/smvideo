@@ -5,7 +5,20 @@
 
 ## 1. 目前狀態（2026-12-26）
 
-- 三方審查與後續 #07、#13、#14、#11、#12、#19、#20、M4、M6 修復都已合併並 push 到 `origin/main`，沒有進行中的任務。
+### 進行中：第二次全專案審查的修正，**第 1 波已於 2026-12-26 開工**（第 2、3 波要使用者另外說開工）
+
+- 規劃書 `docs/fix-plan.md`（14 張任務卡、3 波、38 項），依據 `docs/review-report.md`。程式碼沒有任何改動，基準 `main` 499e115。
+- 這兩個檔案和本次 HANDOFF 修改都**還沒 commit**；開 worktree 前要先處理，否則 worktree 裡看不到。
+- 使用者已拍板（照建議）：首尾相接字幕各算一句；Word 已刪但改過的單元不放回大綱、只提示；切點調回原位時學生版重疊區照剪；精華扣掉使用者親自套用的刪除；Claude API 路徑保留。
+- 使用者指定：Opus high＋Codex `gpt-6.3-astra` high 規劃（已完成）；編碼只用 codex sol、haiku、sonnet high、agy neon high；完成後 Opus high 審核驗收。
+- 規劃時延伸、已告知使用者但尚未收到回覆：「Word 已刪就不放回」也套用到細項與學習主軸；精華 copy 模式可能帶回已刪內容時自動改重新編碼。
+- 定稿沒有再送 astra 覆審。開工前提醒使用者先複製現有課程專案資料夾（原因見 `fix-plan.md` §7）。
+- 使用者的真實專案大綱 docx 指向系統快取（`review-report.md`），清快取就讀不到；T12 修的是之後的行為與開啟時搬移。
+- agy 非互動模式改檔的寫法：`agy --model gemini-4-neon-high --mode accept-edits -p="…"`；shell 指令仍會被拒，測試要代跑。
+
+### 先前狀態
+
+- 三方審查與後續 #07、#13、#14、#11、#12、#19、#20、M4、M6 修復都已合併並 push 到 `origin/main`。
 - 契約 `CONTRACT_VERSION` 4.0.0（`/api/llm/export` 改 POST），`PROJECT_SCHEMA_VERSION` 1。
 - 死碼清理與文件壓縮已完成；`spikes/` 需要時 `git checkout 3b234de -- spikes`。
 - 測試（Mac，app 打包後）：unit＋integration 1391 通過、22 略過（slow 與 `/proc`）；e2e 35 通過、1 xfail；slow 20 通過、1 略過；`smartcut/web/test.html` 44 通過。
