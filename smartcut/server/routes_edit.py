@@ -104,10 +104,12 @@ def patch_segment(segment_id: str, patch: SegmentPatch, state: State):
         cues = state.try_load_cues()
         draft = state.draft()
         edits.apply_edit(draft, SegmentEditOp(target_id=segment_id, patch=patch))
-        edits.refresh_cues(draft, cues)
-        if "user" in patch.model_fields_set:
-            edits.rebuild_gaps(draft, cues)
-        return _commit(state, draft, edits.find(draft.cutlist.segments, segment_id))
+        reanalyze = False
+        if patch.model_fields_set & {"user", "locked"}:
+            reanalyze = edits.sync_segments(draft, cues)
+        else:
+            edits.refresh_cues(draft, cues)
+        return _commit(state, draft, edits.find(draft.cutlist.segments, segment_id), reanalyze=reanalyze)
 
 
 @router.patch("/api/gaps/{gap_id}")
@@ -147,8 +149,8 @@ def batch_edit(request: BatchEditRequest, state: State):
     with _locked(state):
         cues = state.try_load_cues()
         draft = state.draft()
-        edits.apply_edits(draft, request.ops, cues)
-        return _commit(state, draft, draft.cutlist)
+        reanalyze = edits.apply_edits(draft, request.ops, cues)
+        return _commit(state, draft, draft.cutlist, reanalyze=reanalyze)
 
 
 # ---------------------------------------------------------------------------
@@ -221,6 +223,22 @@ def patch_typo(typo_id: str, patch: TypoPatch, state: State):
             fixed = patch.fixed_text if patch.fixed_text is not None else typo.suggestion
             if fixed is None:
                 raise api_error(400, "BAD_REQUEST", "沒有建議字詞，請提供 fixed_text")
+        if fixed is not None:
+            other = next(
+                (
+                    t
+                    for t in draft.typos
+                    if t.id != typo.id
+                    and t.cue_id == typo.cue_id
+                    and t.decision == TypoDecision.FIXED
+                    and t.char_start < typo.char_end
+                    and t.char_end > typo.char_start
+                ),
+                None,
+            )
+            if other is not None:
+                message = f"和已修正的錯字 {other.id}（{other.original}→{other.fixed_text}）範圍重疊，請先把 {other.id} 還原為待處理"
+                raise api_error(409, "CONFLICT", message)
         typo.decision, typo.fixed_text = patch.decision, fixed
         if patch.add_to_dict and fixed is not None:
             try:
@@ -353,6 +371,7 @@ def get_review(state: State):
 @router.post("/api/confirm")
 def confirm(request: ConfirmRequest, state: State):
     with _locked(state):
+        state.ensure_current_on_disk()
         state.try_load_cues()
         edits.require_cutlist(state.require())
         draft = state.draft()

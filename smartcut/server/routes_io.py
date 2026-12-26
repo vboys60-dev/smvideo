@@ -15,7 +15,7 @@ from fastapi.responses import Response
 
 from smartcut.core import csvio
 from smartcut.core.llm import bundle, client, importer
-from smartcut.core.models import ImportReport, JobKind, LlmTask, Suggestion
+from smartcut.core.models import ImportReport, JobKind, LlmTask, ReviewState, Suggestion
 from smartcut.core.progress import CancelToken, ProgressCallback
 from smartcut.server import edits
 from smartcut.server.common import State, api_error, reply, to_json
@@ -77,8 +77,13 @@ def _import_csv(state: ServerState, data: bytes, dry_run: bool):
             path.write_bytes(data)
             updated, report = csvio.import_csv(draft, path, dry_run)
         if not dry_run and report.changed:
-            edits.refresh_cues(updated, cues)
-            edits.rebuild_gaps(updated, cues)
+            segment_ids = {s.id for s in updated.cutlist.segments}
+            if any(c.field in ("start", "end") and c.id in segment_ids for c in report.changed):
+                if edits.sync_segments(updated, cues):  # 只設不清，做法同 routes_edit._commit
+                    updated.reanalyze_needed, updated.review = True, ReviewState()
+            else:
+                edits.refresh_cues(updated, cues)
+                edits.rebuild_gaps(updated, cues)
             state.commit(updated)
         return reply(report)
 

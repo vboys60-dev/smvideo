@@ -2,11 +2,20 @@
 
 from __future__ import annotations
 
+import csv
+import io
+from contextlib import contextmanager
+
 import pytest
 
+from smartcut.core import cutlist as cutlist_mod
+from smartcut.core.audio_scan import _store_silence
+from smartcut.core.cache import cache_for
 from smartcut.core.glossary import load_typo_dict
-from smartcut.core.models import Cue, EditResponse, Suggestion
-from smartcut.core.snap import build_groups
+from smartcut.core.llm.schema import CUES_KEY, cue_signature
+from smartcut.core.models import Cue, EditResponse, ReviewState, SilenceSettings, Span, Suggestion, TypoCandidate
+from smartcut.core.snap import build_groups, snap_span
+from smartcut.core.srt import write_srt
 from test_server_support import (  # noqa: F401
     client,
     example,
@@ -360,8 +369,23 @@ def test_put_outputs_and_student(opened):  # noqa: F811
 # ---------------------------------------------------------------------------
 
 
-def _add_suggestion(api, **values) -> str:
+def _signed(state, payload: dict, evidence: list[str]) -> dict:
+    return {**payload, CUES_KEY: cue_signature(state.load_cues(), evidence, payload)}
+
+
+def _sign_sample(api) -> None:
+    """範例專案的建議沒有簽章：補上和目前字幕相符的。"""
     state = api.app.state.server
+    project = state.draft()
+    for suggestion in project.suggestions:
+        suggestion.payload = _signed(state, suggestion.payload, suggestion.evidence_cue_ids)
+    state.commit(project)
+
+
+def _add_suggestion(api, *, sign: bool = True, **values) -> str:
+    state = api.app.state.server
+    if sign:
+        values["payload"] = _signed(state, values["payload"], values.get("evidence_cue_ids", []))
     suggestion = Suggestion.model_validate({"id": "SG900", "source": "llm", **values})
     project = state.require()
     state.commit(project.model_copy(update={"suggestions": [*project.suggestions, suggestion]}))
@@ -369,6 +393,7 @@ def _add_suggestion(api, **values) -> str:
 
 
 def test_accept_match_suggestion(opened):  # noqa: F811
+    _sign_sample(opened)
     suggestion = next(s for s in _project(opened)["suggestions"] if s["task"] == "match")
     body = _ok(opened.post(f"/api/suggestions/{suggestion['id']}/accept"))
     assert body["item"]["status"] == "accepted"
@@ -381,6 +406,7 @@ def test_accept_match_suggestion(opened):  # noqa: F811
 
 
 def test_accept_match_on_locked_segment(opened):  # noqa: F811
+    _sign_sample(opened)
     suggestion = next(s for s in _project(opened)["suggestions"] if s["task"] == "match")
     opened.patch(f"/api/segments/{suggestion['target_id']}", json={"locked": True})
     response = opened.post(f"/api/suggestions/{suggestion['id']}/accept")
@@ -389,6 +415,7 @@ def test_accept_match_on_locked_segment(opened):  # noqa: F811
 
 
 def test_accept_typo_suggestion(opened):  # noqa: F811
+    _sign_sample(opened)
     suggestion = next(s for s in _project(opened)["suggestions"] if s["task"] == "typo")
     _ok(opened.post(f"/api/suggestions/{suggestion['id']}/accept"))
     typo = _by_id(_project(opened)["typos"], suggestion["target_id"])
@@ -539,3 +566,289 @@ def test_review_and_confirm(opened):  # noqa: F811
 def test_edit_without_project(client, method, url, body):  # noqa: F811
     response = client.request(method.upper(), url, json=body)
     assert response.status_code == 404 and response.json()["detail"]["code"] == "NO_PROJECT"
+
+
+# ---------------------------------------------------------------------------
+# 還原切點、字幕讀不到、重疊錯字、確認、接受建議
+# ---------------------------------------------------------------------------
+
+
+def _store_silences(project_path) -> None:
+    video = project_path.parent.parent / "小法課程.mp4"
+    _store_silence(cache_for(video), SilenceSettings(), [Span(start_ms=0, end_ms=3000)])
+
+
+@contextmanager
+def _real(facade, project_path, *, silences: bool = True):
+    """不用 ``fake_core``：真實的 cutlist 與 csvio。"""
+    if silences:
+        _store_silences(project_path)
+    with make_client(facade) as api:
+        assert api.post("/api/project/open", json={"path": str(project_path)}).status_code == 200
+        yield api
+
+
+def _segment(api, segment_id: str) -> dict:
+    return _by_id(_project(api)["cutlist"]["segments"], segment_id)
+
+
+def _edit_segment(api, segment_id: str, patch: dict, batch: bool) -> dict:
+    if batch:
+        op = {"kind": "segment", "target_id": segment_id, "patch": patch}
+        return _ok(api.post("/api/cutlist/batch", json={"ops": [op]}))
+    return _ok(api.patch(f"/api/segments/{segment_id}", json=patch))
+
+
+def _set_item_range(api, item_id: str, index: int, span: dict) -> dict:
+    item = next(i for u in _project(api)["outline"]["units"] for i in u["items"] if i["id"] == item_id)
+    ranges = item["ranges"]
+    ranges[index] = span
+    return _ok(api.patch(f"/api/outline/nodes/{item_id}", json={"ranges": ranges}))
+
+
+def _confirmed(api) -> None:
+    """假裝剛確認過、不需要重新分析。"""
+    state = api.app.state.server
+    review = ReviewState(confirmed_at="2026-01-01T00:00:00+08:00", confirmed_hash="x")
+    state.commit(state.require().model_copy(update={"reanalyze_needed": False, "review": review}))
+
+
+def _needs_reanalysis(api) -> tuple[bool, str | None]:
+    project = _project(api)
+    return project["reanalyze_needed"], project["review"]["confirmed_hash"]
+
+
+@pytest.mark.parametrize("batch", [False, True])
+@pytest.mark.parametrize("cache", [True, False])
+@pytest.mark.parametrize(
+    ("lock", "restore"),
+    [({"user": {"start_ms": 141000, "end_ms": 181000}}, {"user": None}), ({"locked": True}, {"locked": False})],
+)
+def test_restore_after_outline_change_uses_new_time(facade, project_path, lock, restore, cache, batch):  # noqa: F811
+    new = {"start_ms": 150000, "end_ms": 170000}
+    with _real(facade, project_path, silences=cache) as api:
+        _edit_segment(api, "S0004", lock, batch)  # U01-01 的第二段時間
+        _set_item_range(api, "U01-01", 1, new)
+        old = _segment(api, "S0004")
+        assert (old["range_index"], old["outline"]["start_ms"]) == (1, 140000)
+        _confirmed(api)
+
+        body = _edit_segment(api, "S0004", restore, batch)
+        segment = _segment(api, "S0004")
+        assert segment["locked"] is False and segment["user"] is None
+        assert body["reanalyze_needed"] is (not cache)
+        if cache:
+            assert segment["outline"] == new
+            assert segment["snapped"] == snap_span(Span(**new), _groups(), 300, 500).model_dump()
+        else:
+            assert _needs_reanalysis(api) == (True, None)
+
+
+def test_unlock_keeping_user_span_requires_reanalysis(facade, project_path):  # noqa: F811
+    user = {"start_ms": 141000, "end_ms": 181000}
+    with _real(facade, project_path) as api:
+        _edit_segment(api, "S0004", {"user": user}, False)
+        _set_item_range(api, "U01-01", 1, {"start_ms": 150000, "end_ms": 170000})
+        assert _edit_segment(api, "S0004", {"locked": False}, False)["reanalyze_needed"] is True
+        assert _segment(api, "S0004")["user"] == user
+
+
+def test_normal_nudge_does_not_rebuild(opened, project_path, monkeypatch):  # noqa: F811
+    _store_silences(project_path)
+    calls: list[int] = []
+    monkeypatch.setattr(cutlist_mod, "build_cutlist", lambda *a, **k: calls.append(1) or k["prev"])
+    state = opened.app.state.server
+    project = state.draft()
+    for item in project.outline.units[0].items:  # 大綱時間只有原文片段不同
+        for rng in item.ranges:
+            rng.raw = "改過的原文"
+    state.commit(project)
+    patch = {"user": {"start_ms": 39000, "end_ms": 111000}}
+    for batch in (False, True):
+        assert _edit_segment(opened, "S0002", patch, batch)["reanalyze_needed"] is False
+    assert _edit_segment(opened, "S0002", {"user": None}, False)["reanalyze_needed"] is False
+    assert not calls
+
+
+def test_mixed_batch_rebuild_keeps_other_edits(facade, project_path):  # noqa: F811
+    nudge = {"start_ms": 373000, "end_ms": 429000}
+    with _real(facade, project_path) as api:
+        _edit_segment(api, "S0002", {"user": {"start_ms": 39000, "end_ms": 111000}}, False)
+        _set_item_range(api, "U01-02", 0, {"start_ms": 40000, "end_ms": 100000})
+        group = _groups()[200]
+        manual = _ok(api.post("/api/removals", json={"span": {"start_ms": group.start_ms, "end_ms": group.end_ms}}), 201)
+        order = list(reversed(_project(api)["highlights"]["order"]))
+        assert len(order) > 1
+        _ok(api.put("/api/highlights/order", json={"order": order}))
+        state = api.app.state.server
+        state.commit(state.require().model_copy(update={"reanalyze_needed": True}))
+
+        before = _project(api)
+        cutlist = before["cutlist"]
+        removal = next(r for r in cutlist["removals"] if r["span"]["start_ms"] > 400_000 and r["decision"] == "pending")
+        gap = next(g for g in cutlist["gaps"] if g["span"]["start_ms"] > 400_000 and g["decision"] == "pending")
+        ops = [
+            {"kind": "segment", "target_id": "S0002", "patch": {"user": None}},
+            {"kind": "segment", "target_id": "S0006", "patch": {"user": nudge}},
+            {"kind": "removal", "target_id": removal["id"], "patch": {"decision": "reject"}},
+            {"kind": "gap", "target_id": gap["id"], "patch": {"decision": "delete"}},
+        ]
+        _ok(api.post("/api/cutlist/batch", json={"ops": ops}))
+        after = _project(api)
+        segments, removals = after["cutlist"]["segments"], after["cutlist"]["removals"]
+        assert after["reanalyze_needed"] is True  # 重建成功也不清掉
+        assert _by_id(segments, "S0002")["outline"] == {"start_ms": 40000, "end_ms": 100000}
+        assert {s["id"] for s in segments} == {s["id"] for s in cutlist["segments"]}
+        assert _by_id(segments, "S0001") == _by_id(cutlist["segments"], "S0001")
+        assert _by_id(segments, "S0006")["user"] == nudge and _by_id(segments, "S0006")["locked"] is True
+        assert _by_id(removals, manual["item"]["id"])["source"] == "user"
+        assert _by_id(removals, removal["id"])["decision"] == "reject"
+        assert _by_id(after["cutlist"]["gaps"], gap["id"])["decision"] == "delete"
+        assert after["highlights"]["order"] == order
+        assert {c["id"] for c in after["highlights"]["candidates"] if c["selected"]} == set(order)
+
+
+def test_edit_without_subtitles_requires_reanalysis(facade, project_path):  # noqa: F811
+    srt = project_path.parent.parent / "小法課程.srt"
+    with _real(facade, project_path) as api:
+        srt.rename(srt.with_suffix(".bak"))
+        for batch, segment_id, start in ((False, "S0002", 39000), (True, "S0003", 112000)):
+            _confirmed(api)
+            user = {"start_ms": start, "end_ms": start + 20000}
+            assert _edit_segment(api, segment_id, {"user": user}, batch)["reanalyze_needed"] is True
+            assert _segment(api, segment_id)["user"] == user
+            assert _needs_reanalysis(api) == (True, None)
+
+        def upload(column: str, value: str, dry_run: int = 0) -> None:
+            text = api.get("/api/export/cutlist.csv").content.decode("utf-8-sig")
+            reader = csv.DictReader(io.StringIO(text, newline=""))
+            rows = list(reader)
+            next(r for r in rows if r["id"] == "S0004")[column] = value
+            out = io.StringIO(newline="")
+            writer = csv.DictWriter(out, reader.fieldnames)
+            writer.writeheader()
+            writer.writerows(rows)
+            url = f"/api/import/cutlist.csv?dry_run={dry_run}"
+            report = api.post(url, content=out.getvalue().encode("utf-8-sig")).json()
+            assert [c["field"] for c in report["changed"]] == [column] and not report["rejected"], report
+
+        _confirmed(api)
+        upload("note", "只改備註")
+        upload("start", "00:02:25.000", dry_run=1)
+        assert _needs_reanalysis(api) == (False, "x")
+        upload("start", "00:02:25.000")
+        assert _segment(api, "S0004")["user"]["start_ms"] == 145000
+        assert _needs_reanalysis(api) == (True, None)
+
+
+def test_overlapping_typo_fix_is_rejected(opened):  # noqa: F811
+    cue = example("cues.example.json")[100]
+    state = opened.app.state.server
+
+    def typo(typo_id: str, start: int, end: int, decision: str) -> TypoCandidate:
+        return TypoCandidate(
+            id=typo_id, cue_id=cue["id"], char_start=start, char_end=end, original=cue["text"][start:end],
+            suggestion="正", reason="r", source="dict", decision=decision,
+            fixed_text="正" if decision == "fixed" else None,
+        )  # fmt: skip
+
+    def fix(other: str):
+        typos = [typo("T901", 0, 2, other), typo("T902", 1, 3, "pending")]
+        state.commit(state.require().model_copy(update={"typos": typos}))
+        return opened.patch("/api/typos/T902", json={"decision": "fixed", "fixed_text": "乙", "add_to_dict": True})
+
+    response = fix("fixed")
+    assert response.status_code == 409 and response.json()["detail"]["code"] == "CONFLICT"
+    assert "T901" in response.json()["detail"]["message"]
+    assert load_typo_dict().get(cue["text"][1:3]) != "乙"
+    assert _by_id(_project(opened)["typos"], "T902")["decision"] == "pending"
+    for other in ("ignored", "pending"):
+        _ok(fix(other))
+    # 只是相鄰：可以
+    typos = [typo("T901", 0, 2, "fixed"), typo("T903", 2, 4, "pending")]
+    state.commit(state.require().model_copy(update={"typos": typos}))
+    _ok(opened.patch("/api/typos/T903", json={"decision": "fixed"}))
+
+
+def test_confirm_refused_when_file_changed_on_disk(opened, project_path):  # noqa: F811
+    current = opened.get("/api/review").json()["current_hash"]
+    project_path.write_bytes(project_path.read_bytes() + b"\n")
+    response = opened.post("/api/confirm", json={"hash": current})
+    assert response.status_code == 409 and response.json()["detail"]["code"] == "PROJECT_CHANGED_ON_DISK"
+    assert _project(opened)["review"] == {"confirmed_at": None, "confirmed_hash": None}
+
+
+def test_accept_highlight_pads_and_sets_item(opened):  # noqa: F811
+    groups = _groups()
+    i = next(
+        i for i in range(1, len(groups) - 1)
+        if 50_000 < groups[i].start_ms and groups[i].end_ms < 100_000 and groups[i].end_ms - groups[i].start_ms > 500
+        and groups[i].start_ms > groups[i - 1].end_ms
+    )  # fmt: skip
+    before, group, after = groups[i - 1 : i + 2]
+    span = {"start_ms": group.start_ms + 100, "end_ms": group.end_ms - 100}
+    sid = _add_suggestion(opened, task="highlight", target_id="U01", payload={"span": span, "reason": "精彩"})
+    _ok(opened.post(f"/api/suggestions/{sid}/accept"))
+    new = _project(opened)["highlights"]["candidates"][-1]
+    assert new["span"] == snap_span(Span(**span), groups, 300, 500).model_dump()
+    assert before.end_ms <= new["span"]["start_ms"] < group.start_ms
+    assert group.end_ms <= new["span"]["end_ms"] <= after.start_ms
+    assert new["cue_ids"] == [group.cue_ids[0], group.cue_ids[-1]] and new["item_id"] == "U01-02"
+
+    count = len(_project(opened)["highlights"]["candidates"])
+    sid = _add_suggestion(opened, id="SG901", task="highlight", target_id="U99", payload={"span": span, "reason": "r"})
+    response = opened.post(f"/api/suggestions/{sid}/accept")
+    assert response.status_code == 409 and response.json()["detail"]["code"] == "CONFLICT"
+    assert len(_project(opened)["highlights"]["candidates"]) == count
+
+
+@pytest.mark.parametrize("review_first", [False, True])
+def test_stale_or_unsigned_suggestion_is_rejected(opened, project_path, review_first):  # noqa: F811
+    group = _groups()[40]
+    span = {"start_ms": group.start_ms, "end_ms": group.end_ms}
+    payloads = [
+        ("highlight", "U01", {"span": span, "reason": "r"}),
+        ("disfluency", group.cue_ids[0], {"kind": "restart", "span": span, "reason": "r"}),
+    ]
+    state = opened.app.state.server
+
+    def rejected(message: str, *, sign: bool) -> None:
+        state.commit(state.require().model_copy(update={"suggestions": []}))
+        ids = [
+            _add_suggestion(opened, sign=sign, id=f"SG90{n}", task=task, target_id=target, payload=payload)
+            for n, (task, target, payload) in enumerate(payloads)
+        ]
+        if sign:  # 簽章建立之後字幕整個平移 4 秒
+            cues = [Cue.model_validate(c) for c in example("cues.example.json")]
+            moved = [c.model_copy(update={"start_ms": c.start_ms + 4000, "end_ms": c.end_ms + 4000}) for c in cues]
+            write_srt(moved, project_path.parent.parent / "小法課程.srt")
+            if review_first:
+                assert opened.get("/api/review").status_code == 200
+        before = _project(opened)
+        for sid in ids:
+            response = opened.post(f"/api/suggestions/{sid}/accept")
+            assert response.status_code == 409 and response.json()["detail"]["code"] == "CONFLICT", response.text
+            assert message in response.json()["detail"]["message"]
+        after = _project(opened)
+        for key in ("cutlist", "highlights", "typos", "suggestions"):
+            assert after[key] == before[key], key
+
+    rejected("舊的字幕", sign=True)
+    rejected("舊版匯入", sign=False)
+
+
+def test_reset_llm_removal_survives_reanalysis(facade, project_path):  # noqa: F811
+    with _real(facade, project_path) as api:
+        removal = next(
+            r for r in _project(api)["cutlist"]["removals"]
+            if r["kind"] in ("restart", "repeat", "offtopic") and r["decision"] == "pending" and r["source"] != "user"
+        )  # fmt: skip
+        following = next(g for g in _groups() if g.start_ms >= removal["span"]["end_ms"])
+        span = {"start_ms": removal["span"]["start_ms"], "end_ms": following.end_ms}
+        payload = {"kind": removal["kind"], "span": span, "reason": "口誤"}
+        sid = _add_suggestion(api, task="disfluency", target_id=removal["id"], payload=payload)
+        _ok(api.post(f"/api/suggestions/{sid}/accept"))
+        _ok(api.patch(f"/api/removals/{removal['id']}", json={"decision": "pending"}))
+        assert _set_item_range(api, "U01-02", 0, {"start_ms": 40000, "end_ms": 100000})["reanalyze_needed"] is False
+        kept = _by_id(_project(api)["cutlist"]["removals"], removal["id"])
+        assert (kept["span"], kept["source"], kept["decision"]) == (span, "llm", "pending")

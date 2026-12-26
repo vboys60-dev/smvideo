@@ -9,10 +9,11 @@ from __future__ import annotations
 import os
 from collections.abc import Sequence
 
-from smartcut.core import audio_scan, outline_parser
+from smartcut.core import audio_scan, outline_parser, snap
 from smartcut.core import cutlist as cutlist_mod
 from smartcut.core.cache import cache_for
 from smartcut.core.llm.bundle import removal_open
+from smartcut.core.llm.schema import CUES_KEY, cue_signature
 from smartcut.core.models import (
     Axis,
     CandidateSource,
@@ -164,15 +165,55 @@ def patch_outline_node(
     project.outline.outline_issues = outline_parser.find_outline_issues(project.outline, duration)
     if project.cutlist is None:
         return node, False
+    return node, not rebuild_cutlist(project, cues)
+
+
+def rebuild_cutlist(project: Project, cues: Sequence[Cue] | None) -> bool:
+    """用快取的靜音區間重建剪輯清單與精華候選；字幕或快取讀不到時不動並回傳 False。"""
     silences = cached_silences(project)
     if silences is None or cues is None:
-        return node, True
+        return False
     project.cutlist = cutlist_mod.build_cutlist(
         project.outline, cues, project.media, silences, project.settings, prev=project.cutlist
     )
     if project.highlights.candidates:
         project.highlights = merge_highlights(project, cues)
-    return node, False
+    return True
+
+
+def _outline_time(project: Project, segment: Segment) -> tuple[int, int] | None:
+    """段落在目前大綱裡的時間；節點或那段時間已不存在時回傳 None。"""
+    unit = next((u for u in project.outline.units if u.id == segment.unit_id), None)
+    if unit is None:
+        return None
+    if segment.item_id is None:
+        rng = unit.range
+    else:
+        ranges = next((i.ranges for i in unit.items if i.id == segment.item_id), [])
+        rng = ranges[segment.range_index] if segment.range_index < len(ranges) else None
+    return None if rng is None else (rng.start_ms, rng.end_ms)
+
+
+def sync_segments(project: Project, cues: Sequence[Cue] | None) -> bool:
+    """段落的 ``user``／``locked`` 改過之後更新剪輯清單，回傳 ``reanalyze_needed``。
+
+    解除鎖定的段落若大綱時間已經改過（過期），就重建；重建不了、或過期段落還留著 ``user``
+    （重建會丟掉它）時，只更新字幕欄位與空檔。
+    """
+    if cues is None:
+        return True
+    stale = [
+        s
+        for s in (project.cutlist.segments if project.outline is not None else [])
+        if not s.locked
+        and Flag.ORPHAN not in s.flags
+        and _outline_time(project, s) != (s.outline.start_ms, s.outline.end_ms)
+    ]
+    if stale and not any(s.user for s in stale) and rebuild_cutlist(project, cues):
+        return False
+    refresh_cues(project, cues)
+    rebuild_gaps(project, cues)
+    return bool(stale)
 
 
 # ---------------------------------------------------------------------------
@@ -205,8 +246,9 @@ def apply_edit(project: Project, op: EditOp) -> None:
         raise api_error(404, "NOT_FOUND", f"找不到 {op.target_id}") from exc
 
 
-def apply_edits(project: Project, ops: Sequence[EditOp], cues: Sequence[Cue] | None) -> None:
+def apply_edits(project: Project, ops: Sequence[EditOp], cues: Sequence[Cue] | None) -> bool:
     """依序套用多個操作，結果和逐一 ``apply_edit`` 相同；任何一個失敗就丟例外（呼叫端不要 commit）。
+    回傳 ``reanalyze_needed``。
 
     ``cutlist.apply_edit`` 每次都複製整份清單，幾千筆會跑好幾分鐘，所以每次只給它相關的列：
     目標本身、共用同一個 Issue 的段落（手動調整會連帶處理重疊的另一段），以及全部的 Issue。
@@ -216,7 +258,7 @@ def apply_edits(project: Project, ops: Sequence[EditOp], cues: Sequence[Cue] | N
     gaps = {g.id: g for g in cutlist.gaps}
     removals = {r.id: r for r in cutlist.removals}
     issues = list(cutlist.issues)
-    refresh = False
+    refresh = sync = False
 
     for op in ops:
         check_op(project, op)
@@ -230,7 +272,7 @@ def apply_edits(project: Project, ops: Sequence[EditOp], cues: Sequence[Cue] | N
         if isinstance(op, SegmentEditOp):
             linked = {ref for i in issues if target in i.refs for ref in i.refs} | {target}
             part.update(segments=[segments[i] for i in linked if i in segments], issues=issues)
-            refresh = refresh or "user" in op.patch.model_fields_set
+            sync = sync or bool(op.patch.model_fields_set & {"user", "locked"})
         elif isinstance(op, GapEditOp):
             part.update(gaps=[gaps[target]] if target in gaps else [], issues=issues)
         else:
@@ -250,10 +292,11 @@ def apply_edits(project: Project, ops: Sequence[EditOp], cues: Sequence[Cue] | N
     cutlist.gaps = list(gaps.values())
     cutlist.removals = list(removals.values())
     cutlist.issues = issues
+    if sync:
+        return sync_segments(project, cues)
     if refresh:
         refresh_cues(project, cues)
-    if any(isinstance(op, SegmentEditOp) and "user" in op.patch.model_fields_set for op in ops):
-        rebuild_gaps(project, cues)
+    return False
 
 
 def refresh_cues(project: Project, cues: Sequence[Cue] | None) -> None:
@@ -300,9 +343,20 @@ def accept_suggestion(project: Project, suggestion: Suggestion, cues: Sequence[C
         SuggestionTask.HIGHLIGHT: _accept_highlight,
     }[suggestion.task]
     try:
+        _check_signature(suggestion, cues)
         apply(project, suggestion, cues)
     except (KeyError, TypeError) as exc:
         raise api_error(409, "CONFLICT", f"建議 {suggestion.id} 的內容不完整，無法套用") from exc
+
+
+def _check_signature(suggestion: Suggestion, cues: Sequence[Cue]) -> None:
+    """建議所依據的字幕和目前不同（或 LLM 建議沒有簽章可比對）就擋下。"""
+    signature = suggestion.payload.get(CUES_KEY)
+    if signature is None:
+        if suggestion.source == SuggestionSource.LLM:
+            raise api_error(409, "CONFLICT", "這筆建議是舊版匯入的，無法確認是否仍對得上目前的字幕，請重新產生")
+    elif signature != cue_signature(cues, suggestion.evidence_cue_ids, suggestion.payload):
+        raise api_error(409, "CONFLICT", "這筆建議是依舊的字幕產生的，字幕已改變，請重新分析")
 
 
 def _accept_match(project: Project, suggestion: Suggestion, cues: Sequence[Cue]) -> None:
@@ -406,7 +460,7 @@ def _accept_disfluency(project: Project, suggestion: Suggestion, cues: Sequence[
             confidence=suggestion.confidence,
         )
         cutlist.removals = [*cutlist.removals, removal]
-    removal.kind, removal.span = kind, span
+    removal.kind, removal.span, removal.source = kind, span, RemovalSource.LLM
     removal.reason = payload.get("reason") or removal.reason
     removal.decision = Decision.APPLY
     cutlist.removals = sorted(cutlist.removals, key=lambda r: (r.span.start_ms, r.id))
@@ -416,12 +470,27 @@ def _accept_disfluency(project: Project, suggestion: Suggestion, cues: Sequence[
 def _accept_highlight(project: Project, suggestion: Suggestion, cues: Sequence[Cue]) -> None:
     payload = suggestion.payload
     span = check_span(project, Span.model_validate(payload["span"]))
+    unit_id = suggestion.target_id
+    if project.outline is None or all(u.id != unit_id for u in project.outline.units):
+        raise api_error(409, "CONFLICT", f"單元 {unit_id} 已不在大綱裡，無法加入精華候選")
+    pads = project.settings.snap
+    duration = project.media.duration_ms if project.media else None
+    span = snap.snap_span(span, snap.build_groups(cues), pads.pre_pad_ms, pads.post_pad_ms, limit_ms=duration)
     inside = _cues_in(cues, span)
     if not inside:
         raise api_error(409, "CONFLICT", "建議的範圍內沒有字幕，無法加入精華候選")
+    def overlap(segment: Segment) -> int:
+        return min(segment.effective.end_ms, span.end_ms) - max(segment.effective.start_ms, span.start_ms)
+
+    near = [
+        s
+        for s in (project.cutlist.segments if project.cutlist else [])
+        if s.unit_id == unit_id and Flag.ORPHAN not in s.flags and overlap(s) > 0
+    ]
     candidate = HighlightCandidate(
         id=next_id(project.highlights.candidates, "H", 3),
-        unit_id=suggestion.target_id,
+        unit_id=unit_id,
+        item_id=max(near, key=overlap).item_id if near else None,
         span=span,
         cue_ids=(inside[0].id, inside[-1].id),
         score=float(payload.get("score") or 0.0),
