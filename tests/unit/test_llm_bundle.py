@@ -6,7 +6,7 @@ import json
 
 import pytest
 
-from smartcut.core.llm.bundle import build_input, export_bundle
+from smartcut.core.llm.bundle import build_input, chunk_requests, export_bundle
 from smartcut.core.llm.schema import TASK_TO_SUGGESTION, result_schema, schema_errors
 from smartcut.core.models import LlmTask
 
@@ -131,3 +131,26 @@ def test_export_bundle_replaces_symlinks_instead_of_writing_through(example_proj
     assert not any(t.is_symlink() for t in targets)
     assert "match_result.json" in targets[0].read_text(encoding="utf-8")
     assert json.loads(targets[1].read_text(encoding="utf-8"))["task"] == "match"
+
+
+def test_chunk_requests_split_highlight_budget(example_project, example_cues, tmp_path):
+    h = example_project.settings.highlights
+    full = {"target_ms": h.target_ms, "min_ms": h.min_ms, "max_ms": h.max_ms}
+    requests = chunk_requests(example_project, example_cues, LlmTask.HIGHLIGHTS)
+    assert len(requests) > 1
+    limits = [json.loads(data)["limits"] for _, data in requests]
+    for key, value in full.items():
+        assert abs(sum(part[key] for part in limits) - value) <= len(requests)
+    lengths = [sum(c["end_ms"] - c["start_ms"] for c in chunk["cues"]) for chunk, _ in requests]
+    targets = [part["target_ms"] for part in limits]
+    assert targets.index(max(targets)) == lengths.index(max(lengths))
+
+    # 手動匯出一次給全部單元，仍是整份目標
+    paths = export_bundle(example_project, example_cues, LlmTask.HIGHLIGHTS, tmp_path)
+    assert json.loads(paths[1].read_text(encoding="utf-8"))["limits"] == full
+
+    # 全是零長度字幕：不縮放、不除以零
+    flat = [c.model_copy(update={"end_ms": c.start_ms}) for c in example_cues]
+    zero = chunk_requests(example_project, flat, LlmTask.HIGHLIGHTS)
+    assert zero and all(json.loads(data)["limits"] == full for _, data in zero)
+    assert chunk_requests(example_project, [], LlmTask.HIGHLIGHTS) == []

@@ -7,7 +7,8 @@ import json
 import pytest
 
 from smartcut.core import srt
-from smartcut.core.llm.importer import UNDETERMINED, import_result, import_result_data
+from smartcut.core.llm.importer import UNDETERMINED, Importer, Scope, import_result, import_result_data
+from smartcut.core.llm.schema import CUES_KEY, cue_signature
 from smartcut.core.models import LlmTask, MatchMethod, Span
 
 
@@ -359,3 +360,67 @@ def test_highlights_outside_the_selection_are_rejected(project, example_cues):
     report = _run(project, LlmTask.HIGHLIGHTS, _clip(unit.id, start, end, [evidence.id]))
     assert not report.accepted
     assert report.rejected[0].field == "start_ms" and "沒有送出的字幕" in report.rejected[0].reason
+
+
+def test_suggestion_records_cue_signature(project, example_cues):
+    unit = project.outline.units[0]
+    inside = [c for c in example_cues if unit.range.start_ms <= c.start_ms and c.end_ms <= unit.range.end_ms]
+    first, middle, last = inside[20:23]
+    item = _clip(unit.id, first.start_ms, last.end_ms, [first.id])
+    (suggestion,) = _run(project, LlmTask.HIGHLIGHTS, item).accepted
+    signature = suggestion.payload[CUES_KEY]
+
+    def signed(cue_id=None, **update):
+        cues = [c.model_copy(update=update) if c.id == cue_id else c for c in example_cues]
+        return cue_signature(cues, suggestion.evidence_cue_ids, suggestion.payload)
+
+    assert signed() == signature
+    assert signed(first.id, start_ms=first.start_ms + 1) != signature  # 證據的時間
+    assert signed(first.id, text=first.text + "啊") != signature  # 證據的文字
+    assert signed(middle.id, text=middle.text + "啊") != signature  # span 內的其他句
+    assert signed(example_cues[-1].id, text="無關") == signature
+
+    # 簽章不影響重複判斷，舊專案裡沒有簽章的建議也一樣
+    for payload in (suggestion.payload, {k: v for k, v in suggestion.payload.items() if k != CUES_KEY}):
+        project.suggestions = [suggestion.model_copy(update={"payload": payload})]
+        again = _run(project, LlmTask.HIGHLIGHTS, item)
+        assert not again.accepted and suggestion.id in again.rejected[0].reason
+
+
+@pytest.mark.parametrize("task", [LlmTask.DISFLUENCY, LlmTask.HIGHLIGHTS])
+def test_cut_points_must_be_cue_edges(project, example_cues, task):
+    unit = project.outline.units[0]
+    base = unit.range.start_ms
+    cue = example_cues[0].model_copy(update={"start_ms": base + 1000, "end_ms": base + 2000})
+    project.cutlist.removals = []
+    project.highlights.candidates = []
+    importer = Importer(project, task, [cue])
+    scope = Scope(cue_ids=frozenset({cue.id}), target_ids=frozenset({unit.id}))
+    for a, b in ((700, 2500), (700, 2000), (1000, 2500), (1000, 2000)):
+        if task is LlmTask.DISFLUENCY:
+            importer.add(_cut(base + a, base + b, [cue.id]), scope)
+        else:
+            importer.add(_clip(unit.id, base + a, base + b, [cue.id]), scope)
+    report = importer.report()
+    assert [(r.index, r.field) for r in report.rejected] == [(0, "start_ms"), (1, "start_ms"), (2, "end_ms")]
+    assert all("某一句字幕的起點／終點" in r.reason for r in report.rejected)
+    assert report.accepted[0].payload["span"] == {"start_ms": cue.start_ms, "end_ms": cue.end_ms}
+
+
+@pytest.mark.parametrize("bad", [10**400, True, False, float("nan"), float("inf")])
+@pytest.mark.parametrize("field", ["confidence", "score"])
+def test_huge_integer_rejects_only_that_item(project, example_cues, field, bad):
+    unit = project.outline.units[0]
+    a, b = [c for c in example_cues if unit.range.start_ms <= c.start_ms and c.end_ms <= unit.range.end_ms][20:22]
+    if field == "score":
+        task = LlmTask.HIGHLIGHTS
+        items = [_clip(unit.id, c.start_ms, c.end_ms, [c.id]) for c in (a, b)]
+    else:
+        task = LlmTask.MATCH
+        segment = _open_segment(project, example_cues)
+        evidence = [_inside(example_cues, segment.effective)[0].id]
+        items = [_match(segment.id, evidence), _match(segment.id, evidence, verdict="mismatch_suspect")]
+    items[0][field] = bad
+    report = _run(project, task, *items)
+    assert [(r.index, r.field) for r in report.rejected] == [(0, field)]
+    assert len(report.accepted) == 1

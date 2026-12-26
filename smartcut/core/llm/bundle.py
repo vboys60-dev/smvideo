@@ -261,12 +261,20 @@ def build_input(project: Project, cues: Sequence[Cue], task: LlmTask) -> dict[st
 
 
 def chunk_requests(project: Project, cues: Sequence[Cue], task: LlmTask) -> list[tuple[dict[str, Any], str]]:
-    """每個單元一筆 ``(chunk, 資料 JSON)``；API 與 CLI 逐塊呼叫時用。"""
+    """每個單元一筆 ``(chunk, 資料 JSON)``；API 與 CLI 逐塊呼叫時用。
+
+    精華的 ``limits`` 是整部影片的目標，逐塊呼叫時依各單元字幕總長的比例分配（``build_input`` 仍是整份目標）。
+    """
     data = build_input(project, cues, task)
-    return [
-        (chunk, json.dumps({**data, "chunks": [chunk]}, ensure_ascii=False, separators=(",", ":")))
-        for chunk in data["chunks"]
-    ]
+    lengths = [sum(c["end_ms"] - c["start_ms"] for c in chunk["cues"]) for chunk in data["chunks"]]
+    total = sum(lengths)
+    requests = []
+    for chunk, length in zip(data["chunks"], lengths):
+        part = {**data, "chunks": [chunk]}
+        if "limits" in data and total:
+            part["limits"] = {k: round(v * length / total) for k, v in data["limits"].items()}
+        requests.append((chunk, json.dumps(part, ensure_ascii=False, separators=(",", ":"))))
+    return requests
 
 
 def chunk_targets(task: LlmTask, chunk: dict[str, Any]) -> list[str | None]:

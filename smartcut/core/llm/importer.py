@@ -18,7 +18,14 @@ from typing import Any
 
 from smartcut.core import srt
 from smartcut.core.llm.bundle import build_input
-from smartcut.core.llm.schema import TASK_TO_SUGGESTION, UNKNOWN, item_schema, schema_errors
+from smartcut.core.llm.schema import (
+    CUES_KEY,
+    TASK_TO_SUGGESTION,
+    UNKNOWN,
+    cue_signature,
+    item_schema,
+    schema_errors,
+)
 from smartcut.core.models import (
     Cue,
     Decision,
@@ -160,7 +167,7 @@ class Importer:
 
     @staticmethod
     def _key(target_id: str, payload: dict[str, Any]) -> str:
-        core = {k: v for k, v in payload.items() if k not in ("reason", "original", "score")}
+        core = {k: v for k, v in payload.items() if k not in ("reason", "original", "score", CUES_KEY)}
         return f"{target_id}|{json.dumps(core, sort_keys=True, ensure_ascii=False, default=str)}"
 
     def _accept(self, target_id: str, payload: dict[str, Any], evidence: list[str], confidence: float) -> None:
@@ -171,7 +178,7 @@ class Importer:
             id=f"SG{self.next_number:03d}",
             task=TASK_TO_SUGGESTION[self.task],
             target_id=target_id,
-            payload=payload,
+            payload={**payload, CUES_KEY: cue_signature(self.ordered, evidence, payload)},
             evidence_cue_ids=evidence,
             confidence=confidence,
             source=SuggestionSource.LLM,
@@ -228,6 +235,8 @@ class Importer:
             cue = next((c for c in self.ordered if c.start_ms < point < c.end_ms), None)
             if cue is not None:
                 raise _Reject(f"切點落在句子中間（{cue.id}）", field)
+            if all(getattr(c, field) != point for c in self.ordered):
+                raise _Reject("切點必須是某一句字幕的起點／終點", field)
 
     @staticmethod
     def _touches(cues: list[Cue], start_ms: int, end_ms: int) -> bool:

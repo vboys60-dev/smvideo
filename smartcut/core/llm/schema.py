@@ -7,10 +7,13 @@ Schema 只用 structured outputs 支援的關鍵字（沒有數值、字串長�
 
 from __future__ import annotations
 
+import hashlib
+import json
 import math
+from collections.abc import Sequence
 from typing import Any
 
-from smartcut.core.models import LlmTask, SuggestionTask
+from smartcut.core.models import Cue, LlmTask, SuggestionTask
 
 TASK_TO_SUGGESTION: dict[LlmTask, SuggestionTask] = {
     LlmTask.MATCH: SuggestionTask.MATCH,
@@ -22,6 +25,21 @@ TASK_TO_SUGGESTION: dict[LlmTask, SuggestionTask] = {
 
 UNKNOWN = "unknown"
 """不確定時的回傳值。"""
+
+CUES_KEY = "cues_sha1"
+"""``Suggestion.payload`` 裡存 ``cue_signature`` 的鍵；由程式計算，不在模型的結果 schema 裡。"""
+
+
+def cue_signature(cues: Sequence[Cue], evidence_ids: Sequence[str], payload: dict[str, Any]) -> str:
+    """建議所依據字幕（證據＋payload.span 範圍內）的編號、時間與文字的雜湊；重新分析後不同就代表建議過期。"""
+    ids = set(evidence_ids)
+    span = payload.get("span")
+    rows = [
+        (c.id, c.start_ms, c.end_ms, c.text)
+        for c in sorted(cues, key=lambda c: (c.start_ms, c.end_ms, c.id))
+        if c.id in ids or (span and c.start_ms < span["end_ms"] and c.end_ms > span["start_ms"])
+    ]
+    return hashlib.sha1(json.dumps(rows, ensure_ascii=False).encode("utf-8")).hexdigest()
 
 
 def _object(properties: dict[str, Any]) -> dict[str, Any]:
@@ -140,7 +158,10 @@ def _is_type(value: Any, type_: str) -> bool:
     if type_ == "integer":
         return isinstance(value, int) and not isinstance(value, bool)
     if type_ == "number":
-        return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+        if isinstance(value, float):
+            return math.isfinite(value)
+        # 整數不經 isfinite：超大整數轉 float 會丟 OverflowError，交給 importer 的範圍檢查拒絕
+        return isinstance(value, int) and not isinstance(value, bool)
     if type_ == "boolean":
         return isinstance(value, bool)
     return value is None
