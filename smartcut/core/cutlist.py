@@ -14,7 +14,7 @@
 3. **空檔**：``[0, 影片長度]`` 扣掉所有（非孤兒）段落 ``effective`` 的聯集（使用者手動調整優先，否則為 ``snapped``）。含字幕者建成 Gap（附字幕原文）；
    不含字幕的空檔不建 Gap（交給靜音處理），長於「前後緩衝＋0.5 秒」者另記一筆 info Issue ``GAP_NO_CUES``。
 4. **刪除候選**：靜音（扣掉 ``keep_ms``、扣掉句子、不足 300ms 捨棄）＋ ``disfluency`` 的口誤重來、重複、離題。
-   口誤／離題的範圍擴大到所在句子組（相接的 cue 一起刪），使切點不會落在句子中間；範圍完全相同的候選合併成一筆。
+   口誤／離題的範圍擴大到所在句子組（時間重疊的 cue 一起刪），使切點不會落在句子中間；範圍完全相同的候選合併成一筆。
    全部依時間重新編號 ``R0001`` 起（T14 兩個偵測器的暫用 ID 會撞號）。
 5. **比對**：``match.judge_match(title + "\\n" + desc + "\\n" + unit.core, 段落內字幕, 全部字幕, glossary)``；
    ``mismatch_suspect`` 時加 ``MISMATCH_SUSPECT``＋``PENDING_REVIEW`` 並記待確認 Issue。
@@ -90,7 +90,7 @@ from smartcut.core.naming import cn_number, one_line
 from smartcut.core.snap import assert_no_mid_cue, build_groups, snap_span
 from smartcut.core.timecode import format_clock, format_hms, now_iso
 
-GENERATOR_VERSION = "1.0.0"
+GENERATOR_VERSION = "2.0.0"
 
 MIN_SILENCE_REMOVAL_MS = 300
 """靜音扣掉保留空間與句子後，短於這個長度的片段捨棄。"""
@@ -504,10 +504,10 @@ def _heuristic_removals(cues: Sequence[Cue], groups: Sequence[SentenceGroup], se
         if r.kind in (RemovalKind.RESTART, RemovalKind.REPEAT) and any(
             same_sentence(by_id[a].text, by_id[b].text) for a in r.cue_ids for b in extra if a in by_id and b in by_id
         ):
-            continue  # 重講的那句和這句相接，擴大到整組會兩句都刪掉
+            continue  # 重講的那句和這句重疊，擴大到整組會兩句都刪掉
         reason = r.reason
         if extra:
-            reason += f"（{'、'.join(extra)} 和這句時間相接或重疊，同屬一句，一併刪除。）"
+            reason += f"（{'、'.join(extra)} 和這句時間重疊，同屬一句，一併刪除。）"
         cand = r.model_copy(
             update={
                 "span": Span(start_ms=lo, end_ms=hi),
@@ -538,7 +538,7 @@ def _merge_removals(fresh: list[Removal], prev: Cutlist | None) -> list[Removal]
     old_all = list(prev.removals)
 
     def user_owned(r: Removal) -> bool:
-        return r.source is RemovalSource.USER or r.kind is RemovalKind.MANUAL or r.decision is not Decision.PENDING
+        return r.source in (RemovalSource.USER, RemovalSource.LLM) or r.kind is RemovalKind.MANUAL or r.decision is not Decision.PENDING
 
     kept = [r.model_copy(deep=True) for r in old_all if user_owned(r)]
     candidates = [r for r in old_all if not user_owned(r)]

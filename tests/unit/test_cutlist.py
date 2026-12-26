@@ -32,6 +32,7 @@ from smartcut.core.models import (
     OutlineSource,
     OutlineTree,
     Project,
+    Removal,
     RemovalAddOp,
     RemovalCreate,
     RemovalEditOp,
@@ -546,19 +547,39 @@ def test_silence_trimmed_by_keep_and_speech():
     assert all("避開字幕" in r.reason for r in sil)
 
 
-def test_touching_cues_removed_together():
-    # 第 1、2 句首尾相接（同一個句子組）；第 2 句是第 3 句的前綴 → 刪除範圍擴大到整組
+@pytest.mark.parametrize(
+    ("second_start", "removed", "start_ms"),
+    [(2000, ["C0002"], 2000), (1900, ["C0001", "C0002"], 0)],  # 相接：只刪那一句；重疊：同屬一句一起刪
+)
+def test_only_overlapping_cues_removed_together(second_start, removed, start_ms):
+    # 第 2 句是第 3 句的前綴
     cues = [
         Cue(id="C0001", srt_index=1, start_ms=0, end_ms=2000, text="今天我們來講"),
-        Cue(id="C0002", srt_index=2, start_ms=2000, end_ms=3000, text="法服的組成"),
+        Cue(id="C0002", srt_index=2, start_ms=second_start, end_ms=3000, text="法服的組成"),
         Cue(id="C0003", srt_index=3, start_ms=3500, end_ms=6000, text="法服的組成有頭巾跟法裙"),
     ]
     unit = Unit(id="U01", no=1, title="一", items=[_item(1, 1, (0, 6000))])
     cl = _build([unit], cues, duration=6000)
     (r,) = [r for r in cl.removals if r.kind == RemovalKind.RESTART]
-    assert r.span == Span(start_ms=0, end_ms=3000) and r.cue_ids == ["C0001", "C0002"]
-    assert r.removed_text == "今天我們來講\n法服的組成" and "同屬一句" in r.reason
+    assert r.span == Span(start_ms=start_ms, end_ms=3000) and r.cue_ids == removed
+    assert ("同屬一句" in r.reason) is (len(removed) > 1)
     assert assert_no_mid_cue([r.span.start_ms, r.span.end_ms], build_groups(cues)) == []
+
+
+def test_continuous_subtitles_do_not_stretch_segments():
+    # 約 500 句完全首尾相接：段落只延到句子邊界，不會黏成一大句
+    length = 3000
+    cues = _cues(*[(i * length, (i + 1) * length) for i in range(500)])
+    total = 500 * length
+    ranges = [(61_000, 190_500), (400_200, 700_900), (905_000, 1_201_000)]
+    unit = Unit(id="U01", no=1, title="一", items=[_item(1, n, r) for n, r in enumerate(ranges, 1)])
+    cl = _build([unit], cues, duration=total)
+    pad = Settings().snap
+    assert len(cl.segments) == len(ranges)
+    for s in cl.segments:
+        assert 0 <= s.outline.start_ms - s.snapped.start_ms <= length + pad.pre_pad_ms
+        assert 0 <= s.snapped.end_ms - s.outline.end_ms <= length + pad.post_pad_ms
+        assert s.snapped.start_ms % length == 0 and s.snapped.end_ms % length == 0
 
 
 # ---------------------------------------------------------------- apply_edit
@@ -693,4 +714,23 @@ def test_retake_touching_the_first_take_is_not_removed_with_it():
         Cue(id="C0002", srt_index=2, start_ms=2000, end_ms=6000, text="法服的組成有頭巾跟法裙"),
     ]
     cl = _build([Unit(id="U01", no=1, title="一", items=[_item(1, 1, (0, 6000))])], cues, duration=6000)
-    assert [r for r in cl.removals if r.kind in (RemovalKind.RESTART, RemovalKind.REPEAT)] == []
+    (r,) = [r for r in cl.removals if r.kind in (RemovalKind.RESTART, RemovalKind.REPEAT)]
+    assert r.cue_ids == ["C0001"] and r.span == Span(start_ms=0, end_ms=2000)
+
+
+def test_llm_removal_reset_to_pending_survives_reanalysis(synth, built):
+    outline, cues, media, silences = synth
+    cue = _cue(cues, 200)
+    llm = Removal(
+        id="R9000",
+        kind=RemovalKind.OFFTOPIC,
+        span=Span(start_ms=cue.start_ms, end_ms=cue.end_ms),
+        reason="LLM 建議",
+        source=RemovalSource.LLM,
+        decision=Decision.APPLY,  # 接受建議後的狀態
+    )
+    accepted = built.model_copy(update={"removals": [*built.removals, llm]})
+    reset = apply_edit(accepted, RemovalEditOp(target_id=llm.id, patch=RemovalPatch(decision=Decision.PENDING)))
+    again = build_cutlist(outline, cues, media, silences, Settings(), prev=reset)
+    kept = next((r for r in again.removals if r.id == llm.id), None)
+    assert kept is not None and kept.source == RemovalSource.LLM and kept.decision == Decision.PENDING

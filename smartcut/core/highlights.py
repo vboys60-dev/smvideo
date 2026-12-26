@@ -7,7 +7,7 @@
    一句話（``build_groups`` 的句子組）的中點落在哪個單元的範圍，就屬於哪個單元。
 2. **候選窗**：同一單元內連續的句子，長度 ``MIN_WINDOW_MS``–``MAX_WINDOW_MS``；不跨過超過
    ``MAX_INNER_GAP_MS`` 的空白，也不含已決定刪除（或待處理的手動刪除）的離題、口誤、重複句。
-   整個單元排不出合格長度時（段落太短、字幕首尾相接無法切開），退而取長度最接近的一段。
+   整個單元排不出合格長度時（段落太短、單句太長、字幕彼此重疊無法切開），退而取長度最接近的一段。
 3. **分數**（0–1）：細項標題關鍵詞命中率、單元核心關鍵詞命中率、字元 bigram 包含率、含關鍵詞句子的比例；
    頭尾落在停頓處加分，含靜音或尚未審核的離題／口誤／重複扣分。
 4. **分配**：候選池＝``target_ms × pool_factor``，依單元長度比例分給各單元；每單元先取一段，
@@ -171,7 +171,7 @@ def _sentences(
 
         length = g.end_ms - g.start_ms
         removed = sum(_overlap_ms(g.start_ms, g.end_ms, r.start_ms, r.end_ms) for r in cut)
-        # 很長的相接句子組只被刪掉一小段時，不整組丟掉，改用扣分
+        # 很長的重疊句子組只被刪掉一小段時，不整組丟掉，改用扣分
         s.excluded = removed > 0 and (removed * 4 >= length or removed >= 3_000)
         s.junk_ms = sum(_overlap_ms(g.start_ms, g.end_ms, r.start_ms, r.end_ms) for r in junk) + (
             0 if s.excluded else removed
@@ -405,7 +405,7 @@ def _reason(w: _Window, pool: _UnitPool, sentences: Sequence[_Sentence]) -> str:
     if w.duration_ms < MIN_WINDOW_MS:
         parts.append("可用段落不足 20 秒")
     elif w.duration_ms > MAX_WINDOW_MS:
-        parts.append("字幕相連無法切短，超過 90 秒")
+        parts.append("單句字幕太長或彼此重疊，無法切短，超過 90 秒")
     return "；".join(parts)
 
 

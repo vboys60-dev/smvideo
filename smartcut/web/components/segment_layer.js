@@ -31,12 +31,12 @@ export function firstIndex(list, pred) {
   return lo;
 }
 
-/** 時間重疊或相接的 cue 合併成句子組（snap.build_groups）。 */
+/** 時間重疊的 cue 才合併成句子組，相接的各自成組（snap.build_groups）。 */
 export function buildGroups(cues) {
   const groups = [];
   for (const cue of [...cues].sort((a, b) => a.start_ms - b.start_ms || a.end_ms - b.end_ms)) {
     const last = groups[groups.length - 1];
-    if (last && cue.start_ms <= last.end_ms) last.end_ms = Math.max(last.end_ms, cue.end_ms);
+    if (last && cue.start_ms < last.end_ms) last.end_ms = Math.max(last.end_ms, cue.end_ms);
     else groups.push({ start_ms: cue.start_ms, end_ms: cue.end_ms });
   }
   return groups;

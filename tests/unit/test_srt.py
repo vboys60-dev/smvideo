@@ -191,10 +191,13 @@ def test_synthetic_snap_retime(synthetic, tmp_path: Path) -> None:
     groups = build_groups(cues)
     duration = expected["media"]["duration_ms"]
 
-    # 相接與重疊的 cue 併成同一句
+    # 相接的 cue 各自成句，重疊的併成同一句
     by_index = {c.srt_index: c.id for c in cues}
+    group_of = {cid: i for i, g in enumerate(groups) for cid in g.cue_ids}
     for a, b in expected["transcript"]["touching_cue_pairs"]:
-        assert any({by_index[a], by_index[b]} <= set(g.cue_ids) for g in groups)
+        assert group_of[by_index[a]] != group_of[by_index[b]]
+    first, second = cues[0], cues[1].model_copy(update={"start_ms": cues[0].end_ms - 1})
+    assert len(build_groups([first, second])) == 1
 
     # 大綱裡故意切在句子中間的時間，吸附後全部移到句外
     mid = [m["time_ms"] for m in expected["transcript"]["outline_times_inside_a_cue"]]

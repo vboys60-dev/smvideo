@@ -3,7 +3,7 @@
 不變式（驗收 3）：每個切點 p 都滿足「不存在 g 使 g.start_ms < p < g.end_ms」。
 唯一的例外是 ``limit_ms``（影片長度）落在某句中間（字幕比影片長）時，終點只能停在影片結尾。
 
-本模組接收 ``groups`` 的函式都假設它是 ``build_groups`` 的輸出（依起點排序、彼此不重疊也不相接）。
+本模組接收 ``groups`` 的函式都假設它是 ``build_groups`` 的輸出（依起點排序、彼此不重疊，但可以首尾相接）。
 """
 
 from __future__ import annotations
@@ -27,10 +27,10 @@ def _containing(t: int, groups: Sequence[SentenceGroup]) -> SentenceGroup | None
 
 
 def build_groups(cues: Sequence[Cue]) -> list[SentenceGroup]:
-    """把時間重疊或相接（``next.start_ms <= cur.end_ms``）的 cue 合併成句子組，依起點排序回傳。"""
+    """時間重疊（``next.start_ms < cur.end_ms``）的 cue 才合併成句子組，相接的各自成組；依起點排序回傳。"""
     groups: list[SentenceGroup] = []
     for cue in sorted(cues, key=lambda c: (c.start_ms, c.end_ms)):
-        if groups and cue.start_ms <= groups[-1].end_ms:
+        if groups and cue.start_ms < groups[-1].end_ms:
             last = groups[-1]
             last.end_ms = max(last.end_ms, cue.end_ms)
             last.cue_ids.append(cue.id)

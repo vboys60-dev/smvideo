@@ -333,15 +333,15 @@ def test_short_unit_still_gets_a_candidate() -> None:
     assert "不足 20 秒" in only[0].reason
 
 
-def test_touching_cues_cannot_be_split() -> None:
-    """字幕首尾相接時整串是一個句子組，只能整段當候選，不可切在中間。"""
+def test_touching_cues_can_be_split() -> None:
+    """字幕首尾相接的各算一句，整串可以切成數段，每段在長度上限內。"""
     outline = small_outline(("甲單元", "甲重點", "甲細項"))
     cues = make_cues([FILLER] * 40, gap=0)
     cutlist = cutlist_of([seg(1, "U01", None, 0, cues[-1].end_ms)])
     result = build_highlight_candidates(outline, cutlist, cues, HighlightSettings())
     check_invariants(result, cues)
-    assert [c.cue_ids for c in result] == [("C0001", "C0040")]
-    assert "超過 90 秒" in result[0].reason
+    assert len(result) > 1
+    assert all(MIN_WINDOW_MS <= c.span.duration_ms <= MAX_WINDOW_MS for c in result)
 
 
 def test_unit_entirely_removed_still_gets_a_candidate() -> None:
@@ -413,7 +413,7 @@ def test_random_cues_keep_invariants(shape, n_units, target) -> None:
     cutlist = cutlist_of([seg(n + 1, f"U{n + 1:02d}", None, n * step, (n + 1) * step) for n in range(n_units)])
     result = build_highlight_candidates(outline, cutlist, cues, HighlightSettings(target_ms=target, min_ms=0))
     check_invariants(result, cues)
-    # 覆蓋以「句子組」為單位：相接的字幕是同一句，只能算在一個單元
+    # 覆蓋以「句子組」為單位：重疊的字幕是同一句，只能算在一個單元
     groups = [
         Cue(id="C0001", srt_index=1, start_ms=g.start_ms, end_ms=g.end_ms, text="x")
         for g in build_groups(cues)

@@ -20,7 +20,7 @@ def cue(n: int, start: int, end: int) -> Cue:
     return Cue(id=f"C{n:04d}", srt_index=n, start_ms=start, end_ms=end, text=f"第{n}句")
 
 
-# 三組句子：[1000,2000)、[3000,5000)（兩個重疊 cue）、[5200,6000)（兩個相接 cue）
+# 三組句子：[1000,2000)、[3000,5000)（兩個重疊 cue）、[5200,5600)、[5600,6000)（兩個相接 cue，各自成組）
 CUES = [cue(1, 1000, 2000), cue(2, 3000, 4500), cue(3, 4000, 5000), cue(4, 5200, 5600), cue(5, 5600, 6000)]
 GROUPS = build_groups(CUES)
 
@@ -29,7 +29,8 @@ def test_build_groups() -> None:
     assert [(g.start_ms, g.end_ms, g.cue_ids) for g in GROUPS] == [
         (1000, 2000, ["C0001"]),
         (3000, 5000, ["C0002", "C0003"]),
-        (5200, 6000, ["C0004", "C0005"]),
+        (5200, 5600, ["C0004"]),
+        (5600, 6000, ["C0005"]),
     ]
     assert build_groups(list(reversed(CUES))) == GROUPS
     assert build_groups([]) == []
@@ -87,7 +88,7 @@ def test_snap_span() -> None:
 
 def test_assert_no_mid_cue() -> None:
     points = [0, 1000, 1001, 2000, 2500, 4500, 5000, 5600, 6000]
-    assert assert_no_mid_cue(points, GROUPS) == [1001, 4500, 5600]
+    assert assert_no_mid_cue(points, GROUPS) == [1001, 4500]
     assert assert_no_mid_cue(points, []) == []
 
 
@@ -117,10 +118,10 @@ def cases(draw):
 
 
 def brute_mid(p: int, cues: list[Cue]) -> bool:
-    """不透過 snap 的內部實作，直接用「相接或重疊就同一句」判斷 p 是否在句中。"""
+    """不透過 snap 的內部實作，直接用「重疊才同一句」判斷 p 是否在句中。"""
     merged: list[list[int]] = []
     for c in sorted(cues, key=lambda c: c.start_ms):
-        if merged and c.start_ms <= merged[-1][1]:
+        if merged and c.start_ms < merged[-1][1]:
             merged[-1][1] = max(merged[-1][1], c.end_ms)
         else:
             merged.append([c.start_ms, c.end_ms])
