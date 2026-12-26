@@ -33,6 +33,7 @@ from smartcut.core.models import (
     EncodeMode,
     EnvReport,
     FileKind,
+    Flag,
     Inputs,
     Item,
     MediaInfo,
@@ -1212,3 +1213,139 @@ def test_reencode_mapping_keeps_the_end_of_each_piece(mp4: Media, tmp_path: Path
     final = render_mod._Measured(2_067_000, 67_000, 2_000_000, 60, n_video=1, n_audio=1, n_other=0)
     _, speech = job._mappings(cuts, final)
     assert [(s.src_start_ms, s.src_end_ms, s.out_offset_ms) for s in speech] == [(0, 1000, 67), (1000, 2000, 1067)]
+
+
+# ---------------------------------------------------------------------------------------------
+# 99 段上限、輸出檔保護、孤兒段落、舊 ASS、封面圖
+# ---------------------------------------------------------------------------------------------
+
+
+def test_copy_with_more_than_98_pieces(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """每段一個 ``between()``：超過 98 項的一長串相加 ffmpeg 解析不了。"""
+    video = tmp_path / "long.mp4"
+    ff(
+        "-f", "lavfi", "-i", "testsrc2=s=160x90:r=30:d=112", "-f", "lavfi", "-i", "sine=440:r=48000:d=112",
+        "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
+        "-g", "30", "-keyint_min", "30", "-sc_threshold", "0", "-bf", "2", "-b_strategy", "0",
+        "-c:a", "aac", "-b:a", "64k", str(video),
+    )  # fmt: skip
+    media = Media(video, [], list_keyframes(video), [])
+    filters: list[list[str]] = []
+    real = render_mod._Job._lead_audio_filter
+
+    def spy(self, *args):
+        filters.append(real(self, *args))
+        return filters[-1]
+
+    monkeypatch.setattr(render_mod._Job, "_lead_audio_filter", spy)
+    out = tmp_path / "out"
+    spec = make_spec(media, [(k * 1000, k * 1000 + 500) for k in range(110)], EncodeMode.COPY)
+    result = render(spec, make_ctx(make_project(video, out), [], out))
+    assert filters and filters[0][1].count("between(") >= 99
+    assert result.status == RenderStatus.DONE, result.error
+
+
+@pytest.mark.parametrize("count", [1, 2, 3, 98, 99, 220])
+def test_balanced_sum(count: int) -> None:
+    terms = [f"x{i}" for i in range(count)]
+    expr = render_mod._balanced_sum(terms)
+    assert re.findall(r"x\d+", expr) == terms and expr.count("+") == count - 1
+    depth = deepest = 0
+    for ch in expr:
+        depth += {"(": 1, ")": -1}.get(ch, 0)
+        deepest = max(deepest, depth)
+    assert depth == 0 and deepest <= 9
+
+
+def test_source_video_maps_skip_cover_art(
+    mp4: Media, mpegts: Media, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``0:v:0`` 可能選到封面圖；所有讀來源的指令都要用 ``0:V:0``。"""
+    calls: list[list[str]] = []
+    real = render_mod.run_ffmpeg
+
+    def spy(args, *rest, **kwargs):
+        calls.append(list(args))
+        return real(args, *rest, **kwargs)
+
+    monkeypatch.setattr(render_mod, "run_ffmpeg", spy)
+
+    def source_maps() -> list[str]:
+        """每個讀來源的 ffmpeg 指令的第一個 ``-map``（串接指令除外）。"""
+        maps = [a[a.index("-map") + 1] for a in calls if "concat" not in a]
+        calls.clear()
+        return maps
+
+    for name, media, encode, expected in (
+        ("remux", mpegts, EncodeMode.COPY, 2),  # 轉容器一次＋切一段
+        ("copy", mp4, EncodeMode.COPY, 1),
+        ("reencode", mp4, EncodeMode.REENCODE, 1),
+    ):
+        out = tmp_path / name
+        project = make_project(media.path, out, encode__video_encoder=VideoEncoder.LIBX264)
+        result = render(make_spec(media, gap_spans(media.cues, [(1, 3)]), encode), make_ctx(project, media.cues, out))
+        assert result.status == RenderStatus.DONE, result.error
+        assert source_maps() == ["0:V:0"] * expected, name
+    render_mod.benchmark_speed(mp4.path, select_encoder(EnvReport()), seconds=1)
+    assert source_maps() == ["0:V:0"]
+
+
+@pytest.mark.parametrize("kind", ["video", "srt"])
+def test_failed_name_never_overwrites_input(
+    mp4: Media, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str
+) -> None:
+    """驗證未通過時改用的檔名剛好是來源檔：一個檔案都不搬。"""
+    out = tmp_path / "out"
+    folder = out / "成品"
+    folder.mkdir(parents=True)
+    project = make_project(mp4.path, out)
+    if kind == "video":
+        target = folder / f"課程{render_mod.FAILED_SUFFIX}.mp4"
+        shutil.copyfile(mp4.path, target)
+        project.inputs.video.path = str(target)
+    else:
+        target = folder / f"課程{render_mod.FAILED_SUFFIX}{SPEECH_SRT_SUFFIX}"
+        target.write_text("原始字幕", encoding="utf-8")
+        project.inputs.srt.path = str(target)
+    before = target.read_bytes()
+    monkeypatch.setattr(render_mod._Job, "_verify", lambda self, *args: (0, 0, "測試用的失敗"))
+    spec = make_spec(mp4, gap_spans(mp4.cues, PICKS), EncodeMode.COPY, stem="課程")
+    result = render(spec, make_ctx(project, mp4.cues, out))
+    assert target.read_bytes() == before
+    assert result.status == RenderStatus.FAILED and "覆寫來源檔" in (result.error or "")
+    assert [p.name for p in folder.iterdir()] == [target.name]
+
+
+def test_orphan_segment_does_not_label_pieces(mp4: Media, tmp_path: Path) -> None:
+    whole = Span(start_ms=0, end_ms=20_000)
+    middle = Span(start_ms=5_000, end_ms=12_000)
+    segments = [
+        Segment(id="S0001", unit_id="U01", item_id="U01-01", outline=whole, snapped=whole),
+        Segment(id="S0002", unit_id="U02", item_id="U02-01", outline=middle, snapped=middle, flags=[Flag.ORPHAN]),
+    ]
+    project = make_project(mp4.path, tmp_path, segments=segments)
+    for origins in (["S0001"], ["S0001", "S0002"]):
+        piece = Piece(
+            src_start_ms=0, src_end_ms=20_000, planned_start_ms=0, origin_ids=origins,
+            labels=PieceLabels(unit_id="U01", item_id="U01-01"),
+        )  # fmt: skip
+        spans = render_mod._label_spans(piece, project, Product.CONDENSED)
+        assert [lab.unit_id for _, _, lab, _ in spans] == ["U01"]
+        parts = render_mod._subdivide(piece, 0, 20_000, project, Product.CONDENSED)
+        assert [lab.unit_id for _, _, lab in parts] == ["U01"]
+
+
+@pytest.mark.parametrize("ass", [False, True])
+def test_stale_ass_is_reported_not_deleted(mp4: Media, tmp_path: Path, ass: bool) -> None:
+    out = tmp_path / "out"
+    old = out / "成品" / "課程.ass"
+    old.parent.mkdir(parents=True)
+    old.write_text("舊的 ASS", encoding="utf-8")
+    spec = make_spec(mp4, gap_spans(mp4.cues, [(1, 3)]), EncodeMode.COPY, stem="課程", ass=ass)
+    result = render(spec, make_ctx(make_project(mp4.path, out), mp4.cues, out))
+    assert result.status == RenderStatus.DONE, result.error
+    warned = [w for w in result.warnings if "課程.ass" in w]
+    if ass:
+        assert not warned
+    else:
+        assert warned and old.read_text(encoding="utf-8") == "舊的 ASS"

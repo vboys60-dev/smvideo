@@ -42,6 +42,7 @@ from smartcut.core.models import (
     EncodeSettings,
     EnvReport,
     FileKind,
+    Flag,
     MeasuredPiece,
     OutputFile,
     Piece,
@@ -449,7 +450,7 @@ def _label_spans(piece: Piece, project: Project, product: Product) -> list[tuple
     沒有併入任何段落的空檔不提供 labels，由前後段落補上（標題才不會在每個空檔之後重新出現）。
     """
     cutlist = project.cutlist
-    segments = {s.id: s for s in cutlist.segments} if cutlist else {}
+    segments = {s.id: s for s in cutlist.segments if Flag.ORPHAN not in s.flags} if cutlist else {}
     gaps = {g.id: g for g in cutlist.gaps} if cutlist else {}
     candidates = {c.id: c for c in project.highlights.candidates}
     spans: list[tuple[int, int, PieceLabels, int]] = []
@@ -470,7 +471,7 @@ def _label_spans(piece: Piece, project: Project, product: Product) -> list[tuple
             spans.append((eff.start_ms, eff.end_ms, highlight_labels(cand, cutlist.segments if cutlist else []), 0))
     if product != Product.HIGHLIGHTS and cutlist:
         listed = set(piece.origin_ids)
-        for seg in cutlist.segments:
+        for seg in segments.values():
             eff = seg.effective
             if seg.id in listed or eff.end_ms <= piece.src_start_ms or eff.start_ms >= piece.src_end_ms:
                 continue
@@ -531,6 +532,14 @@ def is_input_file(project: Project, target: Path) -> bool:
         except OSError:  # 其中一個不存在，不可能相撞
             continue
     return False
+
+
+def _balanced_sum(terms: list[str]) -> str:
+    """兩兩加括號的加總：ffmpeg 運算式一長串相加超過 98 項會解析失敗。"""
+    if len(terms) == 1:
+        return f"({terms[0]})"
+    mid = len(terms) // 2
+    return f"({_balanced_sum(terms[:mid])}+{_balanced_sum(terms[mid:])})"
 
 
 # --- 渲染 -------------------------------------------------------------------------------------
@@ -611,7 +620,7 @@ class _Job:
         """把 seek 不精確的來源無損轉成 mp4（音訊放不進 mp4 時轉 AAC），之後都從這個檔案切。"""
         self._check_cancel()
         out = self.work / "source.mp4"
-        args = ["-i", str(src.path), "-map", "0:v:0"]
+        args = ["-i", str(src.path), "-map", "0:V:0"]
         if src.acodec is not None:
             args += ["-map", "0:a:0"]
         if src.acodec is None or src.audio_copy_ok:
@@ -664,7 +673,7 @@ class _Job:
             ss = (kf * 1000 - self.offset_us) / 1e6 + SEEK_EPS_S + seek_extra
             t = (piece.src_end_ms * 1000 - self.offset_us) / 1e6 + SEEK_EPS_S - ss
             out = self.work / f"p{i + 1:03d}.mp4"
-            args = ["-ss", _fmt_s(ss), "-i", str(src.path), "-t", _fmt_s(t), "-map", "0:v:0"]
+            args = ["-ss", _fmt_s(ss), "-i", str(src.path), "-t", _fmt_s(t), "-map", "0:V:0"]
             if src.acodec is not None:
                 args += ["-map", "0:a:0"]
             args += [
@@ -780,7 +789,7 @@ class _Job:
                 "-t",
                 _fmt_s((b_us - a_us) / 1e6),
                 "-map",
-                "0:v:0",
+                "0:V:0",
             ]
             if src.acodec is not None:
                 args += ["-map", "0:a:0"]
@@ -833,7 +842,7 @@ class _Job:
             offset_us += cut.m.duration_us
         if not windows:
             return []
-        return ["-bsf:a", f"noise=drop='gt(n\\,0)*({'+'.join(windows)})'"]
+        return ["-bsf:a", f"noise=drop='gt(n\\,0)*{_balanced_sum(windows)}'"]
 
     def _concat(self, cuts: list[_Cut], src: _Source) -> Path:
         self._check_cancel()
@@ -1037,9 +1046,15 @@ class _Job:
         if error is not None:  # 沒通過的檔案另外命名，不蓋掉先前成功的成品
             stem = self.spec.filename_stem
             produced = [(p, k, t.with_name(f"{stem}{FAILED_SUFFIX}{t.name[len(stem):]}")) for p, k, t in produced]
+        for _, _, target in produced:  # 最終檔名（含未通過的另名）全部查完才開始搬
+            if is_input_file(self.ctx.project, target):
+                raise _RenderError(f"輸出檔會覆寫來源檔，已拒絕輸出：{target}。請改輸出檔名或輸出資料夾。")
         for path, kind, target in produced:
             os.replace(path, target)
             files.append(OutputFile(path=str(target), kind=kind, size=target.stat().st_size))
+        old_ass = self.out_dir / f"{self.spec.filename_stem}{ASS_SUFFIX}"
+        if error is None and not self.spec.subtitle.ass and old_ass.exists():
+            self.warnings.append(f"資料夾裡的 {old_ass.name} 是先前輸出的，時間可能和這次的影片不同步")
         self.progress.step(1.0, "完成" if error is None else "完成（驗證未通過）")
         return RenderResult(
             key=self.spec.key,
@@ -1187,7 +1202,7 @@ def benchmark_speed(
     duration = _float(data.get("format", {}).get("duration"))
     start = max(0.0, min(duration / 2, duration - seconds))
     length = min(seconds, max(duration - start, 0.1))
-    args = ["-y", "-loglevel", "error", "-ss", _fmt_s(start), "-i", str(src), "-t", _fmt_s(length), "-map", "0:v:0"]
+    args = ["-y", "-loglevel", "error", "-ss", _fmt_s(start), "-i", str(src), "-t", _fmt_s(length), "-map", "0:V:0"]
     if info.acodec:
         args += ["-map", "0:a:0", "-c:a", "aac", "-b:a", AUDIO_BITRATE]
     args += [*encoder.args, "-pix_fmt", "yuv420p", "-f", "null", "-"]
