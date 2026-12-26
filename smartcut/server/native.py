@@ -65,7 +65,14 @@ class NativeApi:
         if not chosen:
             return None
         path = Path(chosen[0] if isinstance(chosen, (list, tuple)) else chosen)
+        data = base64.b64decode(data_b64)
         if path.suffix.lower() != Path(name).suffix.lower():
             path = path.with_name(path.name + Path(name).suffix)  # macOS 對話框可能不附副檔名
-        path.write_bytes(base64.b64decode(data_b64))
+            try:  # 程式自己補的副檔名撞到既有檔案時不覆寫；檢查與建立同一步
+                with path.open("xb") as f:
+                    f.write(data)
+            except FileExistsError:
+                raise FileExistsError(f"{path.name} 已經存在，沒有覆寫；請換一個檔名，或在對話框直接選取原檔") from None
+        else:  # 使用者在對話框選了完整檔名，系統已問過是否取代
+            path.write_bytes(data)
         return str(path)

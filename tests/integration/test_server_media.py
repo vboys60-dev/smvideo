@@ -191,3 +191,21 @@ def test_cues_missing_srt(opened, project_path):  # noqa: F811
     (project_path.parent.parent / "小法課程.srt").unlink()
     response = opened.get("/api/cues")
     assert response.status_code == 404 and response.json()["detail"]["code"] == "NOT_FOUND"
+
+
+def test_preview_skips_cover_art(tmp_path, monkeypatch):
+    import types
+    from pathlib import Path
+
+    source = tmp_path / "課程.mkv"
+    source.write_bytes(b"not really mkv")
+    seen = []
+
+    def fake_ffmpeg(args, *_rest, **_kw):
+        seen.append(args)
+        Path(args[-1]).write_bytes(b"mp4")
+
+    monkeypatch.setattr(media, "probe", lambda _p: types.SimpleNamespace(vcodec="h264"))
+    monkeypatch.setattr(media, "run_ffmpeg", fake_ffmpeg)
+    media.preview_path(source)
+    assert seen and "0:V:0" in seen[0] and "0:v:0" not in seen[0]

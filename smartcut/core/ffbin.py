@@ -193,6 +193,6 @@ def env_report() -> EnvReport:
         platform=platform.platform(),
         python=platform.python_version(),
         llm_sdk_installed=importlib.util.find_spec("anthropic") is not None,
-        llm_key_present=bool(os.environ.get("ANTHROPIC_API_KEY")),
+        llm_key_present=any(os.environ.get(v) for v in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")),
         install_hint=hint,
     )

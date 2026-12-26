@@ -110,7 +110,7 @@ def preview_path(video_path: Path) -> Path:
 
 def _remux(source: Path, target: Path, codec_args: list[str]) -> None:
     run_ffmpeg(
-        ["-y", "-i", str(source), "-map", "0:v:0", "-map", "0:a:0?", *codec_args,
+        ["-y", "-i", str(source), "-map", "0:V:0", "-map", "0:a:0?", *codec_args,
          "-movflags", "+faststart", "-f", "mp4", str(target)],
         None,
     )  # fmt: skip

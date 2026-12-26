@@ -163,3 +163,11 @@ def test_params_hash() -> None:
     assert len(params_hash([])) == 12
     with pytest.raises(TypeError):
         params_hash(object())
+
+
+def test_auth_token_counts_as_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", "token-for-test")
+    assert env_report().llm_key_present is True
+    monkeypatch.delenv("ANTHROPIC_AUTH_TOKEN")
+    assert env_report().llm_key_present is False
