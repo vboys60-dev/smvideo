@@ -189,6 +189,12 @@ class ServerState:
         now = file_stamp(self._path) if self._path is not None else None
         return now is not None and now != self._stamp
 
+    def ensure_current_on_disk(self) -> None:
+        """專案檔被別的程式改過時擋下確認與輸出：畫面上的內容已不是磁碟上的版本。"""
+        with self.lock:  # 自己存檔到一半（檔案換了、_stamp 還沒更新）不算外部修改
+            if self.changed_on_disk():
+                raise _error(409, "PROJECT_CHANGED_ON_DISK", "專案檔已被其他程式修改，請先重新載入專案再確認輸出")
+
     def status(self) -> dict[str, Any]:
         """``GET /api/project/status``：存檔是否完成、專案檔是否被外部改過、目前仍有效的警告。"""
         with self.lock:

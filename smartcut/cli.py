@@ -13,7 +13,7 @@ import os
 import signal
 import sys
 import threading
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
@@ -158,6 +158,20 @@ def _pending_lines(project: Project) -> list[str]:
     return [f"  {name}：{count}" for name, count in counts.items() if count]
 
 
+def _update_latest(project_path: Path, mutate: Callable[[Project], None]) -> bool:
+    """重新讀最新的專案檔、套用 mutate(latest)、存檔。讀取到寫入之間檔案又被改過就重來，最多 3 次；仍不行回傳 False，不覆寫。"""
+    from smartcut.core.project_io import file_stamp, load_project, save_project
+
+    for _ in range(3):
+        stamp = file_stamp(project_path)
+        latest, _warnings = load_project(project_path)
+        mutate(latest)
+        if file_stamp(project_path) == stamp:
+            save_project(latest, project_path)
+            return True
+    return False
+
+
 # ---------------------------------------------------------------------------
 # gui／serve／check
 # ---------------------------------------------------------------------------
@@ -296,23 +310,34 @@ def _print_render_summary(project: Project, specs: Sequence[RenderSpec]) -> None
 def _cmd_render(args: argparse.Namespace) -> int:
     from smartcut.core import pipeline
     from smartcut.core.models import RenderStatus, ReviewState
-    from smartcut.core.project_io import compute_confirm_hash, load_project, save_project
+    from smartcut.core.project_io import compute_confirm_hash, file_stamp, save_project
     from smartcut.core.timecode import format_duration
 
+    # 讀取前記下檔案狀態：之後專案檔被改過（例如 GUI 存檔）就不能拿手上的舊內容存回去或輸出
+    stamp = file_stamp(os.path.abspath(os.path.expanduser(args.project)))
     project, project_path = _load(args.project)
     _require_cutlist(project)
     _cues_of(project)
     if project.reanalyze_needed:
         raise CliError("字幕、大綱或分析參數改過，剪輯清單還是舊的結果；請先在 GUI 按「重新分析（保留我的修改）」，或重新執行 smartcut analyze。")
-    specs = pipeline.select_specs(pipeline.plan(project), args.only)
-    if not pipeline.is_confirmed(project):
+    planned = pipeline.plan(project)
+    specs = pipeline.select_specs(planned, args.only)
+    confirmed = pipeline.is_confirmed(project)
+    shown: dict[str, list[str]] = {}  # 摘要已印過的警告
+    if not confirmed:
         _print_render_summary(project, specs)
+        shown = {s.key: s.warnings for s in specs}
+        if args.only:
+            print(f"注意：這次確認適用整個專案（共 {len(planned)} 支），之後不加 --only 也會直接輸出其他成品。")
         reason = "確認後又有修改" if project.review.confirmed_hash else "剪輯清單尚未確認"
         if args.yes:
             _note(f"{reason}；已使用 --yes 略過詢問，並記錄確認時間。")
         elif not _ask(f"{reason}。確認以上內容並開始輸出？"):
             _note("沒有確認，未輸出任何檔案。")
             return EXIT_ERROR
+    if file_stamp(project_path) != stamp:
+        raise CliError("專案檔在等待期間被修改過（可能是 GUI 存檔），沒有輸出；請重新執行一次。")
+    if not confirmed:
         now = datetime.now().astimezone().isoformat(timespec="seconds")
         project.review = ReviewState(confirmed_at=now, confirmed_hash=compute_confirm_hash(project))
         save_project(project, project_path)
@@ -324,9 +349,18 @@ def _cmd_render(args: argparse.Namespace) -> int:
         finally:
             line.close()
     # 輸出可能跑很久，期間 GUI 可能存過檔：重新讀取最新的專案檔，只更新輸出結果
-    latest, _ = load_project(project_path)
-    latest.last_render = pipeline.merge_results(latest.last_render, results)
-    save_project(latest, project_path)
+    def record(latest: Project) -> None:
+        if latest.id != project.id:
+            raise CliError("專案檔已換成別的專案")
+        latest.last_render = pipeline.merge_results(latest.last_render, results)
+
+    try:
+        saved = _update_latest(project_path, record)
+    except (CliError, ValueError, OSError) as exc:
+        _note(f"警告：{exc}")
+        saved = False
+    if not saved:
+        _note("影片已輸出，但專案檔沒有更新輸出紀錄")
 
     labels = {RenderStatus.DONE: "完成", RenderStatus.FAILED: "失敗", RenderStatus.CANCELLED: "已取消"}
     for result in results:
@@ -336,6 +370,9 @@ def _cmd_render(args: argparse.Namespace) -> int:
         print(f"[{labels[result.status]}] {result.key}{detail}")
         for file in result.files:
             print(f"    {file.path}")
+        for warning in result.warnings:
+            if warning not in shown.get(result.key, []):
+                print(f"    注意：{warning}")
     count = sum(r.status == RenderStatus.DONE for r in results)
     print(f"{count}／{len(results)} 支完成，輸出資料夾：{project.output_dir}")
     if any(r.status == RenderStatus.CANCELLED for r in results):
@@ -350,11 +387,17 @@ def _cmd_render(args: argparse.Namespace) -> int:
 
 def _cmd_export_csv(args: argparse.Namespace) -> int:
     from smartcut.core.csvio import export_csv
+    from smartcut.core.render import is_input_file
 
     project, project_path = _load(args.project)
     _require_cutlist(project)
     target = Path(args.out).expanduser() if args.out else project_path.parent / "cutlist.csv"
     target.parent.mkdir(parents=True, exist_ok=True)
+    project_files = (project_path, project_path.with_name(project_path.name + ".bak"))
+    if is_input_file(project, target) or (
+        target.exists() and any(p.exists() and os.path.samefile(p, target) for p in project_files)
+    ):
+        raise CliError(f"匯出目標是專案的輸入檔或專案檔，沒有寫入：{target}")
     export_csv(project.cutlist, project.outline, target)
     print(f"已匯出：{target}")
     return EXIT_OK
@@ -393,15 +436,20 @@ def _cmd_import_csv(args: argparse.Namespace) -> int:
 
 def _store_suggestions(project: Project, project_path: Path, report: ImportReport) -> None:
     """把通過驗證的建議加入專案、存檔並印出報告。"""
-    from smartcut.core.project_io import load_project, save_project
+    # 呼叫端已跑過 _cues_of(project)，所以這是分析實際看到的專案與字幕
+    analyzed = (project.id, project.inputs.srt.sha1)
 
-    if report.accepted:
-        # 分析可能跑很久，期間 GUI 可能存過檔：加到最新的專案檔上，建議的編號接在現有的後面
-        project, _ = load_project(project_path)
-        first = max((int(s.id[2:]) for s in project.suggestions if s.id[2:].isdigit()), default=0) + 1
+    def add(latest: Project) -> None:
+        _cues_of(latest)  # sha1 更新成現在磁碟上的字幕
+        if (latest.id, latest.inputs.srt.sha1) != analyzed:
+            raise CliError("專案或字幕在分析期間換過，建議沒有寫入；請重新執行一次。")
+        first = max((int(s.id[2:]) for s in latest.suggestions if s.id[2:].isdigit()), default=0) + 1
         added = [s.model_copy(update={"id": f"SG{first + n:03d}"}) for n, s in enumerate(report.accepted)]
-        project.suggestions = [*project.suggestions, *added]
-        save_project(project, project_path)
+        latest.suggestions = [*latest.suggestions, *added]
+
+    # 分析可能跑很久，期間 GUI 可能存過檔：加到最新的專案檔上，建議的編號接在現有的後面
+    if report.accepted and not _update_latest(project_path, add):
+        raise CliError("專案檔一直被其他程式修改，建議沒有寫入；請稍後重新執行一次。")
     print(f"共 {report.total} 筆，{len(report.accepted)} 筆成為待接受的建議（在 GUI 接受後才生效）")
     if report.skipped_locked:
         print(f"已手動鎖定而略過：{'、'.join(report.skipped_locked)}")
