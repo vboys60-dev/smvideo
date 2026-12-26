@@ -1,0 +1,27 @@
+name: build macOS app
+
+# 只手動觸發：Actions 頁面按「Run workflow」，或 gh workflow run build-macos.yml
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26 # Apple Silicon；Homebrew bottle 決定 app 需要 macOS 26 以上
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install python@3.15 ffmpeg
+      - run: packaging/build.sh dist
+      - name: 確認內建的 ffmpeg 能執行
+        run: |
+          "$(find dist/smartcut.app -name ffmpeg -type f -perm +111 | head -1)" -version
+      - run: ditto -c -k --keepParent dist/smartcut.app smartcut-macos-arm64.zip # 保留符號連結與簽章
+      - uses: actions/upload-artifact@v4
+        with:
+          name: smartcut-macos-arm64
+          path: smartcut-macos-arm64.zip
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
