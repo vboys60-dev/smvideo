@@ -716,6 +716,19 @@ def test_hash_covers_snapped_when_user_range_is_set(base: Project) -> None:
     assert pio.compute_confirm_hash(changed) != before
 
 
+@pytest.mark.parametrize("lost_cut", [True, False])
+def test_hash_covers_keep_only_when_a_lost_item_is_cut(base: Project, lost_cut: bool) -> None:
+    """大綱已不存在的細項設為 cut 時，「保留」會改變學生版規劃，要重新確認；否則等同未列入。"""
+    item_id = base.outline.units[0].items[0].id
+    base.student.per_item.pop(item_id, None)
+    if lost_cut:
+        base.student.per_item["U99-01"] = StudentItemChoice.CUT
+    before = pio.compute_confirm_hash(base)
+    changed = base.model_copy(deep=True)
+    changed.student.per_item[item_id] = StudentItemChoice.KEEP
+    assert (pio.compute_confirm_hash(changed) != before) is lost_cut
+
+
 def test_hash_ignores_ui_even_with_big_change(base: Project) -> None:
     before = pio.compute_confirm_hash(base)
     changed = base.model_copy(deep=True)

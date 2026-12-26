@@ -316,7 +316,7 @@ def compute_confirm_hash(project: Project) -> str:
     **不包含** ui、review、last_render、updated_at、suggestions、輸入檔路徑與 mtime（搬家或複製不會讓確認失效）。
 
     正規化：``selections`` 中等於 true 的項目與未列入者等價（都是包含），只保留 false；
-    ``student.per_item`` 同理只保留 cut。
+    ``student.per_item`` 同理省略 keep；但有大綱已不存在的細項設為 cut 時，keep 會影響學生版規劃，要一併納入。
     """
     payload = {
         "cutlist": _cutlist_part(project),
@@ -412,7 +412,9 @@ def _highlights_part(project: Project) -> dict[str, Any]:
 def _student_part(project: Project) -> dict[str, Any]:
     student = project.student
     data = student.model_dump(mode="json")
-    data["per_item"] = {k: str(v) for k, v in student.per_item.items() if str(v) != "keep"}
+    items = {i.id for u in project.outline.units for i in u.items} if project.outline else set()
+    lost_cut = any(str(v) == "cut" and k not in items for k, v in student.per_item.items())
+    data["per_item"] = {k: str(v) for k, v in student.per_item.items() if lost_cut or str(v) != "keep"}
     return data
 
 
