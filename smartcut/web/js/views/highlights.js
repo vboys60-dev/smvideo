@@ -7,7 +7,7 @@
 import { h, clear } from "../../components/dom.js";
 import { confirmDialog } from "../../components/modal.js";
 import { emptyState } from "../../components/placeholder.js";
-import { buildGroups } from "../../components/segment_layer.js";
+import { buildGroups, createSnapper } from "../../components/segment_layer.js";
 import { EVENTS, effectiveSpan } from "../store.js";
 import { formatDuration, formatTime } from "../util/time.js";
 
@@ -94,28 +94,20 @@ function subtitleText(cues, span) {
     .join(" ");
 }
 
-const maxOf = (list) => list.reduce((m, x) => (m === null || x > m ? x : m), null);
-const minOf = (list) => list.reduce((m, x) => (m === null || x < m ? x : m), null);
-
 /**
  * 計算微調後的區間；不能移動（到頭、長度不足、超出影片）回傳 null。
  * key: "start"｜"end"；action: "cue-"（上一句）｜"cue+"（下一句）｜"fine-"｜"fine+"。
+ * snapper: segment_layer.js 的 createSnapper，上下一句的落點含前後緩衝，和時間軸一致。
  */
-function computeNudge(span, key, action, cues, mediaMs) {
+export function computeNudge(span, key, action, snapper, mediaMs) {
   const { start_ms: s, end_ms: e } = span;
   const fine = action === "fine-" ? -STEP_MS : action === "fine+" ? STEP_MS : 0;
+  const from = key === "start" ? s : e;
+  const value = fine ? from + fine : snapper.step(from, key, action === "cue-" ? -1 : 1);
   if (key === "start") {
-    let value;
-    if (fine) value = s + fine;
-    else if (action === "cue-") value = maxOf(cues.map((c) => c.start_ms).filter((t) => t < s));
-    else value = minOf(cues.map((c) => c.start_ms).filter((t) => t > s));
     if (value === null || value < 0 || value > e - MIN_LEN_MS || value === s) return null;
     return { start_ms: value, end_ms: e };
   }
-  let value;
-  if (fine) value = e + fine;
-  else if (action === "cue-") value = maxOf(cues.map((c) => c.end_ms).filter((t) => t < e));
-  else value = minOf(cues.map((c) => c.end_ms).filter((t) => t > e));
   if (value === null || value < s + MIN_LEN_MS || (mediaMs != null && value > mediaMs) || value === e) return null;
   return { start_ms: s, end_ms: value };
 }
@@ -244,13 +236,15 @@ function render() {
     cues: cues ?? [],
     focus,
   };
-  body.append(summaryPanel(summarize(project, view)), coverage(env), listPanel(env), nudgePanel(env));
+  // 後端預估已扣掉套用的刪除與重疊；有寫入中的修改時預估是舊的，先不顯示
+  const outputMs = overlay.size ? undefined : ctx.store.getState().estimates?.highlights?.total_ms;
+  body.append(summaryPanel(summarize(project, view), outputMs), coverage(env), listPanel(env), nudgePanel(env));
   if (active) {
     [...body.querySelectorAll("[data-focus-key]")].find((el) => el.dataset.focusKey === active)?.focus();
   }
 }
 
-function summaryPanel(sum) {
+function summaryPanel(sum, outputMs) {
   const scale = Math.max(sum.max_ms, sum.total, 1);
   const pct = (ms) => `${Math.min(100, Math.max(0, (ms / scale) * 100))}%`;
   const badge =
@@ -279,6 +273,9 @@ function summaryPanel(sum) {
     mark(sum.target_ms, "目標"),
     mark(sum.max_ms, "上限"),
   );
+  let outputText = null;
+  if (sum.count && outputMs === 0) outputText = "已選精華的內容全部被你套用的刪除扣掉，這次不會輸出精華";
+  else if (sum.total - outputMs >= 1000) outputText = `成品約 ${formatDuration(outputMs)}（扣掉你套用的刪除與重疊）`;
   return h(
     "section",
     { class: "panel v-highlights-summary", "aria-label": "精華總長" },
@@ -287,6 +284,7 @@ function summaryPanel(sum) {
       { class: "row v-highlights-summary-row" },
       h("strong", null, "精華總長"),
       h("span", { class: "mono v-highlights-total" }, `已選 ${formatDuration(sum.total)}`),
+      outputText ? h("span", { class: "v-highlights-output" }, outputText) : null,
       h(
         "span",
         { class: "muted" },
@@ -494,7 +492,11 @@ function nudgePanel(env) {
   }
   const span = effectiveSpan(focus);
   const mediaMs = project.media?.duration_ms ?? null;
-  const groups = buildGroups(cues);
+  const snapper = createSnapper(buildGroups(cues), {
+    preMs: project.settings.snap.pre_pad_ms,
+    postMs: project.settings.snap.post_pad_ms,
+    durationMs: mediaMs ?? Infinity,
+  });
   const unit = env.units.find((u) => u.id === focus.unit_id);
   const sideRow = (key, label) =>
     h(
@@ -503,7 +505,7 @@ function nudgePanel(env) {
       h("span", { class: "v-highlights-side-label" }, label),
       h("span", { class: "mono v-highlights-side-time" }, formatTime(key === "start" ? span.start_ms : span.end_ms, { digits: 1 })),
       ["cue-", "fine-", "fine+", "cue+"].map((action) => {
-        const next = computeNudge(span, key, action, groups, mediaMs);
+        const next = computeNudge(span, key, action, snapper, mediaMs);
         return h(
           "button",
           {
@@ -575,6 +577,7 @@ export function mount(el, ctx) {
   });
   ctx.subscribe(EVENTS.PROJECT_CHANGED, () => render());
   ctx.subscribe(EVENTS.SELECTION_CHANGED, () => render());
+  ctx.subscribe(EVENTS.ESTIMATES_CHANGED, () => render());
   render();
 }
 

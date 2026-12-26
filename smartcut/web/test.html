@@ -979,6 +979,58 @@
       }
     });
 
+    test("精華句子微調和時間軸一致", async () => {
+      const { computeNudge } = await import("./js/views/highlights.js");
+      const { createSnapper } = await import("./components/segment_layer.js");
+      const groups = [[1000, 3000], [5000, 7000], [9000, 11000], [11200, 13000]]
+        .map(([start_ms, end_ms]) => ({ start_ms, end_ms }));
+      const snapper = createSnapper(groups, { preMs: 300, postMs: 500, durationMs: 20000 });
+      const nudge = (span, key, action) => computeNudge(span, key, action, snapper, 20000);
+      const once = nudge({ start_ms: 8700, end_ms: 11200 }, "start", "cue-");
+      equal(once, { start_ms: 4700, end_ms: 11200 }, "起點往前一句含 0.3 秒前緩衝");
+      const twice = nudge(once, "start", "cue-");
+      equal(twice, { start_ms: 700, end_ms: 11200 }, "連按兩次到再前一句");
+      equal(nudge(twice, "start", "cue-"), null, "起點到頭");
+      const later = nudge({ start_ms: 700, end_ms: 3500 }, "end", "cue+");
+      equal(later, { start_ms: 700, end_ms: 7500 }, "終點往後一句含 0.5 秒後緩衝");
+      equal(nudge(later, "end", "cue+"), { start_ms: 700, end_ms: 11200 }, "後緩衝不超過下一句");
+      equal(nudge({ start_ms: 700, end_ms: 13500 }, "end", "cue+"), null, "終點到頭");
+    });
+
+    test("精華總長顯示扣除後長度", async () => {
+      const { api, store } = await setup();
+      const total = store.getState().estimates.highlights.total_ms;
+      assert(total > 3500, "前提：mock 有已勾選的精華");
+      const { getState } = store;
+      let total_ms = total - 3500;
+      store.getState = () => ({ ...getState(), estimates: { highlights: { total_ms } } });
+      const main = h("div");
+      document.getElementById("sandbox").append(main);
+      const router = createRouter({ main, store, context: { api, host: createHost(api, undefined) } });
+      const text = () => main.querySelector(".v-highlights-summary").textContent;
+      const redraw = (value) => {
+        total_ms = value;
+        store.emit(EVENTS.ESTIMATES_CHANGED, {});
+      };
+      try {
+        await router.show("highlights");
+        await until(() => main.querySelector(".v-highlights-summary"));
+        assert(text().includes(`成品約 ${formatDuration(total - 3500)}（扣掉你套用的刪除與重疊）`), text());
+        redraw(total);
+        assert(!text().includes("成品約"), "相等時不提示");
+        redraw(0);
+        assert(text().includes("全部被你套用的刪除扣掉") && !text().includes("成品約"), text());
+        redraw(undefined);
+        assert(!text().includes("成品約") && !text().includes("扣掉"), "讀不到預估時不提示");
+        store.select(getState().project.highlights.candidates[0].id, { source: "test" });
+        assert(main.querySelector(".v-highlights-side"), "微調列應正常畫出");
+      } finally {
+        router.stop();
+        main.remove();
+        store.destroy();
+      }
+    });
+
     // ---- 執行 --------------------------------------------------------------
     const results = { passed: 0, failed: 0, failures: [], done: false };
     window.testResults = results;
